@@ -40,6 +40,7 @@ import (
 	"github.com/SIPC/nagi/internal/pkg/tunnel"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -823,11 +824,29 @@ func (a *agent) session(ctx context.Context, p trustedPanel) error {
 	relaying := false
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
+	busy := 0
 	for {
 		resp, err := a.report(ctx, panel, p)
 		if err != nil {
-			return err
+			// 面板这次没有及时处理（例如它在等自己的数据库）：连接本身还通（yamux 保活会发现断线），
+			// 断开重连只会让连接上的一切重来（重新下发计划、mesh 中转、正在进行的调用），所以下次再报。
+			busy++
+			if !keepAfterReportError(err, busy) || ctx.Err() != nil || sess.IsClosed() {
+				return err
+			}
+			a.log.Warn("面板没有及时处理上报，保持连接，稍后再报", "panel", p.Address, "err", err, "times", busy)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-sess.CloseChan():
+				return errors.New("连接已关闭")
+			case <-ticker.C:
+			case <-notify:
+				time.Sleep(300 * time.Millisecond)
+			}
+			continue
 		}
+		busy = 0
 		switched := a.applyCluster(p, resp.GetCluster())
 		if a.role(p) != "standby" && a.alerts != nil {
 			a.alerts.ApplyHandling(resp.GetAlertHandling())
@@ -851,6 +870,20 @@ func (a *agent) session(ctx context.Context, p trustedPanel) error {
 		}
 	}
 }
+
+// maxBusyReports 是上报连续超时几次后断开控制连接重连（见 session）。每次最多等 reportTimeout。
+const maxBusyReports = 3
+
+// keepAfterReportError 判断第 busy 次连续上报失败以后是否保留控制连接：只有面板没来得及处理时保留
+// （超时；超时以后面板可能还在处理上一次，下一次会被回「上一次上报还在处理」，即 ResourceExhausted），
+// 连续 maxBusyReports 次都这样就当作连接坏了。其他错误（连接断了、被拒绝）照旧断开重连。
+func keepAfterReportError(err error, busy int) bool {
+	code := status.Code(err)
+	return (code == codes.DeadlineExceeded || code == codes.ResourceExhausted) && busy < maxBusyReports
+}
+
+// reportTimeout 是一次上报等面板回复的时间。
+const reportTimeout = 20 * time.Second
 
 // liveInfo 是上报用的节点信息：启动时算好的（a.info）加上随时会变的部分。
 func (a *agent) liveInfo() *nagiv1.NodeInfo {
@@ -882,7 +915,7 @@ func nodeUsage(latest map[string]float64, disks []metrics.Disk) *nagiv1.NodeUsag
 }
 
 func (a *agent) report(ctx context.Context, panel nagiv1.PanelServiceClient, p trustedPanel) (*nagiv1.ReportResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
 	defer cancel()
 	containers := a.projects.Statuses(ctx)
 	for _, c := range containers {
