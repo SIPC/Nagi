@@ -402,7 +402,12 @@ func (m *Mesh) Listen(port uint16) (net.Listener, error) {
 // 自动切路正把到 k 的业务经中转发时，新连接走 WireGuard 跟着走中转；已有的 QUIC 连接留在直连，不迁移。
 func (m *Mesh) Dial(ctx context.Context, k Key, port uint16) (net.Conn, error) {
 	if m.quic != nil && !m.perfRouted(k) {
-		if c, err := m.quic.open(ctx, k, port); err == nil {
+		// QUIC 只用一小段时间：对端换了连接、旧连接还没被发现断开时，开流会一直等，
+		// 用掉调用方的全部时间，回退到 WireGuard 时已经来不及（跨节点入口每次等满 10 秒后 502）。
+		qctx, cancel := context.WithTimeout(ctx, quicOpenTimeout)
+		c, err := m.quic.open(qctx, k, port)
+		cancel()
+		if err == nil {
 			return c, nil
 		}
 	}

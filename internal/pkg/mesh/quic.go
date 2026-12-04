@@ -38,6 +38,9 @@ const (
 	quicALPN = "nagi-mesh"
 	// quicDialTimeout：现建 QUIC 连接最多等这么久，再久就先走 gVisor TCP。
 	quicDialTimeout = 2 * time.Second
+	// quicOpenTimeout：Dial 走 QUIC（必要时现建连接再开流）最多用这么久，剩下的时间留给 gVisor TCP。
+	// 比 quicDialTimeout 多留一点给开流。
+	quicOpenTimeout = 3 * time.Second
 	// quicRetry：建不起来以后这么久内不再试。
 	quicRetry = time.Minute
 	proofLen  = 32
