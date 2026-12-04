@@ -497,19 +497,23 @@ func TestWritesStayFastWhileArchivePastCleanupLine(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for i := range 5 {
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-		started := time.Now()
-		err := s.Record(ctx, logstore.Event{Category: logstore.Audit, Kind: "write", Data: i})
-		cancel()
-		if err != nil || time.Since(started) > 1500*time.Millisecond {
-			t.Fatalf("write %d took %v: %v", i, time.Since(started), err)
-		}
-	}
+	// LA-001 (v0.37.6-pre.1): each trim ran under the journal gate, and the
+	// cleanup re-took the gate at once, so for a whole round the writes that
+	// keep a source position (Docker events, container output; 500 ms
+	// deadline) timed out over and over and alert writes waited seconds.
+	// The trim now runs without the gate: every such write made during the
+	// round succeeds.
 	deadline := time.Now().Add(30 * time.Second)
-	for size.Load() > limit*82/100 {
+	for i := 0; size.Load() > limit*82/100; i++ {
 		if time.Now().After(deadline) {
 			t.Fatalf("background cleanup stalled at %.1f%% of the limit", 100*float64(size.Load())/float64(limit))
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		started := time.Now()
+		err := s.RecordCheckpoint(ctx, logstore.Event{Category: logstore.Task, Kind: "docker.container.exec_die", Data: i}, "docker.events", i)
+		cancel()
+		if err != nil {
+			t.Fatalf("position write %d during cleanup failed after %v: %v", i, time.Since(started), err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
