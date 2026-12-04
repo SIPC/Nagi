@@ -193,6 +193,8 @@ type nodeState struct {
 	syncing  bool
 	syncConn *Conn
 	syncNext *nagiv1.ReportRequest
+	// alerts 是上报里告警快照的后台保存（见 reportAlerts）。
+	alerts alertSaver
 }
 
 // state 返回节点的状态，没有时新建。
@@ -824,11 +826,7 @@ func (p *panelService) Report(ctx context.Context, req *nagiv1.ReportRequest) (*
 	}
 	resp := &nagiv1.ReportResponse{Mesh: p.r.meshConfig(p.conn)}
 	if !p.r.ReadOnly && accepts && !p.r.Isolated(ctx, p.conn.NodeID) && req.GetAlerts() != nil && p.r.AlertLogs != nil {
-		if err := p.r.syncAlerts(ctx, p.conn.NodeID, req.Alerts, false); err != nil {
-			p.r.log.Warn("保存告警快照失败", "node", p.conn.NodeID, "err", err)
-		} else if !p.r.ReadOnly && accepts {
-			resp.AlertHandling, _ = p.r.alertHandling(ctx, p.conn.NodeID, req.Alerts)
-		}
+		resp.AlertHandling = p.r.reportAlerts(p.conn.NodeID, req.Alerts)
 	}
 	if p.r.Cluster != nil {
 		resp.Cluster = p.r.Cluster(ctx)
