@@ -148,7 +148,8 @@ func validSourceAlert(a *nagiv1.Alert, source string, revision uint64, current b
 
 // syncAlerts is called only after authenticating/approving the source. A delta
 // cannot establish or replace a source identity: first reconnect report wins.
-func (r *Registry) syncAlerts(ctx context.Context, node string, s *nagiv1.AlertSync, delta bool) error {
+// live 在 r.alerts.mu 里调用，返回 false 时不写（errNodeGone）：和 Forget 用同一把锁，Forget 返回以后不会再写。
+func (r *Registry) syncAlerts(ctx context.Context, node string, s *nagiv1.AlertSync, delta bool, live func() bool) error {
 	if s == nil {
 		return nil
 	}
@@ -169,6 +170,9 @@ func (r *Registry) syncAlerts(ctx context.Context, node string, s *nagiv1.AlertS
 	}
 	r.alerts.mu.Lock()
 	defer r.alerts.mu.Unlock()
+	if !live() {
+		return errNodeGone
+	}
 	l, err := r.loadAlertLedger(ctx, node)
 	if err != nil {
 		return err

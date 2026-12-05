@@ -18,6 +18,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 - Fixed nodes immediately closing their control connection after an occasional report timeout or a busy response from the panel.
 - Fixed connections between nodes failing to fall back to WireGuard in time when QUIC is unavailable.
 - Fixed background log store cleanup blocking writes for extended periods, delaying or timing out writes of container output, Docker events, alerts, and monitoring data.
+- Fixed known vulnerabilities and improved security.
 
 ## v0.37.6-pre.1
 

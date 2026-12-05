@@ -18,6 +18,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 - 修复节点偶发上报超时或面板繁忙时立即断开控制连接的问题。
 - 修复节点间连接在 QUIC 不可用时，未能及时回退到 WireGuard 的问题。
 - 修复日志库后台清理长时间阻塞写入，导致容器输出、Docker 事件、告警和监控数据写入延迟或超时的问题。
+- 修复已知漏洞，提升安全性。
 
 ## v0.37.6-pre.1
 

@@ -156,7 +156,10 @@ func (r *Registry) SetIsolated(ctx context.Context, nodeID string, on bool) erro
 	if err := r.q.SetNodeIsolated(ctx, nodeID, on); err != nil {
 		return err
 	}
+	// 在 r.alerts.mu 里更新：还在排队的告警保存写入前在同一把锁里核对隔离（见 saveAlerts），隔离以后不再写。
+	r.alerts.mu.Lock()
 	r.reloadIsolation(ctx)
+	r.alerts.mu.Unlock()
 	r.updateMesh()
 	r.pushMesh(ctx)
 	if r.OnIsolate != nil {
