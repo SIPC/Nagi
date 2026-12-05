@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -33,7 +34,7 @@ var allTools = []tool{
 		procedures:  []string{nagiv1connect.ProjectServiceListProjectsProcedure, nagiv1connect.NodeServiceListNodesProcedure}},
 		toolListProjects),
 	def(tool{name: "get_project", title: "Get project", idempotent: true,
-		description: "A project's revision and settings (snapshot interval and limit, internal ports), containers, port mappings, linked projects and shared variable names (and the draft, if any).",
+		description: "A project's revision and settings (snapshot interval and limit, internal ports), containers, port mappings, linked projects, shared variable names (and the draft, if any), and network_addresses: the name each container or group service has on the project network (address, for containers in this project) and in linked projects (linked_address), with its declared ports. Use these addresses for server-to-server calls instead of the public domains of the port mappings.",
 		procedures:  []string{nagiv1connect.ProjectServiceListProjectsProcedure, nagiv1connect.ProjectServiceGetProjectProcedure, nagiv1connect.NodeServiceListNodesProcedure}},
 		toolGetProject),
 	def(tool{name: "get_container", title: "Get container", idempotent: true,
@@ -121,7 +122,7 @@ var allTools = []tool{
 		procedures:  []string{nagiv1connect.ProjectServiceListProjectsProcedure, nagiv1connect.ProjectServiceGetProjectProcedure, nagiv1connect.ProjectServiceDiscardSharedEnvProcedure}},
 		toolDiscardSharedEnv),
 	def(tool{name: "connect_project", title: "Link projects", write: true,
-		description: "Link two projects both ways, immediately: their containers reach each other at <container>.<network name>, or <service>.<group>.<network name> for a service in a container group. Containers that work together belong in one project instead.",
+		description: "Link two projects both ways, immediately: their containers reach each other at <container>.<network name>, or <service>.<group>.<network name> for a service in a container group (get_project lists them as linked_address). Use this instead of a public domain when a container calls another project's service on this panel. Containers that work together belong in one project instead.",
 		procedures:  []string{nagiv1connect.ProjectServiceListProjectsProcedure, nagiv1connect.ProjectServiceGetProjectProcedure, nagiv1connect.ProjectServiceConnectProjectProcedure}},
 		toolConnectProject),
 	def(tool{name: "disconnect_project", title: "Unlink projects", write: true, destructive: true,
@@ -658,6 +659,8 @@ func toolGetProject(c *call, in ProjectArg) (any, error) {
 		SnapshotLimit    uint32       `json:"snapshot_limit"`
 		AlertRules       any          `json:"alert_rules"`
 		Egress           any          `json:"egress,omitempty"`
+		// 项目内网里的地址（见 docs/agent.md#项目内网）。
+		Addresses []networkAddress `json:"network_addresses"`
 	}{projectView: projectView{ID: p.GetId(), Name: p.GetName(), NetworkName: p.GetNetworkName(), Group: p.GetGroup(), Tags: p.GetTags(), Containers: []containerView{}},
 		Routes: []routeView{}, Links: []link{}, SharedVariables: envNames(p.GetSettings().GetSharedEnv()), InternalPorts: p.GetSettings().GetInternalPorts(),
 		Revision: p.GetRevision(), SnapshotSchedule: scheduleOf(spec.ProjectSnapshotSchedule(p.GetSettings())),
@@ -674,6 +677,7 @@ func toolGetProject(c *call, in ProjectArg) (any, error) {
 	for _, r := range p.GetRoutes() {
 		out.Routes = append(out.Routes, routeOf(r))
 	}
+	out.Addresses = networkAddresses(s)
 	for _, l := range p.GetLinks() {
 		name := l.GetName()
 		if name == "" {
@@ -682,6 +686,74 @@ func toolGetProject(c *call, in ProjectArg) (any, error) {
 		out.Links = append(out.Links, link{Name: name, NetworkName: l.GetNetworkName()})
 	}
 	return out, nil
+}
+
+// networkAddress 是一个容器（或容器组里的一个服务）在项目内网里的名字：本项目的容器用 address，
+// 已连接的项目用 linked_address。ports 是声明的端口（别的节点上的容器只能连这些和 internal_ports），
+// 还没运行、不知道端口时为空。
+type networkAddress struct {
+	Container     string   `json:"container"`
+	Service       string   `json:"service,omitempty"`
+	Address       string   `json:"address"`
+	LinkedAddress string   `json:"linked_address"`
+	Ports         []string `json:"ports,omitempty"`
+	// 不在项目内网里的服务（network_mode: host 或 service:<服务>）说明原因，这时 address 连不上。
+	Note string `json:"note,omitempty"`
+}
+
+// networkAddresses 和网页「网络」页的项目内网一样列出名字：单个容器是容器名，容器组里的服务是「服务.组」；
+// 容器组还没运行、不知道有哪些服务时写成「<service>.组」。
+func networkAddresses(s *nagiv1.ProjectSummary) []networkAddress {
+	p := s.GetProject()
+	out := []networkAddress{}
+	add := func(container, service, address string, st []*nagiv1.ServiceStatus) {
+		var ports []string
+		for _, v := range st {
+			for _, n := range v.GetPorts() {
+				ports = append(ports, fmt.Sprint(n))
+			}
+			for _, n := range v.GetUdpPorts() {
+				ports = append(ports, fmt.Sprintf("%d/udp", n))
+			}
+		}
+		slices.Sort(ports)
+		out = append(out, networkAddress{Container: container, Service: service, Address: address,
+			LinkedAddress: address + "." + p.GetNetworkName(), Ports: slices.Compact(ports)})
+	}
+	for _, m := range p.GetContainers() {
+		var st []*nagiv1.ServiceStatus
+		for _, v := range s.GetStatus().GetServices() {
+			if v.GetContainer() == m.GetName() {
+				st = append(st, v)
+			}
+		}
+		if m.GetKind() != "group" {
+			add(m.GetName(), "", m.GetName(), st)
+			continue
+		}
+		if len(st) == 0 {
+			add(m.GetName(), "", "<service>."+m.GetName(), nil)
+			continue
+		}
+		byService := map[string][]*nagiv1.ServiceStatus{}
+		for _, v := range st {
+			byService[v.GetName()] = append(byService[v.GetName()], v)
+		}
+		var shared map[string]string
+		if a := advise(m.GetConfig().GetCompose()); a != nil {
+			shared = a.SharedNetwork
+		}
+		for _, svc := range slices.Sorted(maps.Keys(byService)) {
+			add(m.GetName(), svc, svc+"."+m.GetName(), byService[svc])
+			switch {
+			case slices.Contains(m.GetHostNetworkServices(), svc):
+				out[len(out)-1].Note = "network_mode: host: not on the project network"
+			case shared[svc] != "":
+				out[len(out)-1].Note = fmt.Sprintf("network_mode: service:%s: not on the project network under its own name; reach its ports at %s.%s", shared[svc], shared[svc], m.GetName())
+			}
+		}
+	}
+	return out
 }
 
 // configView 是容器配置，变量只给名称（见 docs/mcp.md#安全）。

@@ -78,8 +78,12 @@ when a configuration breaks them: fix it, or tell the user why it stays.
 - Do not write a compose file for a single service.
 - Separate containers are deployed, rolled back, snapshotted, migrated and failed over one by one: the web container
   can move or roll back while the database stays. A group does all of this as one unit and always runs on one node.
-- Services must share a compose project when they share a named volume or a network namespace
-  (network_mode: service:<name>), or when the user wants them versioned and rolled back as one unit.
+- Services must share a compose project when they share a named volume or a network namespace, or when the user
+  wants them versioned and rolled back as one unit.
+- Do not use network_mode: service:<name> to let services talk over localhost: services in a group already reach
+  each other by their compose names (api:8080), and a service that shares another's network is not on the project
+  network under its own name. Use it only when the app needs the same network namespace (e.g. a sidecar that must
+  see the other service's localhost), and tell the user why.
 
 ## 2. Projects, names and addresses
 
@@ -95,6 +99,18 @@ when a configuration breaks them: fix it, or tell the user why it stays.
 - Across nodes, containers reach the ports the image or compose declares (EXPOSE, ports, expose). Add others to the
   project's internal_ports (update_project) as <container>:<port> or <service>.<group>:<port>, with /udp for UDP
   (db:5432, db.umami:5432, dns:53/udp). In a container group, declare internal ports with expose, not ports.
+- get_project lists network_addresses: each container's name on the project network (address) and in linked
+  projects (linked_address), with its declared ports.
+- Server-to-server calls stay on the network. When an app calls a service that has a port mapping on this panel
+  (an auth server, an API, object storage; its domain appears in the routes of get_project), do not
+  call its public domain: the request leaves the node and comes back through Caddy, and outbound limits and source
+  addresses no longer match. Use its network address instead, after connect_project if it is in another project:
+  - plain HTTP to the container port (http://web.auth.base:80), not https and not the mapping's public port;
+  - if the app checks the Host header, send the public host (many clients have a host or base URL setting);
+  - keep the public URL where browsers or clients outside Nagi use it: redirect and callback URLs, public origins,
+    links in pages. An OIDC issuer must match the tokens: keep the public issuer and point only the server-side
+    endpoints (token, userinfo, JWKS) at the internal address if the app supports it, or tell the user.
+  add_container and update_container warn when a variable calls the public domain of a port mapping on this panel.
 
 ## 3. Ports and domains
 

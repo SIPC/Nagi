@@ -134,7 +134,7 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | --- | --- | --- |
 | `overview` | 节点在线数、容器运行数、需要处理的事（离线节点、没在运行的容器、可更新的镜像、从未部署的容器数） | `ListNodes`、`ListProjects` |
 | `list_projects` | 项目、所在分组和每个容器的状态、所在节点，可以只列一个分组的 | `ListProjects` |
-| `get_project` | 修订号、快照间隔和份数上限、内部端口、容器、端口映射、已连接项目、共享变量名（有草稿时另列草稿里的变量名） | `GetProject` |
+| `get_project` | 修订号、快照间隔和份数上限、内部端口、容器、端口映射、已连接项目、共享变量名（有草稿时另列草稿里的变量名），以及每个容器（容器组按服务）在项目内网里的地址 `network_addresses`：本项目用的 `address`（`容器`、`服务.组`）、已连接的项目用的 `linked_address`（再加 `.网络名`）、声明的端口；容器组还没运行时写成 `<service>.组`，`network_mode: host` 或 `service:<服务>` 的服务在 `note` 里说明不在项目内网里 | `GetProject` |
 | `get_container` | 配置（compose、命令、健康检查按原样返回；变量只给名称，另列哪些是密钥；git 地址去掉账号和令牌）、草稿差异、最近 5 个版本、最近 20 条事件、运行状态 | `GetProject`、`ListVersions`、`ListContainerEvents` |
 | `list_deployments` | 项目的部署记录：时间、来源、涉及的容器和版本、是否成功 | `ListDeployments` |
 | `check_images` | 立即检查项目里的镜像有没有新版本 | `CheckImages` |
@@ -356,7 +356,7 @@ agent 常见的乱部署：单个服务也写 compose，密码这类值写死在
 
 - **服务说明**：MCP 初始化时返回，每次连接都发，所以只写一小段：Nagi 的概念（节点、项目、容器、容器组）、修改要先存草稿再部署、部署规则的摘要（每条一句），以及操作员不能保存带特权的配置（[node-access.md](node-access.md#操作员不能借-compose-拿到节点-root)）、当前令牌的角色和权限。部署规则：
   - 单个服务用镜像表单；只有用户给了 compose，或者几个服务必须在同一台机器上一起运行时，才用容器组。
-  - 一起工作的容器放在同一个项目里，优先拆成几个容器；只用名字互相访问（`容器`、`服务.组`），不用 IP 和 `localhost`；访问别的项目先 `connect_project`，用 `容器.网络名`。
+  - 一起工作的容器放在同一个项目里，优先拆成几个容器；只用名字互相访问（`容器`、`服务.组`），不用 IP 和 `localhost`；访问别的项目先 `connect_project`，用 `容器.网络名`。要调用的服务在本面板上有端口映射（`get_project` 的 routes）时，用它的内网地址（`network_addresses`），不走公网域名。
   - 配置放 Nagi 的变量（`env`、`env_secret`，compose 里写 `${NAME}`，或者共享变量）；普通配置可以写在 compose 里，但优先用变量；密钥（密码、令牌、密钥、连接串里的密码）绝不写死在 compose 里；不写 `.env`、`env_file`。
   - 数据放持久化目录（`volumes`）或相对路径、命名卷，都在容器目录下；不挂容器目录外的宿主机路径。
   - 数据库、缓存这类内部服务不写 `ports`：第一次部署时导入成映射、对外开放，不认 `host_ip`。
@@ -366,7 +366,7 @@ agent 常见的乱部署：单个服务也写 compose，密码这类值写死在
   - 看每次 `add_container`、`update_container`、`deploy` 结果里的 `warnings`，改掉，或者告诉用户为什么保留。
 - **资源**：
   - `nagi://docs/containers`：容器的种类、compose 的规则（相对路径、命名卷、端口怎么导入、内部端口的写法）、变量的三层、操作员不能保存的配置，内容摘自 [agent.md](agent.md) 和 [node-access.md](node-access.md)。
-  - `nagi://docs/deploy`：部署指南，写全部规则和「Do / Don't」例子：选哪种形式；项目、名字和地址（`服务.组`、`容器.网络名`、`internal_ports` 的写法、容器名不能改）；端口和域名；变量（共享变量要带 `apply_shared_env`、不访问节点和局域网）；数据（持久化目录、不设 `stateful: no`、`workdir` 和保留路径、固定大版本、有备份节点时不关定时快照、`exec` 和 `write_file` 的改动会被替换）；镜像和文件（不写 `build`、`login_registry`、`pull_git` 和 deploy key）；Nagi 会处理的 compose 字段（不写 `container_name`、`network_mode: host`、external，不用写 `restart`、`logging`）；修改和部署（修订号、健康检查和 `wait_healthy_seconds`、部署结果的提醒、`depends_on` 只管一起部署时的顺序、内存上限、不用 `node_exec` 动容器）。例子：Web 应用加 PostgreSQL 拆成两个镜像表单容器（对照一份写死密码、挂 `/opt/pg`、开放 5432 的 compose），以及用户给了 compose 时怎么改写成容器组。依据 [agent.md](agent.md)（创建方式、环境变量、部署方式、项目内网、出站限制）、[exposure.md](exposure.md#compose-里写的-ports) 和 [node-access.md](node-access.md)。
+  - `nagi://docs/deploy`：部署指南，写全部规则和「Do / Don't」例子：选哪种形式；项目、名字和地址（`服务.组`、`容器.网络名`、`internal_ports` 的写法、容器名不能改、`network_addresses`；服务端之间调用本面板上有端口映射的服务时走内网地址，不走公网域名，以及 HTTPS、Host 头、OIDC issuer 怎么处理）；不用 `network_mode: service:` 只为走 `localhost`；端口和域名；变量（共享变量要带 `apply_shared_env`、不访问节点和局域网）；数据（持久化目录、不设 `stateful: no`、`workdir` 和保留路径、固定大版本、有备份节点时不关定时快照、`exec` 和 `write_file` 的改动会被替换）；镜像和文件（不写 `build`、`login_registry`、`pull_git` 和 deploy key）；Nagi 会处理的 compose 字段（不写 `container_name`、`network_mode: host`、external，不用写 `restart`、`logging`）；修改和部署（修订号、健康检查和 `wait_healthy_seconds`、部署结果的提醒、`depends_on` 只管一起部署时的顺序、内存上限、不用 `node_exec` 动容器）。例子：Web 应用加 PostgreSQL 拆成两个镜像表单容器（对照一份写死密码、挂 `/opt/pg`、开放 5432 的 compose），以及用户给了 compose 时怎么改写成容器组。依据 [agent.md](agent.md)（创建方式、环境变量、部署方式、项目内网、出站限制）、[exposure.md](exposure.md#compose-里写的-ports) 和 [node-access.md](node-access.md)。
 
   两份都写在 `internal/server/mcp/resources.go` 里随程序编进去，改了这些文档里相应的规则时要跟着改。
 - **工具说明**：`add_container`、`update_container`、`deploy`、`save_route`、`connect_project`、`write_file`、`import_compose_dir`、`node_exec`、`write_node_file`、`set_snapshot_schedule` 的说明和相关参数（`image`、`compose`、`env`、`env_secret`、`volumes`、`ports`、`stateful`、`workdir`、`internal_ports`）用一两句话重复关键规则。
@@ -384,6 +384,8 @@ agent 常见的乱部署：单个服务也写 compose，密码这类值写死在
   | 改端口不生效 | 部署过的容器，这次改了镜像表单的端口或 compose 里的端口 | `update_container` |
   | 节点本机、局域网、`localhost` | 能看到的变量值（compose 的 `environment`、`extra_hosts`，这次设置的 `env`、`service_env`）里有 `host.docker.internal`、`host-gateway`、`172.17.0.1`、私网 IPv4，或连接串里的 `localhost`、`127.0.0.1`；`${VAR}` 的值看不到，只查写出来的部分 | `add_container`、`update_container` |
   | `build`、`container_name`、`network_mode: host`、external | compose 里出现这些 | 同上、`import_compose_dir` |
+  | `network_mode: service:<服务>` | compose 里有服务共用另一个服务的网络：它不以自己的名字在项目内网里，只能经那个服务访问、和它走 `localhost`；组里的服务本来就能用服务名互相访问。只在确实要共用网络命名空间时保留，并告诉用户原因 | 同上 |
+  | 经公网域名访问本面板的容器 | 能看到的变量值（同上）里有 `http(s)://`、`ws(s)://` 地址，主机名是本面板某条端口映射绑的域名（正在配置的这个容器自己的映射除外，常是应用自己的对外地址）。提醒给出内网地址：同一项目是 `服务.组:容器端口`；别的项目没连接时先 `connect_project`，再用 `服务.组.网络名:容器端口`；说明用明文 HTTP 连容器端口、按需带公网的 Host 头，浏览器用的地址和必须和令牌一致的 OIDC issuer 保留公网地址。列表是面板上调用者能看到的项目，读不到时不提醒 | `add_container`、`update_container` |
   | 没有固定版本 | 有数据的容器（持久化目录、命名卷、相对路径挂载，或 `stateful: yes`）的镜像没写标签或是 `latest`；写了摘要、用了变量的不算 | `add_container`、`update_container` |
   | 有数据却无状态 | `stateful` 设为 `no`，但有持久化目录、命名卷或保留路径 | 同上 |
   | `.env` 文件 | 写的文件名是 `.env`、`.env.*`、`*.env` | `write_file` |

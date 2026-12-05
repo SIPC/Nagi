@@ -24,6 +24,18 @@ type adviceOpts struct {
 	// deployed：容器部署过，ports 已经导入成映射，再改不生效。oldPorts 是改之前的端口，用来判断这次改没改端口。
 	deployed bool
 	oldPorts []string
+	// projects 是面板上能看到的项目（带端口映射），project、container 是正在配置的容器（项目 ID、容器名）：
+	// 用来认出变量值里经公网域名访问本面板上别的容器的地址（routeWarnings）。projects 为空时不查。
+	projects           []*nagiv1.ProjectSummary
+	project, container string
+}
+
+// routes 是 routeWarnings 按这次的上下文查 values。
+func (o adviceOpts) routes(values []labeled) []string {
+	if len(o.projects) == 0 {
+		return nil
+	}
+	return routeWarnings(values, o.projects, o.project, o.container)
 }
 
 // internalPorts 是数据库、缓存、搜索、消息队列这类只给项目里的容器用的服务的常见端口。
@@ -141,20 +153,20 @@ func composeWarnings(a *spec.ComposeAdvice, o adviceOpts) []string {
 	if len(a.ExternalVolumes) > 0 {
 		out = append(out, fmt.Sprintf("External volumes (%s) are not in the container directory: snapshots, backups and migrations do not include them. Use named volumes that Nagi manages.", strings.Join(a.ExternalVolumes, ", ")))
 	}
+	if len(a.SharedNetwork) > 0 {
+		var parts []string
+		for _, svc := range slices.Sorted(maps.Keys(a.SharedNetwork)) {
+			parts = append(parts, svc+" → "+a.SharedNetwork[svc])
+		}
+		out = append(out, fmt.Sprintf("network_mode: service: shares another service's network (%s): these services are not on the project network under their own names and can only be reached through that service, and they talk over localhost. Services in a group already reach each other by their compose names (api:8080). Keep it only when the app really needs the same network namespace (e.g. a sidecar that must see the other service's localhost), and tell the user why.", strings.Join(parts, ", ")))
+	}
 	if len(a.ExternalNetworks) > 0 {
 		out = append(out, fmt.Sprintf("External networks (%s) connect to networks outside the project. To reach another project's containers, link the projects with connect_project and use <container>.<network name>.", strings.Join(a.ExternalNetworks, ", ")))
 	}
 	out = append(out, portWarnings(a.Ports, o)...)
-	var values []labeled
-	for _, svc := range a.Services {
-		for _, k := range slices.Sorted(maps.Keys(a.EnvValues[svc])) {
-			values = append(values, labeled{svc + ": " + k, a.EnvValues[svc][k]})
-		}
-		for _, h := range a.ExtraHosts[svc] {
-			values = append(values, labeled{svc + ": extra_hosts", h})
-		}
-	}
+	values := composeValues(a)
 	out = append(out, addressWarnings(values)...)
+	out = append(out, o.routes(values)...)
 	var tags []string
 	for _, svc := range a.DataServices {
 		if img := a.Images[svc]; floatingTag(img) {
@@ -237,6 +249,92 @@ func statefulWarning(cfg *nagiv1.ContainerConfig, a *spec.ComposeAdvice) string 
 
 type labeled struct{ label, value string }
 
+// composeValues 是 compose 里能看到的变量值和 extra_hosts，交给 addressWarnings、routeWarnings 检查。a 为 nil 时为空。
+func composeValues(a *spec.ComposeAdvice) []labeled {
+	if a == nil {
+		return nil
+	}
+	var values []labeled
+	for _, svc := range a.Services {
+		for _, k := range slices.Sorted(maps.Keys(a.EnvValues[svc])) {
+			values = append(values, labeled{svc + ": " + k, a.EnvValues[svc][k]})
+		}
+		for _, h := range a.ExtraHosts[svc] {
+			values = append(values, labeled{svc + ": extra_hosts", h})
+		}
+	}
+	return values
+}
+
+// urlHostRe 取出值里 URL 的主机名。
+var urlHostRe = regexp.MustCompile(`(?i)\b(?:https?|wss?)://([a-z0-9.-]+)`)
+
+// routeWarnings 提醒经公网域名访问本面板上别的容器：域名是某条端口映射绑的（自己这个容器的除外，常是应用自己的对外地址），
+// 服务端之间的调用应该走项目内网（同一项目）或连接项目后走「地址.网络名」，不出节点再经 Caddy 绕回来。
+// projects 是能看到的项目（含映射），project、container 是正在配置的容器。只列变量名和域名，不列值。
+func routeWarnings(values []labeled, projects []*nagiv1.ProjectSummary, project, container string) []string {
+	type target struct {
+		route, project, addr string
+		same, linked         bool
+	}
+	byDomain := map[string]target{}
+	var self *nagiv1.Project
+	for _, s := range projects {
+		if s.GetProject().GetId() == project {
+			self = s.GetProject()
+		}
+	}
+	for _, s := range projects {
+		p := s.GetProject()
+		for _, r := range p.GetRoutes() {
+			if p.GetId() == project && r.GetContainer() == container {
+				continue
+			}
+			t := target{route: r.GetName(), project: p.GetName(), addr: fmt.Sprintf("%s:%d", routeAddress(p, r), r.GetTarget()), same: p.GetId() == project}
+			if !t.same {
+				t.linked = slices.ContainsFunc(self.GetLinks(), func(l *nagiv1.LinkedProject) bool { return l.GetProjectId() == p.GetId() })
+				t.addr = fmt.Sprintf("%s.%s:%d", routeAddress(p, r), p.GetNetworkName(), r.GetTarget())
+			}
+			for _, d := range r.GetDomains() {
+				byDomain[strings.ToLower(d)] = t
+			}
+		}
+	}
+	if len(byDomain) == 0 {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range values {
+		for _, m := range urlHostRe.FindAllStringSubmatch(v.value, -1) {
+			d := strings.ToLower(strings.TrimSuffix(m[1], "."))
+			t, ok := byDomain[d]
+			if !ok || seen[v.label+"|"+d] {
+				continue
+			}
+			seen[v.label+"|"+d] = true
+			how := "use " + t.addr + " on the project network"
+			if !t.same && !t.linked {
+				how = fmt.Sprintf("link the projects with connect_project (%s) and use %s", t.project, t.addr)
+			} else if !t.same {
+				how = "the projects are linked: use " + t.addr
+			}
+			out = append(out, fmt.Sprintf("%s calls %s, which is port mapping %s of project %s on this panel, by its public address: the request leaves the node and comes back through Caddy. For server-to-server calls, %s (plain HTTP to the container port; send the public Host header if the app checks it). Keep the public URL where browsers or clients outside Nagi use it (redirect URLs, public origins) and for OIDC issuer values that must match the tokens; many apps take a separate internal URL for server-side calls.", v.label, d, t.route, t.project, how))
+		}
+	}
+	return out
+}
+
+// routeAddress 是端口映射指向的容器在项目内网里的名字：单个容器是容器名，容器组里的服务是「服务.组」。
+func routeAddress(p *nagiv1.Project, r *nagiv1.Exposure) string {
+	for _, m := range p.GetContainers() {
+		if m.GetName() == r.GetContainer() && m.GetKind() == "group" && r.GetService() != "" {
+			return r.GetService() + "." + r.GetContainer()
+		}
+	}
+	return r.GetContainer()
+}
+
 var (
 	// nodeHostRe 是指向节点本机的写法：Docker 的宿主机名、host-gateway、默认网桥的网关。
 	nodeHostRe = regexp.MustCompile(`(?i)host\.docker\.internal|host-gateway|\b172\.17\.0\.1\b`)
@@ -272,8 +370,9 @@ func addressWarnings(values []labeled) []string {
 	return out
 }
 
-// configWarnings 是添加容器时对整份配置的提醒。env、serviceEnv 是这次设置的变量，查里面的地址。
-func configWarnings(cfg *nagiv1.ContainerConfig, env map[string]string, serviceEnv map[string]map[string]string) []string {
+// configWarnings 是添加容器时对整份配置的提醒。env、serviceEnv 是这次设置的变量，查里面的地址；
+// o 只用 projects、project、container（routeWarnings）。
+func configWarnings(cfg *nagiv1.ContainerConfig, env map[string]string, serviceEnv map[string]map[string]string, o adviceOpts) []string {
 	var out []string
 	var a *spec.ComposeAdvice
 	if f := cfg.GetForm(); f != nil {
@@ -283,13 +382,15 @@ func configWarnings(cfg *nagiv1.ContainerConfig, env map[string]string, serviceE
 		}
 	} else {
 		a = advise(cfg.GetCompose())
-		out = append(out, composeWarnings(a, adviceOpts{imported: cfg.GetProjectDir() != ""})...)
+		o.imported = cfg.GetProjectDir() != ""
+		out = append(out, composeWarnings(a, o)...)
 	}
 	values := envLabels("env: ", env)
 	for _, svc := range slices.Sorted(maps.Keys(serviceEnv)) {
 		values = append(values, envLabels(svc+": ", serviceEnv[svc])...)
 	}
 	out = append(out, addressWarnings(values)...)
+	out = append(out, o.routes(values)...)
 	if w := statefulWarning(cfg, a); w != "" {
 		out = append(out, w)
 	}

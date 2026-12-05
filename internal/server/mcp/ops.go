@@ -399,6 +399,15 @@ func defaultNode(p *nagiv1.Project, nodes *nagiv1.ListNodesResponse) (*nagiv1.No
 	return first, nil
 }
 
+// routeProjects 是提醒用的项目列表（routeWarnings 要看各项目的端口映射）。读不到时不提醒，不影响保存的结果。
+func (c *call) routeProjects() []*nagiv1.ProjectSummary {
+	list, err := c.listProjects()
+	if err != nil {
+		return nil
+	}
+	return list
+}
+
 func toolAddContainer(c *call, in AddContainerArgs) (any, error) {
 	s, err := c.project(in.Project)
 	if err != nil {
@@ -465,7 +474,7 @@ func toolAddContainer(c *call, in AddContainerArgs) (any, error) {
 		Warnings  []string  `json:"warnings,omitempty"`
 		Deploy    *opResult `json:"deploy,omitempty"`
 	}{Container: name, Node: node.GetName()}
-	out.Warnings = configWarnings(cfg, in.Env, in.ServiceEnv)
+	out.Warnings = configWarnings(cfg, in.Env, in.ServiceEnv, adviceOpts{projects: c.routeProjects(), project: pid, container: name})
 	if in.Deploy {
 		r, err := c.follow(func(ctx context.Context) (*connect.ServerStreamForClient[nagiv1.DeployEvent], error) {
 			return c.h.clients.projects.Deploy(ctx, connect.NewRequest(&nagiv1.DeployRequest{ProjectId: pid, Targets: []*nagiv1.DeployTarget{{Container: name}}}))
@@ -626,6 +635,9 @@ func toolUpdateContainer(c *call, in UpdateContainerArgs) (any, error) {
 		return nil, err
 	}
 	// 只检查这次写入的 compose：只改变量时不重复提醒原有的写法。部署过的容器才比较改没改端口，才要读旧的 compose。
+	if composeChanged || len(in.Env) > 0 || len(in.ServiceEnv) > 0 {
+		opts.projects, opts.project, opts.container = c.routeProjects(), s.GetProject().GetId(), m.GetName()
+	}
 	checkStateful := in.Stateful != "" || in.Volumes != nil || in.Preserve != nil || composeChanged
 	var advice *spec.ComposeAdvice
 	if cfg.GetForm() == nil && (composeChanged || checkStateful && cfg.GetStateful() == nagiv1.Stateful_STATEFUL_NO) {
@@ -643,6 +655,7 @@ func toolUpdateContainer(c *call, in UpdateContainerArgs) (any, error) {
 		values = append(values, envLabels(svc+": ", in.ServiceEnv[svc])...)
 	}
 	warnings = append(warnings, addressWarnings(values)...)
+	warnings = append(warnings, opts.routes(values)...)
 	if cfg.GetForm() != nil && (in.Image != nil || in.Volumes != nil || in.Stateful != "") {
 		if w := formTagWarning(cfg); w != "" {
 			warnings = append(warnings, w)

@@ -77,6 +77,8 @@ func TestComposeWarnings(t *testing.T) {
 			want: []string{"web uses build", "web sets container_name", "web uses network_mode: host", "External volumes (pg)", "External networks (shared)"}},
 		{name: "有数据的服务没有固定版本", compose: "services:\n  db:\n    image: postgres\n    volumes: [\"pg:/var/lib/postgresql/data\"]\n  cache:\n    image: redis:latest\n  web:\n    image: web:latest\nvolumes:\n  pg:\n",
 			want: []string{"(db: postgres)"}, not: []string{"web:latest", "redis:latest"}},
+		{name: "共用别的服务的网络", compose: "services:\n  web:\n    image: nginx:1.27\n  collab:\n    image: collab:1\n    network_mode: service:web\n",
+			want: []string{"network_mode: service: shares another service's network (collab → web)"}},
 		{name: "解析不了不提醒", compose: "services: [\n"},
 		// 部署指南里容器组的正确例子：普通配置写值，密钥用变量，不该有提醒。
 		{name: "指南的正确例子", compose: "services:\n  app:\n    image: ghcr.io/umami-software/umami:postgresql-v2.18\n    environment:\n      DATABASE_URL: postgresql://umami:${DB_PASSWORD}@db:5432/umami\n      APP_SECRET: ${APP_SECRET}\n    depends_on: [db]\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_DB: umami\n      POSTGRES_USER: umami\n      POSTGRES_PASSWORD: ${DB_PASSWORD}\n    volumes:\n      - db-data:/var/lib/postgresql/data\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U $${POSTGRES_USER}\"]\nvolumes:\n  db-data:\n"},
@@ -104,7 +106,7 @@ func TestFormAndConfigWarnings(t *testing.T) {
 		return &nagiv1.ContainerConfig{Form: &nagiv1.ImageForm{Image: image, Ports: ports, Volumes: volumes}}
 	}
 	db := form("postgres", []*nagiv1.PortMapping{{Published: 5432, Target: 5432}}, []string{"/var/lib/postgresql/data"})
-	got := configWarnings(db, map[string]string{"POSTGRES_PASSWORD": "x"}, nil)
+	got := configWarnings(db, map[string]string{"POSTGRES_PASSWORD": "x"}, nil, adviceOpts{})
 	if !hasWarning(got, "Ports of internal services are published: 5432 (PostgreSQL)") || !hasWarning(got, "pin a major version") {
 		t.Errorf("数据库开放端口、没有固定版本应该提醒：%q", got)
 	}
@@ -112,25 +114,25 @@ func TestFormAndConfigWarnings(t *testing.T) {
 		t.Errorf("镜像表单的变量本来就是 Nagi 的变量，不该提醒：%q", got)
 	}
 	web := form("ghcr.io/acme/web:1.4", []*nagiv1.PortMapping{{Published: 8080, Target: 8080}}, nil)
-	if got := configWarnings(web, map[string]string{"DATABASE_URL": "postgres://app:x@db:5432/app"}, nil); got != nil {
+	if got := configWarnings(web, map[string]string{"DATABASE_URL": "postgres://app:x@db:5432/app"}, nil, adviceOpts{}); got != nil {
 		t.Errorf("正确的配置不该提醒：%q", got)
 	}
-	if got := configWarnings(web, map[string]string{"DATABASE_URL": "postgres://app:x@172.18.0.3:5432/app"}, nil); !hasWarning(got, "env: DATABASE_URL contain private IP") {
+	if got := configWarnings(web, map[string]string{"DATABASE_URL": "postgres://app:x@172.18.0.3:5432/app"}, nil, adviceOpts{}); !hasWarning(got, "env: DATABASE_URL contain private IP") {
 		t.Errorf("连接串里写死容器 IP 应该提醒：%q", got)
 	}
 	// 有数据却设成无状态。
 	stateless := form("postgres:16", nil, []string{"/var/lib/postgresql/data"})
 	stateless.Stateful = nagiv1.Stateful_STATEFUL_NO
-	if got := configWarnings(stateless, nil, nil); !hasWarning(got, "stateful is no although") {
+	if got := configWarnings(stateless, nil, nil, adviceOpts{}); !hasWarning(got, "stateful is no although") {
 		t.Errorf("有持久化目录却设成无状态应该提醒：%q", got)
 	}
 	noData := form("nginx:1.27", nil, nil)
 	noData.Stateful = nagiv1.Stateful_STATEFUL_NO
-	if got := configWarnings(noData, nil, nil); got != nil {
+	if got := configWarnings(noData, nil, nil, adviceOpts{}); got != nil {
 		t.Errorf("没有数据的无状态容器不该提醒：%q", got)
 	}
 	group := &nagiv1.ContainerConfig{Compose: "services:\n  db:\n    image: postgres:16\n    volumes: [\"pg:/data\"]\n  web:\n    image: web:1\nvolumes:\n  pg:\n", Stateful: nagiv1.Stateful_STATEFUL_NO}
-	if got := configWarnings(group, nil, map[string]map[string]string{"web": {"REDIS": "redis://localhost:6379"}}); !hasWarning(got, "stateful is no") || !hasWarning(got, "web: REDIS use localhost") {
+	if got := configWarnings(group, nil, map[string]map[string]string{"web": {"REDIS": "redis://localhost:6379"}}, adviceOpts{}); !hasWarning(got, "stateful is no") || !hasWarning(got, "web: REDIS use localhost") {
 		t.Errorf("容器组：命名卷加无状态、服务变量里的 localhost 应该提醒：%q", got)
 	}
 }
@@ -579,5 +581,73 @@ func TestBackupScheduleWarning(t *testing.T) {
 	}
 	if backupScheduleWarning(&nagiv1.Container{Name: "db", Failover: &nagiv1.FailoverConfig{}}, scheduleView{}) == "" {
 		t.Error("有顶替却关掉定时快照应该提醒")
+	}
+}
+
+// 经公网域名访问本面板上别的容器：同一项目、已连接、没连接的项目各给对应的内网地址；自己容器的域名、别处的域名不提醒。
+func TestRouteWarnings(t *testing.T) {
+	group := func(name string) *nagiv1.Container { return &nagiv1.Container{Name: name, Kind: "group"} }
+	projects := []*nagiv1.ProjectSummary{
+		{Project: &nagiv1.Project{Id: "g", Name: "Gandi", NetworkName: "gandi", Containers: []*nagiv1.Container{group("site"), {Name: "api", Kind: "single"}},
+			Routes: []*nagiv1.Exposure{
+				{Name: "site-web-80", Container: "site", Service: "web", Target: 80, Domains: []string{"gandi.example.com"}},
+				{Name: "api-8080", Container: "api", Target: 8080, Domains: []string{"api.example.com"}},
+			},
+			Links: []*nagiv1.LinkedProject{{ProjectId: "s", NetworkName: "store"}}}},
+		{Project: &nagiv1.Project{Id: "k", Name: "KukeChat", NetworkName: "kukechat", Containers: []*nagiv1.Container{group("kukechat")},
+			Routes: []*nagiv1.Exposure{{Name: "kukechat-web-80", Container: "kukechat", Service: "web", Target: 80, Domains: []string{"Auth.Example.com"}}}}},
+		{Project: &nagiv1.Project{Id: "s", Name: "Store", NetworkName: "store", Containers: []*nagiv1.Container{{Name: "s3", Kind: "single"}},
+			Routes: []*nagiv1.Exposure{{Name: "s3-9000", Container: "s3", Target: 9000, Domains: []string{"s3.example.com"}}}}},
+	}
+	values := []labeled{
+		{"collab: OAUTH_ISSUER", "https://auth.example.com/"},
+		{"collab: API", "http://api.example.com:443/v1"},
+		{"collab: S3", "https://s3.example.com"},
+		{"collab: ORIGIN", "https://gandi.example.com"},
+		{"collab: CCW", "https://community.other.org"},
+	}
+	got := routeWarnings(values, projects, "g", "site")
+	for _, w := range []string{
+		"collab: OAUTH_ISSUER calls auth.example.com, which is port mapping kukechat-web-80 of project KukeChat on this panel",
+		"link the projects with connect_project (KukeChat) and use web.kukechat.kukechat:80",
+		"collab: API calls api.example.com", "use api:8080 on the project network",
+		"the projects are linked: use s3.store:9000",
+	} {
+		if !hasWarning(got, w) {
+			t.Errorf("应该提醒 %q，得到 %q", w, got)
+		}
+	}
+	if len(got) != 3 || hasWarning(got, "gandi.example.com") || hasWarning(got, "other.org") {
+		t.Errorf("自己容器的域名和别处的域名不该提醒，得到 %q", got)
+	}
+	// 没有项目列表时（例如读取失败）不提醒。
+	if got := (adviceOpts{}).routes(values); got != nil {
+		t.Errorf("没有项目列表时不该提醒：%q", got)
+	}
+}
+
+func TestNetworkAddresses(t *testing.T) {
+	s := &nagiv1.ProjectSummary{
+		Project: &nagiv1.Project{NetworkName: "gandi", Containers: []*nagiv1.Container{
+			{Name: "site", Kind: "group", Config: &nagiv1.ContainerConfig{Compose: "services:\n  web:\n    image: nginx\n  collab:\n    image: c\n    network_mode: service:web\n"}},
+			{Name: "db", Kind: "single"},
+			{Name: "new", Kind: "group"},
+		}},
+		Status: &nagiv1.ProjectStatus{Services: []*nagiv1.ServiceStatus{
+			{Container: "site", Name: "web", Ports: []uint32{80}},
+			{Container: "site", Name: "collab"},
+			{Container: "db", Name: "db", Ports: []uint32{5432}, UdpPorts: []uint32{53}},
+		}},
+	}
+	got := networkAddresses(s)
+	want := []networkAddress{
+		{Container: "site", Service: "collab", Address: "collab.site", LinkedAddress: "collab.site.gandi",
+			Note: "network_mode: service:web: not on the project network under its own name; reach its ports at web.site"},
+		{Container: "site", Service: "web", Address: "web.site", LinkedAddress: "web.site.gandi", Ports: []string{"80"}},
+		{Container: "db", Address: "db", LinkedAddress: "db.gandi", Ports: []string{"53/udp", "5432"}},
+		{Container: "new", Address: "<service>.new", LinkedAddress: "<service>.new.gandi"},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("networkAddresses = %+v\n应为 %+v", got, want)
 	}
 }

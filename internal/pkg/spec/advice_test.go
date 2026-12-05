@@ -206,6 +206,7 @@ func TestAdviseComposeFields(t *testing.T) {
     volumes: ["pg:/var/lib/postgresql/data"]
   files:
     image: nginx
+    network_mode: service:db
     volumes: ["./html:/usr/share/nginx/html"]
   cache:
     image: redis
@@ -233,6 +234,7 @@ networks:
 		"Build":            {a.Build, []string{"web"}},
 		"ContainerName":    {a.ContainerName, []string{"web"}},
 		"HostNetwork":      {a.HostNetwork, []string{"web"}},
+		"SharedNetwork":    {a.SharedNetwork, map[string]string{"files": "db"}},
 		"ExternalVolumes":  {a.ExternalVolumes, []string{"old"}},
 		"ExternalNetworks": {a.ExternalNetworks, []string{"shared"}},
 		"ExtraHosts":       {a.ExtraHosts, map[string][]string{"web": {"host.docker.internal:host-gateway"}}},

@@ -48,6 +48,8 @@ type ComposeAdvice struct {
 	DataServices []string
 	// Build、ContainerName、HostNetwork 是用了 build、container_name、network_mode: host 的服务。
 	Build, ContainerName, HostNetwork []string
+	// SharedNetwork 是用 network_mode: service:<服务> 共用组里另一个服务网络的服务 → 那个服务。
+	SharedNetwork map[string]string
 	// ExternalVolumes、ExternalNetworks 是顶层声明为 external 的卷和网络。
 	ExternalVolumes, ExternalNetworks []string
 }
@@ -85,7 +87,7 @@ func AdviseCompose(text string) (ComposeAdvice, error) {
 		return ComposeAdvice{}, err
 	}
 	out := ComposeAdvice{LiteralSecrets: map[string][]string{}, EnvFiles: map[string][]string{}, EnvValues: map[string]map[string]string{},
-		ExtraHosts: map[string][]string{}, Images: map[string]string{}}
+		ExtraHosts: map[string][]string{}, Images: map[string]string{}, SharedNetwork: map[string]string{}}
 	services, _ := model["services"].(map[string]any)
 	for name, raw := range services {
 		out.Services = append(out.Services, name)
@@ -110,6 +112,9 @@ func AdviseCompose(text string) (ComposeAdvice, error) {
 		}
 		if svc["network_mode"] == "host" {
 			out.HostNetwork = append(out.HostNetwork, name)
+		}
+		if mode, _ := svc["network_mode"].(string); strings.HasPrefix(mode, "service:") {
+			out.SharedNetwork[name] = strings.TrimPrefix(mode, "service:")
 		}
 		out.Ports = append(out.Ports, servicePorts(name, svc["ports"])...)
 		for _, f := range listOf(svc["env_file"]) {
