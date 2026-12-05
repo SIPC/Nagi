@@ -88,20 +88,16 @@ func (a *activeAlerts) record(nodeID, node, projectID, container string, al *nag
 		ProjectID: projectID, Container: container, Since: since}
 }
 
-// forget 去掉一个节点的告警（节点被移除时）。
-func (a *activeAlerts) forget(nodeID string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	delete(a.list, nodeID)
-}
-
 // Forget 去掉节点还没恢复的告警和按节点记的状态（见 nodeState）（节点被移除、撤销时），并通知订阅流。
-// 调用方先 Disconnect：断开的连接不再是当前连接，不会再写状态。
+// 调用方先撤销、Disconnect：断开的连接不再是当前连接，不会再写状态。在 r.alerts.mu 里换掉状态：
+// 还在排队的告警保存写入前在同一把锁里核对（见 saveAlerts），Forget 返回以后不会再写这个节点的告警状态。
 func (r *Registry) Forget(nodeID string) {
-	r.alerts.forget(nodeID)
+	r.alerts.mu.Lock()
+	delete(r.alerts.list, nodeID)
 	r.stateMu.Lock()
 	delete(r.states, nodeID)
 	r.stateMu.Unlock()
+	r.alerts.mu.Unlock()
 	r.Changes.Bump()
 }
 

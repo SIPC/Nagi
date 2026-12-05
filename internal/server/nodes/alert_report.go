@@ -72,10 +72,17 @@ func (r *Registry) saveAlerts(node string, st *nodeState) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), alertSaveTimeout)
 		var handling []*nagiv1.AlertState
-		// 排队期间节点可能已被移除：上报时已经核对过身份，但保存晚于上报，移除以后不能再写它的告警状态。
+		// 排队期间节点可能已被移除或隔离：上报时核对过，但保存晚于上报。移除先撤销再 Forget：
+		// 撤销以后才开始的保存在 stillEnrolled 停下；之前开始的，写入时在 r.alerts.mu 里核对 st 还是
+		// 节点当前的状态（Forget 在同一把锁里换掉它），所以 Forget 返回以后不会再写。
 		err := errNodeGone
 		if r.stillEnrolled(ctx, node) {
-			err = r.syncAlerts(ctx, node, s, false)
+			err = r.syncAlerts(ctx, node, s, false, func() bool {
+				r.stateMu.Lock()
+				cur := r.states[node] == st
+				r.stateMu.Unlock()
+				return cur && !r.Isolated(ctx, node)
+			})
 		}
 		if err == nil {
 			handling, err = r.alertHandling(ctx, node, s)
