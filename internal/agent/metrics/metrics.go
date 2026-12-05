@@ -84,6 +84,10 @@ type Collector struct {
 	lastDownsampledTo time.Time
 	sources           []Source
 	dropped           atomic.Int64
+	// trimRate is the smoothed time (ns) per unit of block side of the
+	// background trims of the chart history; it sizes the next block (see
+	// trimTarget).
+	trimRate atomic.Int64
 	// unsaved holds samples not yet written to the chart history, oldest
 	// first. They are written together once they span historyFlush; queries
 	// merge them, so charts and alert windows still see the latest minute.

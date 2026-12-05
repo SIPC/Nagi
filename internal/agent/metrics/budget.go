@@ -3,9 +3,11 @@ package metrics
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/SIPC/nagi/internal/pkg/logstore"
@@ -35,21 +37,29 @@ func (c *Collector) UseBudget(ctx context.Context, budget *logstore.Store, path 
 	return nil
 }
 
-// trimBatch is how many of the oldest points one Trim removes. The log store
-// calls Trim under its write lock until usage is back under the line, so each
-// call must make real progress: 256 points per call could not keep up once
-// a node's chart history alone filled the quota. 2048 points take about
-// 150 ms on a 25M-point history, short enough to hold the gate.
+// trimBatch is how many of the oldest points one Trim removes at most. A
+// writer past the hard line calls Trim under its write lock until usage is
+// back under the line, so each call must make real progress: 256 points per
+// call could not keep up once a node's chart history alone filled the quota.
+// 2048 points take about 150 ms on a 25M-point history on a fast disk.
 const trimBatch = 2048
+
+// trimTarget is how long one background trim should take, and maxTrimSide
+// bounds its block (maxTrimSide² ≈ trimBatch points). See trimBlock.
+const (
+	trimTarget  = 100 * time.Millisecond
+	maxTrimSide = 45
+)
 
 // trimOldest deletes the oldest batch from whichever table holds the oldest
 // point. Each table's oldest point comes from its ts index (two lookups),
 // instead of sorting both tables, which took seconds on a large history.
 //
-// It runs under the journal lock. For the background cleanup it waits for the
-// history database at most trimWait and otherwise returns ErrArchiveBusy, so
-// the cleanup releases the journal lock and retries instead of queueing every
-// journal write behind a long chart read or a sample write.
+// A writer past the hard line calls it under the journal lock and deletes
+// trimBatch points. The background cleanup calls it without that lock; it
+// deletes one trimBlock sized to trimTarget, waits for the history database
+// at most trimWait and otherwise returns ErrArchiveBusy, so the cleanup
+// retries later instead of waiting behind a long chart read or sample write.
 func (c *Collector) trimOldest(ctx context.Context, path string) (bool, error) {
 	background := logstore.BackgroundTrim(ctx)
 	wait := ctx
@@ -84,11 +94,32 @@ func (c *Collector) trimOldest(ctx context.Context, path string) (bool, error) {
 			return false, nil
 		}
 	}
-	return deleteOldest(ctx, conn)
+	if !background {
+		return deleteOldest(ctx, conn, 0)
+	}
+	// A block's cost follows the pages it dirties, about 2·side, so the side
+	// follows the smoothed time per unit of side of earlier trims. A single
+	// sample swings too much: a trim whose checkpoint finds nothing to write
+	// is ten times faster than the next one. A cold start takes side 4.
+	side := 4
+	if rate := c.trimRate.Load(); rate > 0 {
+		side = int(min(maxTrimSide, max(4, int64(trimTarget)/rate)))
+	}
+	began := time.Now()
+	changed, err := deleteOldest(ctx, conn, side)
+	if changed && err == nil {
+		sample := int64(time.Since(began)) / int64(side)
+		if old := c.trimRate.Load(); old > 0 {
+			sample = (3*old + sample) / 4
+		}
+		c.trimRate.Store(sample)
+	}
+	return changed, err
 }
 
-// deleteOldest deletes one batch of the oldest points and reclaims their space.
-func deleteOldest(ctx context.Context, conn *sql.Conn) (bool, error) {
+// deleteOldest deletes one batch of the oldest points and reclaims their space:
+// the trimBatch oldest points, or with side > 0 one trimBlock.
+func deleteOldest(ctx context.Context, conn *sql.Conn, side int) (bool, error) {
 	table, oldest := "", int64(0)
 	for _, t := range []string{"metrics_raw", "metrics_m5"} {
 		var ts sql.NullInt64
@@ -102,13 +133,64 @@ func deleteOldest(ctx context.Context, conn *sql.Conn) (bool, error) {
 	if table == "" {
 		return false, nil
 	}
-	if _, err := conn.ExecContext(ctx, `DELETE FROM `+table+` WHERE (series,ts) IN (SELECT series,ts FROM `+table+` ORDER BY ts LIMIT ?)`, trimBatch); err != nil {
+	if side > 0 {
+		if err := trimBlock(ctx, conn, table, oldest, side); err != nil {
+			return false, err
+		}
+	} else if _, err := conn.ExecContext(ctx, `DELETE FROM `+table+` WHERE (series,ts) IN (SELECT series,ts FROM `+table+` ORDER BY ts LIMIT ?)`, trimBatch); err != nil {
 		return false, err
 	}
 	if err := logstore.CompactHistory(ctx, conn); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// trimBlock deletes, for up to side of the series that hold the oldest
+// timestamp, their points older than the side-th distinct timestamp.
+//
+// Deleting the trimBatch oldest points touches every series: the points are
+// ordered by (series, ts), so each of them sits on its own page, and on
+// LA-001's class of disk (200 IOPS) the checkpoint after one such trim wrote
+// about 800 pages back in a 3 s burst. A journal commit (alert state, Docker
+// event positions) queued behind that burst on the same disk took as long,
+// although the trim no longer held the journal gate. Smaller batches of the
+// oldest points shorten the burst but cost about one page write per point.
+// A block of side series × side timestamps dirties about side pages of the
+// table and side pages of the ts index for side² points, so the burst stays
+// short and each page written still deletes many points. Later calls take
+// the next series at the same oldest timestamp until it is gone.
+func trimBlock(ctx context.Context, conn *sql.Conn, table string, oldest int64, side int) error {
+	end := oldest
+	for range side {
+		var next sql.NullInt64
+		if err := conn.QueryRowContext(ctx, `SELECT min(ts) FROM `+table+` WHERE ts > ?`, end).Scan(&next); err != nil {
+			return err
+		}
+		if !next.Valid {
+			end++
+			break
+		}
+		end = next.Int64
+	}
+	rows, err := conn.QueryContext(ctx, `SELECT series FROM `+table+` WHERE ts = ? ORDER BY series LIMIT ?`, oldest, side)
+	if err != nil {
+		return err
+	}
+	var args []any
+	for rows.Next() {
+		var series string
+		if err := rows.Scan(&series); err != nil {
+			rows.Close()
+			return err
+		}
+		args = append(args, series)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, `DELETE FROM `+table+` WHERE series IN (?`+strings.Repeat(`,?`, len(args)-1)+`) AND ts < ?`, append(args, end)...)
+	return err
 }
 
 // busyWAL is the WAL size above which trimming waits for chart reads to finish:
