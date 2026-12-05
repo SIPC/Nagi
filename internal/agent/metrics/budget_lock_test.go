@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -225,4 +227,150 @@ func mustSize(t *testing.T, path string) int64 {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// LA-001 with only chart history over the cleanup line (pre.2 lab): each
+// background trim deleted the 2048 oldest points, one per series across all
+// series, so each point sat on its own page and the trim's checkpoint wrote
+// about 800 pages back in a 3 s burst; journal commits queued behind it on
+// the same disk and position writes timed out. A background trim now deletes
+// a block of a few series, so it dirties few pages, and every series loses
+// only its oldest points.
+func TestBackgroundChartTrimsTouchFewSeries(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	legacy, err := db.OpenMigrated(ctx, filepath.Join(dir, "node.db"), nodestore.Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+	path := filepath.Join(dir, "metrics.db")
+	history, err := OpenHistory(ctx, path, legacy, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.Close()
+	const series, points = 200, 2000
+	start := time.Now().Add(-6 * time.Hour).Truncate(Interval).Unix()
+	if _, err := history.ExecContext(ctx, `WITH RECURSIVE s(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM s WHERE i<?),
+		t(j) AS (VALUES(0) UNION ALL SELECT j+1 FROM t WHERE j<?)
+		INSERT INTO metrics_raw SELECT printf('c:p/c%03d:net_rx',i), ?+j*10, i FROM s CROSS JOIN t`, series-1, points-1, start); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := history.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	size := mustSize(t, path)
+	// Chart history alone sits past the cleanup line (90% of budget*4/5),
+	// with room under the hard line (95%), where writers trim themselves.
+	budget := size * 100 / 91 * 5 / 4
+	journal, err := logstore.Open(ctx, filepath.Join(dir, "logs.db"), budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer journal.Close()
+	c := New(history, nil, "", nil)
+	defer c.CloseReader()
+	type cut struct{ series, deleted int }
+	var mu sync.Mutex // the background cleanup runs Trim on its own goroutine
+	var cuts []cut
+	trimmed := func() []cut {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(cuts)
+	}
+	count := func() (int, int) {
+		var n, s int
+		if err := history.QueryRowContext(ctx, `SELECT count(*), count(DISTINCT series) FROM metrics_raw`).Scan(&n, &s); err != nil {
+			t.Error(err)
+		}
+		return n, s
+	}
+	// UseBudget registers the trim; this wrapper replaces it to observe it.
+	if err := c.UseBudget(ctx, journal, path, true); err != nil {
+		t.Fatal(err)
+	}
+	perSeries := func() (map[string]int, error) {
+		counts := map[string]int{}
+		rows, err := history.QueryContext(ctx, `SELECT series, count(*) FROM metrics_raw GROUP BY series`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s string
+			var n int
+			if err := rows.Scan(&s, &n); err != nil {
+				return nil, err
+			}
+			counts[s] = n
+		}
+		return counts, rows.Err()
+	}
+	last, err := perSeries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.ReplaceArchive(ctx, logstore.Archive{Name: path, Priority: 2,
+		Size: func() (int64, error) { return logstore.FileBytes(path) },
+		Trim: func(ctx context.Context) (bool, error) {
+			// Counting here first would use up the step's time and make the
+			// trim give up as busy (slow under -race), so the counts of the
+			// previous call stand for "before".
+			changed, err := c.trimOldest(ctx, path)
+			if err != nil || !changed {
+				return changed, err
+			}
+			after, err := perSeries()
+			if err != nil {
+				return false, err
+			}
+			before := last
+			last = after
+			if !logstore.BackgroundTrim(ctx) {
+				return true, nil
+			}
+			touched, deleted := 0, 0
+			for s, n := range before {
+				if m := after[s]; m < n {
+					touched, deleted = touched+1, deleted+n-m
+				}
+			}
+			mu.Lock()
+			cuts = append(cuts, cut{touched, deleted})
+			mu.Unlock()
+			return true, nil
+		}}); err != nil {
+		t.Fatal(err)
+	}
+	total, _ := count()
+	deadline := time.Now().Add(60 * time.Second)
+	for len(trimmed()) < 8 && time.Now().Before(deadline) {
+		if err := journal.Record(ctx, logstore.Event{Category: logstore.Task, Kind: "tick"}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	got := trimmed()
+	if len(got) < 8 {
+		t.Fatalf("background cleanup trimmed chart history %d times in 60 s", len(got))
+	}
+	for i, k := range got {
+		if k.series > maxTrimSide || k.deleted == 0 {
+			t.Fatalf("background trim %d touched %d of %d series (%d points); a trim must stay within one small block", i, k.series, series, k.deleted)
+		}
+	}
+	// Only each series' oldest points go: what is left of every series is
+	// one contiguous run ending at the newest point.
+	var holes int
+	if err := history.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT series, count(*) n, min(ts) lo, max(ts) hi FROM metrics_raw GROUP BY series) WHERE hi != ?+?*10 OR (hi-lo)/10+1 != n`, start, points-1).Scan(&holes); err != nil {
+		t.Fatal(err)
+	}
+	if holes != 0 {
+		t.Fatalf("%d series lost points other than their oldest", holes)
+	}
+	left, _ := count()
+	if left >= total {
+		t.Fatalf("no points trimmed: %d → %d", total, left)
+	}
 }
