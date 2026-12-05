@@ -11,8 +11,10 @@ import (
 
 // Archive is a legacy history owner sharing this machine's budget. Size includes
 // its indexes/WAL/attachments; Trim removes a bounded oldest batch and reclaims
-// physical space. Callbacks run under the journal gate: never log back into it.
-// Writers must enter WriteArchive before acquiring their own transaction/lock.
+// physical space. Callbacks must never log back into the journal. Writers must
+// enter WriteArchive before acquiring their own transaction/lock. The
+// background cleanup calls Trim without the journal gate, so Trim serializes
+// itself against the archive's own writers (connection, mutex or gate).
 type Archive struct {
 	Name     string
 	Priority int
@@ -133,7 +135,7 @@ func (s *Store) prepare(ctx context.Context, p int, reserve int64) error {
 		s.kickCleanup()
 	}
 	if live+reserve > s.dbLimit*95/100 || physical+reserve > s.dbLimit {
-		if err := s.prune(ctx, s.dbLimit*95/100-reserve, maxPriority, time.Time{}); err != nil {
+		if err := s.prune(ctx, s.dbLimit*95/100-reserve, maxPriority, time.Time{}, nil); err != nil {
 			return err
 		}
 		if err := s.compact(ctx); err != nil {

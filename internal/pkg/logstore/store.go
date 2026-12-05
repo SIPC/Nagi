@@ -171,12 +171,15 @@ type Store struct {
 	// lastDisk is the physical size last measured under the gate (see Reserve).
 	lastDisk atomic.Int64
 	// Report 的失败仅写原始 stderr logger，不能递归写回自身。
-	lastError  atomic.Int64
-	archives   []Archive
+	lastError atomic.Int64
+	archives  []Archive
+	// pruneRate is the time per record (ns) the last journal prune batch
+	// took; it sizes the background cleanup's batches (batchFor).
+	pruneRate atomic.Int64
 	// cleanup wakes cleanupLoop once a write reaches the cleanup line.
 	cleanup     chan struct{}
 	cleanupOnce sync.Once
-	migrations sync.Map // string → immutable Migration; independent of the disk writer gate.
+	migrations  sync.Map // string → immutable Migration; independent of the disk writer gate.
 }
 
 func (s *Store) SetMigration(m Migration) {
@@ -283,7 +286,7 @@ func open(ctx context.Context, path string, budget int64, pruneOnOpen bool) (*St
 	}
 	// 缩小配置时先清历史，再限制新页数；不以新配额静默启动一个已经超大的库。
 	if pruneOnOpen {
-		if err := s.prune(ctx, s.dbLimit*8/10, 4, time.Time{}); err != nil {
+		if err := s.prune(ctx, s.dbLimit*8/10, 4, time.Time{}, nil); err != nil {
 			return fail(err)
 		}
 	}
@@ -589,8 +592,13 @@ func (s *Store) liveBytes(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
-// pruneBatch is how many journal records one cleanup transaction deletes.
-const pruneBatch = 512
+// pruneBatch is how many journal records one cleanup transaction deletes at
+// most. The background cleanup sizes each batch to the time left in its step
+// (see pruneRate), starting from minPruneBatch.
+const (
+	pruneBatch    = 512
+	minPruneBatch = 16
+)
 
 // errStepEnded stops a background cleanup step between batches.
 var errStepEnded = errors.New("cleanup step ended")
@@ -598,8 +606,16 @@ var errStepEnded = errors.New("cleanup step ended")
 // prune deletes batches until usage is at target. A non-zero stop ends it
 // between batches: cancelling ctx mid-batch would roll that batch back, so a
 // step shorter than one batch would never make progress.
-func (s *Store) prune(ctx context.Context, target int64, maxPriority int, stop time.Time) error {
-	exhausted := map[string]bool{}
+//
+// A batch cannot be interrupted, so with a stop the batch is sized to fit the
+// time left: deleting a record rewrites its pages in the table and three
+// indexes, about 6 KB of WAL each, and on LA-001's busy spinning disk a full
+// 512-record batch took 10 s under the gate. The measured time per record of
+// the previous batch (s.pruneRate) decides the next batch's size.
+func (s *Store) prune(ctx context.Context, target int64, maxPriority int, stop time.Time, exhausted map[string]bool) error {
+	if exhausted == nil {
+		exhausted = map[string]bool{}
+	}
 	for {
 		if !stop.IsZero() && time.Now().After(stop) {
 			return errStepEnded
@@ -630,10 +646,33 @@ func (s *Store) prune(ctx context.Context, target int64, maxPriority int, stop t
 		}
 		if chosen >= 0 {
 			a := s.archives[chosen]
-			// For the background cleanup (BackgroundTrim) a trim waiting on its
-			// database gives up after a bounded time and is retried later, so
-			// queued journal writes are not stuck behind it. A writer past the
-			// hard line still trims fully.
+			// An archive (metrics.db, recent.db, recordings, audit) serializes
+			// its own writers; the journal gate only orders this store's
+			// capacity accounting. One trim's delete, WAL checkpoint and
+			// incremental vacuum take seconds on a busy disk (LA-001: 3 s for
+			// the checkpoint alone), so the background cleanup runs it with the
+			// gate released and returns, letting queued journal writes in
+			// before the next step. A writer past the hard line still trims
+			// under its gate hold, bounded by its own context.
+			if !stop.IsZero() {
+				<-s.gate
+				changed, err := a.Trim(ctx)
+				s.gate <- struct{}{}
+				if err != nil {
+					return err
+				}
+				if s.closed {
+					return sql.ErrConnDone
+				}
+				if !changed {
+					exhausted[a.Name] = true
+					continue
+				}
+				if err := s.archiveTrimmed(ctx, a.Name); err != nil {
+					return err
+				}
+				return errStepEnded
+			}
 			changed, err := a.Trim(ctx)
 			if errors.Is(err, ErrArchiveBusy) {
 				return err // background cleanup: release the gate, retry later
@@ -643,11 +682,8 @@ func (s *Store) prune(ctx context.Context, target int64, maxPriority int, stop t
 			}
 			if !changed {
 				exhausted[a.Name] = true
-			}
-			if changed {
-				if _, err := s.db.ExecContext(ctx, `INSERT INTO log_meta(key,value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`, "archive_pruned:"+a.Name); err != nil {
-					return err
-				}
+			} else if err := s.archiveTrimmed(ctx, a.Name); err != nil {
+				return err
 			}
 			continue
 		}
@@ -657,6 +693,11 @@ func (s *Store) prune(ctx context.Context, target int64, maxPriority int, stop t
 		// One batch of the oldest records at this priority (log_prune index), with
 		// the gap envelope per category in the same transaction. Deleting one row
 		// per transaction made a large cleanup take minutes under the write lock.
+		batch := pruneBatch
+		if !stop.IsZero() {
+			batch = s.batchFor(time.Until(stop))
+		}
+		began := time.Now()
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
 			return err
@@ -666,7 +707,7 @@ func (s *Store) prune(ctx context.Context, target int64, maxPriority int, stop t
 			_, err = tx.ExecContext(ctx, `DELETE FROM prune_batch`)
 		}
 		if err == nil {
-			_, err = tx.ExecContext(ctx, `INSERT INTO prune_batch SELECT seq, category FROM log_events WHERE priority=? ORDER BY seq LIMIT ?`, p, pruneBatch)
+			_, err = tx.ExecContext(ctx, `INSERT INTO prune_batch SELECT seq, category FROM log_events WHERE priority=? ORDER BY seq LIMIT ?`, p, batch)
 		}
 		if err == nil {
 			_, err = tx.ExecContext(ctx, `INSERT INTO log_pruned(category,first_seq,last_seq,count) SELECT category,min(seq),max(seq),count(*) FROM prune_batch GROUP BY category
@@ -685,8 +726,34 @@ func (s *Store) prune(ctx context.Context, target int64, maxPriority int, stop t
 		if err := tx.Commit(); err != nil {
 			return err
 		}
+		if !stop.IsZero() {
+			// The background cleanup writes the batch back now, while it is
+			// small and counted in pruneRate. Left to the automatic
+			// checkpoint, the WAL grows to walPages and then one commit
+			// writes all of it back under the gate: 2.8 s on LA-001's disk.
+			// PASSIVE does not truncate, so freed pages are not written twice.
+			_, _ = s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(PASSIVE)`)
+		}
 		s.trimWAL(ctx)
+		s.pruneRate.Store(int64(time.Since(began)) / int64(batch))
 	}
+}
+
+// batchFor sizes a journal prune batch to take about half of left, from the
+// time per record the last batch took; the step may still run over by one
+// small batch. A cold store starts at minPruneBatch.
+func (s *Store) batchFor(left time.Duration) int {
+	rate := s.pruneRate.Load()
+	if rate <= 0 {
+		return minPruneBatch
+	}
+	return int(min(pruneBatch, max(minPruneBatch, int64(left/2)/rate)))
+}
+
+// archiveTrimmed counts one trimmed batch of an archive (State.Archives).
+func (s *Store) archiveTrimmed(ctx context.Context, name string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO log_meta(key,value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`, "archive_pruned:"+name)
+	return err
 }
 
 func (s *Store) compact(ctx context.Context) error {
@@ -978,8 +1045,11 @@ func (s *Store) kickCleanup() {
 // sitting at its line would make every write pay for cleanup.
 func (s *Store) cleanupLoop() {
 	for range s.cleanup {
+		// Archives with nothing left to trim this round; a step ends after
+		// each archive trim, so the round remembers them across steps.
+		exhausted := map[string]bool{}
 		for {
-			done, err := s.cleanupOnceStep()
+			done, err := s.cleanupOnceStep(exhausted)
 			if errors.Is(err, ErrArchiveBusy) {
 				time.Sleep(cleanupStep)
 				continue
@@ -987,11 +1057,20 @@ func (s *Store) cleanupLoop() {
 			if done || err != nil {
 				break
 			}
+			// The gate is a channel, not a fair lock: without a pause this
+			// loop could take it again before the writers queued behind the
+			// step, and a long round would starve them (LA-001: alert and
+			// position writes stalled for the whole 20-minute round).
+			time.Sleep(cleanupPause)
 		}
 	}
 }
 
-func (s *Store) cleanupOnceStep() (bool, error) {
+// cleanupPause is how long the background cleanup leaves the gate to queued
+// writers between steps. Writers then wait at most one step.
+const cleanupPause = 20 * time.Millisecond
+
+func (s *Store) cleanupOnceStep(exhausted map[string]bool) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // only for a stuck disk
 	defer cancel()
 	s.gate <- struct{}{}
@@ -1023,7 +1102,7 @@ func (s *Store) cleanupOnceStep() (bool, error) {
 		more, err := reclaim()
 		return !more || err != nil, err
 	}
-	err = s.prune(context.WithValue(ctx, backgroundTrim{}, start.Add(cleanupStep)), s.dbLimit*8/10, 3, start.Add(cleanupStep))
+	err = s.prune(context.WithValue(ctx, backgroundTrim{}, start.Add(cleanupStep)), s.dbLimit*8/10, 3, start.Add(cleanupStep), exhausted)
 	if err == nil || errors.Is(err, errStepEnded) || errors.Is(err, ErrArchiveBusy) {
 		if _, err := reclaim(); err != nil {
 			return true, err
