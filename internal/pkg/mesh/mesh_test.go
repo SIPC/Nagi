@@ -1,6 +1,7 @@
 package mesh
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -105,11 +106,17 @@ func setupWith(t *testing.T, before func(p, a, b testNode)) (p, a, b testNode) {
 	for _, n := range []testNode{a, b} {
 		node := n
 		// 节点 → 面板：面板按连接确认发送方，不信任包里写的来源。
+		// payload 只在 Link 返回前有效（WireGuard 之后复用这块缓冲区），真的控制连接在返回前就发出去了；
+		// 这里另起 goroutine 交给对端，要先复制。返回时清掉原缓冲区，模拟复用：晚读的拿到的是坏包。
 		node.m.AttachLink(pk, func(_, dst Key, payload []byte) error {
+			defer clear(payload)
+			payload = bytes.Clone(payload)
 			go p.m.HandleLink(node.m.PublicKey(), dst, payload)
 			return nil
 		})
 		p.m.AttachLink(node.m.PublicKey(), func(src, dst Key, payload []byte) error {
+			defer clear(payload)
+			payload = bytes.Clone(payload)
 			go node.m.HandleLink(src, dst, payload)
 			return nil
 		})
