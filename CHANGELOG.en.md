@@ -8,6 +8,16 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.6-pre.3
+
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+
+### Improvements
+
+- Improved MCP deployment advice to prefer project network addresses when services call applications on this panel, link projects before calling another project's services, and preserve public URLs needed by browsers and authentication.
+- Added project network addresses and declared ports for containers and services in container groups to MCP project details.
+- Added MCP configuration warnings with guidance when variables use public domains to call other containers on this panel or services in a container group share a network namespace.
+
 ## v0.37.6-pre.2
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
