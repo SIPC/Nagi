@@ -61,28 +61,51 @@ func (r *Registry) isolatedNodes(ctx context.Context) map[string][]byte {
 }
 
 func (r *Registry) reloadIsolation(ctx context.Context) {
-	m := map[string][]byte{}
-	pool := map[string]bool{}
-	auto := false
-	if r.q != nil {
-		// 同上：读不出来时按关闭。
-		if v, err := r.q.GetSetting(ctx, SettingMeshAutoRoute); err == nil {
-			auto = v == "1"
-		}
-		if ids, keys, err := r.q.IsolatedNodes(ctx); err == nil {
-			for i, id := range ids {
-				k, _ := mesh.ParseKey(keys[i])
-				m[id] = k[:]
-			}
-		}
-		// 读不出来时按都不在池里：默认关闭，不能因为一次查询失败把节点加进池。
-		if p, err := r.q.RelayPoolNodes(ctx); err == nil {
-			pool = p
-		}
+	r.applyIsolation(r.readIsolation(ctx))
+}
+
+// isoSnapshot 是从数据库读出的隔离、中转池和自动切路开关；nodes 为 nil 表示没读出来。
+type isoSnapshot struct {
+	nodes map[string][]byte
+	pool  map[string]bool
+	auto  bool
+}
+
+func (r *Registry) readIsolation(ctx context.Context) isoSnapshot {
+	s := isoSnapshot{pool: map[string]bool{}}
+	if r.q == nil {
+		s.nodes = map[string][]byte{}
+		return s
 	}
+	// 同上：读不出来时按关闭。
+	if v, err := r.q.GetSetting(ctx, SettingMeshAutoRoute); err == nil {
+		s.auto = v == "1"
+	}
+	if ids, keys, err := r.q.IsolatedNodes(ctx); err == nil {
+		s.nodes = map[string][]byte{}
+		for i, id := range ids {
+			k, _ := mesh.ParseKey(keys[i])
+			s.nodes[id] = k[:]
+		}
+	} else {
+		r.log.Warn("读取被隔离的节点失败，保留原来的隔离状态", "err", err)
+	}
+	// 读不出来时按都不在池里：默认关闭，不能因为一次查询失败把节点加进池。
+	if p, err := r.q.RelayPoolNodes(ctx); err == nil {
+		s.pool = p
+	}
+	return s
+}
+
+// applyIsolation 换上读好的状态。被隔离的节点没读出来时保留原来的（隔离不能因为一次查询失败而解除），
+// 也不算加载过，下次再读。
+func (r *Registry) applyIsolation(s isoSnapshot) {
 	r.iso.mu.Lock()
-	r.iso.nodes, r.iso.pool, r.iso.autoRoute, r.iso.loaded = m, pool, auto, true
-	r.iso.mu.Unlock()
+	defer r.iso.mu.Unlock()
+	r.iso.pool, r.iso.autoRoute = s.pool, s.auto
+	if s.nodes != nil {
+		r.iso.nodes, r.iso.loaded = s.nodes, true
+	}
 }
 
 // SettingMeshAutoRoute 是自动切路总开关在 settings 表里的键，值为 "1" 时打开；没有这一项就是关闭。
@@ -156,9 +179,11 @@ func (r *Registry) SetIsolated(ctx context.Context, nodeID string, on bool) erro
 	if err := r.q.SetNodeIsolated(ctx, nodeID, on); err != nil {
 		return err
 	}
-	// 在 r.alerts.mu 里更新：还在排队的告警保存写入前在同一把锁里核对隔离（见 saveAlerts），隔离以后不再写。
+	// 在 r.alerts.mu 里重新加载：还在排队的告警保存写入前在同一把锁里核对隔离（见 saveAlerts），隔离以后不再写。
+	// 等这把锁可能要等日志库很久，请求可能中途取消：加载用不随请求取消的 ctx，已经写进数据库的隔离照样生效。
+	// 在锁里读（不是先读再等锁），几个同时的 SetIsolated 才不会让先读的旧结果盖掉后读的。
 	r.alerts.mu.Lock()
-	r.reloadIsolation(ctx)
+	r.reloadIsolation(context.WithoutCancel(ctx))
 	r.alerts.mu.Unlock()
 	r.updateMesh()
 	r.pushMesh(ctx)

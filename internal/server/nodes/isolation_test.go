@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SIPC/nagi/internal/pkg/db"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
@@ -207,5 +209,53 @@ func TestStandbyReloadsIsolation(t *testing.T) {
 	}
 	if v, _ := q.GetSetting(ctx, SettingMeshAutoRoute); v != "" {
 		t.Fatalf("关闭以后不应该留下设置：%q", v)
+	}
+}
+
+// 隔离不能因为请求取消或查询失败而解除：SetIsolated 等 r.alerts.mu（告警保存可能占着它等日志库）时请求被取消，
+// 隔离照样生效，以前隔离的也还在；重新加载时查询失败，保留原来的隔离状态。
+func TestIsolationSurvivesCanceledRequest(t *testing.T) {
+	ctx, stop := context.WithTimeout(t.Context(), 15*time.Second)
+	defer stop()
+	p := newSessionPanel(t)
+	if err := p.r.SetIsolated(ctx, p.nodeID, true); err != nil {
+		t.Fatal(err)
+	}
+	key := make([]byte, 32)
+	key[0] = 1
+	if err := p.q.CreateNode(ctx, store.CreateNodeParams{ID: "other", Name: "other", MeshKey: key}); err != nil {
+		t.Fatal(err)
+	}
+
+	p.r.alerts.mu.Lock()
+	request, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- p.r.SetIsolated(request, "other", true) }()
+	for {
+		ids, _, err := p.q.IsolatedNodes(ctx)
+		if err != nil {
+			p.r.alerts.mu.Unlock()
+			t.Fatal(err)
+		}
+		if slices.Contains(ids, "other") {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond) // 让它停在等锁那里
+	cancel()
+	p.r.alerts.mu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !p.r.Isolated(ctx, p.nodeID) || !p.r.Isolated(ctx, "other") {
+		t.Fatalf("请求取消后隔离失效：%v %v", p.r.Isolated(ctx, p.nodeID), p.r.Isolated(ctx, "other"))
+	}
+
+	canceled, cancel2 := context.WithCancel(ctx)
+	cancel2()
+	p.r.ReloadIsolation(canceled)
+	if !p.r.Isolated(ctx, p.nodeID) || !p.r.Isolated(ctx, "other") {
+		t.Fatal("查询失败时不能清掉隔离状态")
 	}
 }
