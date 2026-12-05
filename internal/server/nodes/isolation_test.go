@@ -252,10 +252,21 @@ func TestIsolationSurvivesCanceledRequest(t *testing.T) {
 		t.Fatalf("请求取消后隔离失效：%v %v", p.r.Isolated(ctx, p.nodeID), p.r.Isolated(ctx, "other"))
 	}
 
+	// 隔离写进了数据库、重新加载却查询失败：原来的隔离保留，下次用到时再读，新隔离的节点随之生效。
+	key[0] = 2
+	if err := p.q.CreateNode(ctx, store.CreateNodeParams{ID: "third", Name: "third", MeshKey: key}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.q.SetNodeIsolated(ctx, "third", true); err != nil {
+		t.Fatal(err)
+	}
 	canceled, cancel2 := context.WithCancel(ctx)
 	cancel2()
 	p.r.ReloadIsolation(canceled)
-	if !p.r.Isolated(ctx, p.nodeID) || !p.r.Isolated(ctx, "other") {
+	if !p.r.Isolated(canceled, p.nodeID) || !p.r.Isolated(canceled, "other") {
 		t.Fatal("查询失败时不能清掉隔离状态")
+	}
+	if !p.r.Isolated(ctx, "third") {
+		t.Fatal("查询失败以后应该再读，新隔离的节点要生效")
 	}
 }

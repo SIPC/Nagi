@@ -16,6 +16,7 @@ import (
 )
 
 // Link 经控制连接（TLS）发送一个 WireGuard 包。src、dst 是原始发送方和最终接收方。
+// payload 只在调用期间有效：返回以后 WireGuard 会复用这块缓冲区，要留到之后用的先复制。
 type Link func(src, dst Key, payload []byte) error
 
 const (

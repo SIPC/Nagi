@@ -98,13 +98,14 @@ func (r *Registry) readIsolation(ctx context.Context) isoSnapshot {
 }
 
 // applyIsolation 换上读好的状态。被隔离的节点没读出来时保留原来的（隔离不能因为一次查询失败而解除），
-// 也不算加载过，下次再读。
+// 并记为没加载过，下次用到时再读（刚隔离的节点不能一直不生效）。
 func (r *Registry) applyIsolation(s isoSnapshot) {
 	r.iso.mu.Lock()
 	defer r.iso.mu.Unlock()
 	r.iso.pool, r.iso.autoRoute = s.pool, s.auto
+	r.iso.loaded = s.nodes != nil
 	if s.nodes != nil {
-		r.iso.nodes, r.iso.loaded = s.nodes, true
+		r.iso.nodes = s.nodes
 	}
 }
 
