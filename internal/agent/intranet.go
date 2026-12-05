@@ -450,17 +450,19 @@ const accessRecheck = 5 * time.Second
 // 只在建立时检查不够（Caddy 也会复用到上游的连接）。still 返回 false 时调用 drop，返回的函数停止检查。
 func (n *intranet) watchAccess(drop func(), still func() bool) func() {
 	stop := make(chan struct{})
+	// 先取计划换掉的通知再起 goroutine：goroutine 晚开始时，这期间换掉的计划也要立刻检查，不等到下一次定时检查。
+	changed := n.planChanged()
 	go func() {
 		t := time.NewTicker(accessRecheck)
 		defer t.Stop()
 		for {
-			changed := n.planChanged()
 			select {
 			case <-stop:
 				return
 			case <-t.C:
 			case <-changed:
 			}
+			changed = n.planChanged()
 			if !still() {
 				drop()
 				return
