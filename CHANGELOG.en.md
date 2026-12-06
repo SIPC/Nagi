@@ -15,8 +15,12 @@ This is a pre-release for trying out changes before the stable release. Only pan
 ### Improvements
 
 - Simplified the remaining-item labels in overview traffic charts by removing the combined suffix.
-- Improved group headers in node and project lists: click anywhere on the row to expand or collapse, with the name on the left, the arrow on the right, and no item count.
+- Improved group headers in node and project lists: click anywhere on the row to expand or collapse, with the name on the left, the arrow on the right, and no item count. The background stays transparent until hovered.
 - Improved ordering for nodes, projects and their groups, node images, and audit child records. The server now returns the display order directly, preserving saved preferences and avoiding a second reorder after the initial list appears.
+
+### Fixes
+
+- Fixed an issue where packet loss could prevent the QUIC fast path between nodes from recovering promptly.
 
 ## v0.37.6-pre.3
 
