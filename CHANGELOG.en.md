@@ -8,6 +8,16 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.6-pre.4
+
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+
+### Improvements
+
+- Simplified the remaining-item labels in overview traffic charts by removing the combined suffix.
+- Improved group headers in node and project lists: click anywhere on the row to expand or collapse, with the name on the left, the arrow on the right, and no item count.
+- Improved ordering for nodes, projects and their groups, node images, and audit child records. The server now returns the display order directly, preserving saved preferences and avoiding a second reorder after the initial list appears.
+
 ## v0.37.6-pre.3
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
