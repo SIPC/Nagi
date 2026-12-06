@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -155,6 +157,71 @@ func TestQUICBadProof(t *testing.T) {
 			_, _ = rand.Read(wrong[:])
 			if _, err := a.m.quic.dial(context.Background(), b.m.PublicKey(), addr, wrong); err == nil {
 				t.Fatal("身份证明不对也连上了")
+			}
+		})
+	}
+}
+
+// 首个能力包丢失时，握手可能先于重发的能力包到达；合法成员仍须在原有期限内建立 QUIC 并传输数据。
+func TestQUICFirstCapabilitiesLost(t *testing.T) {
+	for _, dropFirst := range []bool{false, true} {
+		name := "delivered"
+		if dropFirst {
+			name = "lost"
+		}
+		t.Run(name, func(t *testing.T) {
+			a, b := newNode(t, false), newNode(t, false)
+			ak, bk := a.m.PublicKey(), b.m.PublicKey()
+			if bytes.Compare(ak[:], bk[:]) > 0 {
+				a, b = b, a
+				ak, bk = bk, ak
+			}
+			var seen, dropped atomic.Int64
+			tap := func(c *net.UDPConn, pkt []byte, to netip.AddrPort) bool {
+				if uint16(c.LocalAddr().(*net.UDPAddr).Port) != a.port || to.Port() != b.port {
+					return false
+				}
+				m, ok := parse(pkt)
+				if !ok || m.typ != typeCaps {
+					return false
+				}
+				if seen.Add(1) == 1 && dropFirst {
+					dropped.Add(1)
+					return true
+				}
+				return false
+			}
+			tapUDP.Store(&tap)
+			t.Cleanup(func() {
+				tapUDP.Store(nil)
+				t.Logf("能力通告：发送 %d，丢弃 %d", seen.Load(), dropped.Load())
+			})
+			// 公钥小的一方先加对端，固定已经复现的能力包与握手乱序；不并行，避免和别的 tapUDP 测试互换钩子。
+			if err := a.m.SetPeers([]Peer{{Key: bk, Endpoints: local(b.port)}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.m.SetPeers([]Peer{{Key: ak, Endpoints: local(a.port)}}); err != nil {
+				t.Fatal(err)
+			}
+			waitPath(t, a.m, bk, "direct")
+			waitQUIC(t, a.m, bk)
+			waitQUIC(t, b.m, ak)
+			c := quicEchoConnection(t, a, b)
+			_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+			msg := []byte("QUIC before capability retransmission")
+			if _, err := c.Write(msg); err != nil {
+				t.Fatal(err)
+			}
+			got := make([]byte, len(msg))
+			if _, err := io.ReadFull(c, got); err != nil || !bytes.Equal(got, msg) {
+				t.Fatalf("QUIC 回显不对：%q %v", got, err)
+			}
+			want := int64(0)
+			if dropFirst {
+				want = 1
+			}
+			if seen.Load() == 0 || dropped.Load() != want {
+				t.Fatalf("能力通告注入未生效：发送 %d，丢弃 %d，预期丢弃 %d", seen.Load(), dropped.Load(), want)
 			}
 		})
 	}

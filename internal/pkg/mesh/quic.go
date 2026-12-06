@@ -292,7 +292,7 @@ func proof(mac [32]byte, role string, c *quic.Conn) ([]byte, error) {
 	return h.Sum(nil)[:proofLen], nil
 }
 
-// peerFor 返回可以走 QUIC 的对端：支持 QUIC、直连可用。返回直连地址和共享密钥。
+// peerFor 返回可以主动拨号的 QUIC 对端：已声明支持 QUIC、直连可用。返回直连地址和共享密钥。
 func (q *quicNet) peerFor(k Key) (netip.AddrPort, [32]byte, bool) {
 	b := q.m.bind
 	now := time.Now()
@@ -447,22 +447,22 @@ func (q *quicNet) handshake(c *quic.Conn) {
 	}
 	var k Key
 	copy(k[:], msg[len(quicMagic):])
-	addr, mac, ok := q.peerFor(k)
 	from, _ := netip.ParseAddrPort(c.RemoteAddr().String())
 	// 对方有备用端口时，它发起连接用的端口不一定是我们发给它的那个，确认过的地址都算。
 	from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
-	if q.routing && from == quicLogicalAddr(k) {
-		// 物理来源和端到端 MAC 已由实验包入口验证；不能要求它恰好也是本方向的发包路径。
-		b := q.m.bind
-		b.mu.Lock()
-		p := b.peers[k]
-		ok = p != nil && b.caps&capQUIC != 0
-		if ok {
-			addr, mac = from, p.mac
-		}
-		b.mu.Unlock()
+	// 入站握手本身就表明对方会用 QUIC，不能等可能丢失、晚到的能力包来认证它。
+	// 仍须是已配置成员、本端启用了 QUIC，且通过下面的来源及 TLS 会话 HMAC 校验。
+	b := q.m.bind
+	b.mu.Lock()
+	p := b.peers[k]
+	ok := p != nil && b.caps&capQUIC != 0
+	var mac [32]byte
+	if ok {
+		mac = p.mac
 	}
-	if !ok || (from != addr && !q.m.bind.confirmedFrom(k, from)) {
+	b.mu.Unlock()
+	// 实验逻辑连接的物理来源和端到端 MAC 已由包入口验证；旧协议仍只接受最近确认过的物理地址。
+	if !ok || (!(q.routing && from == quicLogicalAddr(k)) && !b.confirmedFrom(k, from)) {
 		fail()
 		return
 	}

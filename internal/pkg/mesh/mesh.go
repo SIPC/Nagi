@@ -216,7 +216,7 @@ func (m *Mesh) SetQUIC(on bool) {
 	if !on {
 		return
 	}
-	// 对方收到能力包才接受连接，等一会儿再建（公钥大的一方由对方来建）。
+	// 兼容仍需先收到能力包才接受连接的旧版本，等一会儿再建（公钥大的一方由对方来建）。
 	go func() {
 		select {
 		case <-time.After(time.Second):
