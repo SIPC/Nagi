@@ -18,7 +18,28 @@ import (
 	"github.com/SIPC/nagi/internal/server/auth"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
+
+// ListNodeImages 的新请求保留 NodeRef 的字段号：旧 Android/MCP 请求仍能使用，新的 Android 也能连旧面板。
+func TestListNodeImagesWireCompatibility(t *testing.T) {
+	old := &nagiv1.NodeRef{NodeId: "node-1"}
+	data, err := proto.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var current nagiv1.ListNodeImagesRequest
+	if err := proto.Unmarshal(data, &current); err != nil || current.GetNodeId() != old.GetNodeId() || current.GetSort() != "" {
+		t.Fatalf("旧请求不能读取：%v %v", &current, err)
+	}
+	data, err = proto.Marshal(&nagiv1.ListNodeImagesRequest{NodeId: "node-2", Sort: "name"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := proto.Unmarshal(data, old); err != nil || old.GetNodeId() != "node-2" {
+		t.Fatalf("旧面板不能读取新请求：%v %v", old, err)
+	}
+}
 
 // 旧版本的节点没有镜像接口：面板提示升级节点（界面按 NodeInfo.image_ops 隐藏入口）。
 func TestNodeImagesOldNode(t *testing.T) {

@@ -1549,7 +1549,7 @@ type NodeServiceClient interface {
 	IsolateNode(context.Context, *connect.Request[v1.IsolateNodeRequest]) (*connect.Response[v1.IsolateNodeResponse], error)
 	UnisolateNode(context.Context, *connect.Request[v1.IsolateNodeRequest]) (*connect.Response[v1.IsolateNodeResponse], error)
 	// 节点镜像（见 docs/agent.md#节点镜像）：只有管理员能用，访问令牌不能用。
-	ListNodeImages(context.Context, *connect.Request[v1.NodeRef]) (*connect.Response[v1.NodeImages], error)
+	ListNodeImages(context.Context, *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.NodeImages], error)
 	DeleteNodeImages(context.Context, *connect.Request[v1.DeleteNodeImagesRequest]) (*connect.Response[v1.DeleteImagesResponse], error)
 	PruneNodeImages(context.Context, *connect.Request[v1.PruneNodeImagesRequest]) (*connect.Response[v1.PruneImagesResponse], error)
 	// 浏览器断开（取消）时停止拉取。
@@ -1876,7 +1876,7 @@ func NewNodeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(nodeServiceMethods.ByName("UnisolateNode")),
 			connect.WithClientOptions(opts...),
 		),
-		listNodeImages: connect.NewClient[v1.NodeRef, v1.NodeImages](
+		listNodeImages: connect.NewClient[v1.ListNodeImagesRequest, v1.NodeImages](
 			httpClient,
 			baseURL+NodeServiceListNodeImagesProcedure,
 			connect.WithSchema(nodeServiceMethods.ByName("ListNodeImages")),
@@ -1962,7 +1962,7 @@ type nodeServiceClient struct {
 	setNodeRelayPool      *connect.Client[v1.SetNodeRelayPoolRequest, v1.SetNodeRelayPoolResponse]
 	isolateNode           *connect.Client[v1.IsolateNodeRequest, v1.IsolateNodeResponse]
 	unisolateNode         *connect.Client[v1.IsolateNodeRequest, v1.IsolateNodeResponse]
-	listNodeImages        *connect.Client[v1.NodeRef, v1.NodeImages]
+	listNodeImages        *connect.Client[v1.ListNodeImagesRequest, v1.NodeImages]
 	deleteNodeImages      *connect.Client[v1.DeleteNodeImagesRequest, v1.DeleteImagesResponse]
 	pruneNodeImages       *connect.Client[v1.PruneNodeImagesRequest, v1.PruneImagesResponse]
 	pullNodeImage         *connect.Client[v1.PullNodeImageRequest, v1.ImagePullEvent]
@@ -2225,7 +2225,7 @@ func (c *nodeServiceClient) UnisolateNode(ctx context.Context, req *connect.Requ
 }
 
 // ListNodeImages calls nagi.v1.NodeService.ListNodeImages.
-func (c *nodeServiceClient) ListNodeImages(ctx context.Context, req *connect.Request[v1.NodeRef]) (*connect.Response[v1.NodeImages], error) {
+func (c *nodeServiceClient) ListNodeImages(ctx context.Context, req *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.NodeImages], error) {
 	return c.listNodeImages.CallUnary(ctx, req)
 }
 
@@ -2341,7 +2341,7 @@ type NodeServiceHandler interface {
 	IsolateNode(context.Context, *connect.Request[v1.IsolateNodeRequest]) (*connect.Response[v1.IsolateNodeResponse], error)
 	UnisolateNode(context.Context, *connect.Request[v1.IsolateNodeRequest]) (*connect.Response[v1.IsolateNodeResponse], error)
 	// 节点镜像（见 docs/agent.md#节点镜像）：只有管理员能用，访问令牌不能用。
-	ListNodeImages(context.Context, *connect.Request[v1.NodeRef]) (*connect.Response[v1.NodeImages], error)
+	ListNodeImages(context.Context, *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.NodeImages], error)
 	DeleteNodeImages(context.Context, *connect.Request[v1.DeleteNodeImagesRequest]) (*connect.Response[v1.DeleteImagesResponse], error)
 	PruneNodeImages(context.Context, *connect.Request[v1.PruneNodeImagesRequest]) (*connect.Response[v1.PruneImagesResponse], error)
 	// 浏览器断开（取消）时停止拉取。
@@ -3021,7 +3021,7 @@ func (UnimplementedNodeServiceHandler) UnisolateNode(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.UnisolateNode is not implemented"))
 }
 
-func (UnimplementedNodeServiceHandler) ListNodeImages(context.Context, *connect.Request[v1.NodeRef]) (*connect.Response[v1.NodeImages], error) {
+func (UnimplementedNodeServiceHandler) ListNodeImages(context.Context, *connect.Request[v1.ListNodeImagesRequest]) (*connect.Response[v1.NodeImages], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.ListNodeImages is not implemented"))
 }
 

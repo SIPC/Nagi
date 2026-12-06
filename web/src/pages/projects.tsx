@@ -39,7 +39,7 @@ import type { ProjectSummary } from "@/gen/nagi/v1/common_pb";
 import { checkName } from "@/lib/config";
 import { useStandbys } from "@/pages/standby";
 import { useRole } from "@/components/role";
-import { GroupSelect, groupsOf, ManageLabels, projectTagsOf, TagChip, TagFilter } from "@/components/labels";
+import { GroupSelect, ManageLabels, projectTagsOf, TagChip, TagFilter } from "@/components/labels";
 import { GroupSection, Reorder, useCollapsed, useProjectOrder, useReorderItem, type ProjectSort } from "@/pages/project-order";
 
 // Attention：需要处理的事聚合成一行：数量、名单和「查看」，点开后逐项显示（说明和操作）。
@@ -290,24 +290,20 @@ export function ProjectsPage({ creating }: { creating?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
   const all = projects.data?.projects ?? [];
-  const custom = sort === "custom";
-  const groups = custom ? order.sortGroups(groupsOf(all), (g) => g.name) : groupsOf(all);
+  const groups = (projects.data?.groups ?? []).map((name) => ({ name, count: all.filter((s) => s.project?.group === name).length }));
   // 筛选的分组已经没有了（例如被删除）时，当作全部。
   const groupFilter = search.ungrouped ? "" : search.group && groups.some((g) => g.name === search.group) ? search.group : undefined;
   const q = query.trim().toLowerCase();
   const tags = projectTagsOf(all);
   // 筛选里已经没有的标签（例如被删除）不算。
   const activeTags = (search.tags ?? []).filter((x) => tags.some((tag) => tag.name === x));
-  const shownProjects = all
+  const shown = all
     .filter(({ project: p }) => groupFilter === undefined || (p?.group ?? "") === groupFilter)
     .filter(({ project: p }) => activeTags.length === 0 || (p?.tags ?? []).some((x) => activeTags.includes(x)))
-    .filter(({ project: p }) => !q || [p?.name, p?.networkName, p?.group, ...(p?.tags ?? []), ...(p?.containers ?? []).map((c) => c.name)].some((v) => v?.toLowerCase().includes(q)))
-    .slice()
-    .sort((a, b) => (sort === "name" ? (a.project?.name ?? "").localeCompare(b.project?.name ?? "") : Number(b.project?.createdAt?.seconds ?? 0n) - Number(a.project?.createdAt?.seconds ?? 0n)));
+    .filter(({ project: p }) => !q || [p?.name, p?.networkName, p?.group, ...(p?.tags ?? []), ...(p?.containers ?? []).map((c) => c.name)].some((v) => v?.toLowerCase().includes(q)));
   const idOf = (s: ProjectSummary) => s.project?.id ?? "";
-  const shown = custom ? order.sortItems(shownProjects, idOf) : shownProjects;
   // 拖动只改动所在列表里的顺序，其余项目（别的分组、被筛选掉的）保持原位。
-  const allIds = () => order.sortItems(all.slice().sort((a, b) => Number(b.project?.createdAt?.seconds ?? 0n) - Number(a.project?.createdAt?.seconds ?? 0n)), idOf).map(idOf);
+  const allIds = () => all.map(idOf);
   const projectName = (id: string) => all.find((s) => s.project?.id === id)?.project?.name ?? id;
 
   // 新建项目要「项目管理」。
@@ -436,7 +432,7 @@ export function ProjectsPage({ creating }: { creating?: boolean }) {
               </div>
             </div>
             {arranging && <p className="text-[13px] text-muted-foreground">{t.projects.reorder.hint}</p>}
-            {shownProjects.length === 0 ? (
+            {shown.length === 0 ? (
               <EmptyRow
                 action={
                   <Button
@@ -463,7 +459,7 @@ export function ProjectsPage({ creating }: { creating?: boolean }) {
                   onMove={(a, o) => order.moveGroup(groups.map((g) => g.name), a.slice(2), o.slice(2))}
                 >
                   {sections.map((s) => (
-                    <GroupSection key={s.key} id={s.key} name={s.name} count={s.items.length} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
+                    <GroupSection key={s.key} id={s.key} name={s.name} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
                       {cards(s.items)}
                     </GroupSection>
                   ))}

@@ -32,7 +32,7 @@ export default {
     external: "外部网络",
     panel: "面板",
     relayed: "经面板中转",
-    other: (n: number) => `其余 ${n} 条（合计）`,
+    other: (n: number) => `其余 ${n} 条`,
     noSend: "无发出",
     noReceive: "无接收",
     meshMigrating: (names: string) => `节点 ${names} 正在迁移旧监控历史，新图表点在独立库就绪后继续记录；目前尚无节点之间的统计，它们的对外流量暂含节点之间的流量`,
@@ -55,7 +55,7 @@ export default {
     meshHelp: "各节点发给其他节点和面板的速率，只取发送方的数，面板发出的按节点的接收量计。节点升级前的时段没有记录。",
     inbound: "入站",
     outbound: "出站",
-    other: (n: number) => `其余 ${n} 条（合计）`,
+    other: (n: number) => `其余 ${n} 条`,
     more: (n: number) => `另外 ${n} 项`,
   },
   nodes: {

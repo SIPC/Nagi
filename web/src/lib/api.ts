@@ -27,12 +27,15 @@ export function setSessionHandlers(h: SessionHandlers) {
 }
 
 const challengeHeader = "Nagi-Session-Challenge";
+const sortLocale = new Intl.Collator().resolvedOptions().locale;
 
 const transport = createConnectTransport({
   baseUrl: window.location.origin,
   interceptors: [
     (next) => async (req) => {
       req.header.set("Accept-Language", locale);
+      // 旧列表用 localeCompare()，它跟随浏览器的排序语言，而不是界面语言。
+      req.header.set("Nagi-Sort-Locale", sortLocale);
       try {
         const res = await next(req);
         const c = res.header.get(challengeHeader);

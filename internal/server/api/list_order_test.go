@@ -1,0 +1,123 @@
+package api
+
+import (
+	"context"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"connectrpc.com/connect"
+	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"github.com/SIPC/nagi/internal/server/auth"
+	"github.com/SIPC/nagi/internal/server/nodes"
+	"github.com/SIPC/nagi/internal/server/projects"
+	"github.com/SIPC/nagi/internal/server/sealer"
+	"github.com/SIPC/nagi/internal/server/store"
+)
+
+func TestListOrders(t *testing.T) {
+	a, q := scopeTestAPI(t,
+		`UPDATE nodes SET name = 'Zulu', created_at = 10 WHERE id = 'n1'`,
+		`UPDATE nodes SET name = 'Alpha', created_at = 20 WHERE id = 'n2'`,
+		`INSERT INTO nodes (id, name, created_at, mesh_key) VALUES ('n3', 'Bravo', 30, x'03')`,
+		`UPDATE projects SET name = 'Zulu', created_at = 10 WHERE id = 'p1'`,
+		`UPDATE projects SET name = 'Alpha', created_at = 20 WHERE id = 'p2'`,
+		`INSERT INTO projects (id, name, network_name, revision, created_at, settings) VALUES ('p3', 'Bravo', 'three', 1, 30, x''), ('p4', 'Delta', 'four', 1, 40, x'')`,
+	)
+	ctx := auth.WithUser(context.Background(), auth.User{ID: 2, Role: auth.RoleAdmin})
+	key, err := sealer.Load(filepath.Join(t.TempDir(), "master.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Nodes = nodes.NewRegistry(q, slog.Default(), key, nil)
+	a.Projects = &projects.Service{Q: q, Nodes: a.Nodes, Sealer: key, Log: slog.Default()}
+	for _, id := range []string{"p1", "p2", "p3", "p4"} {
+		sealed, err := key.Seal(nil, []byte("project/"+id+"/settings"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := q.SetProjectSettings(ctx, store.SetProjectSettingsParams{ID: id, Settings: sealed}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, group := range []string{"Zulu", "Alpha", "Beta"} {
+		if err := q.SetNodeGroup(ctx, []string{"n1", "n2", "n3"}[i], group); err != nil {
+			t.Fatal(err)
+		}
+		if err := q.SetProjectGroup(ctx, []string{"p1", "p2", "p3"}[i], group); err != nil {
+			t.Fatal(err)
+		}
+	}
+	account := &authService{a}
+	for _, tc := range []struct {
+		sort                    string
+		nodes, projects, groups []string
+	}{
+		{"", []string{"n1", "n2", "n3"}, []string{"p4", "p3", "p2", "p1"}, []string{"Alpha", "Beta", "Zulu"}},
+		{"name", []string{"n2", "n3", "n1"}, []string{"p2", "p3", "p4", "p1"}, []string{"Alpha", "Beta", "Zulu"}},
+		// 未列出的项目按最近创建在前插到开头，未列出的节点、分组放在末尾；过期 ID 不影响它们。
+		{"custom", []string{"n2", "n1", "n3"}, []string{"p4", "p3", "p1", "p2"}, []string{"Zulu", "Alpha", "Beta"}},
+	} {
+		t.Run(tc.sort, func(t *testing.T) {
+			if _, err := account.SetNodeOrder(ctx, connect.NewRequest(&nagiv1.NodeOrder{Sort: tc.sort, Nodes: []string{"gone", "n2", "n1"}, Groups: []string{"gone", "Zulu"}})); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := account.SetProjectOrder(ctx, connect.NewRequest(&nagiv1.ProjectOrder{Sort: tc.sort, Projects: []string{"gone", "p1", "p2"}, Groups: []string{"gone", "Zulu"}})); err != nil {
+				t.Fatal(err)
+			}
+			nr, err := (&nodeService{a}).ListNodes(ctx, connect.NewRequest(&nagiv1.ListNodesRequest{}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pr, err := (&projectService{a}).ListProjects(ctx, connect.NewRequest(&nagiv1.ListProjectsRequest{}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ns, ps []string
+			for _, n := range nr.Msg.GetNodes() {
+				ns = append(ns, n.GetId())
+			}
+			for _, p := range pr.Msg.GetProjects() {
+				ps = append(ps, p.GetProject().GetId())
+			}
+			if !slices.Equal(ns, tc.nodes) || !slices.Equal(ps, tc.projects) || !slices.Equal(nr.Msg.GetGroups(), tc.groups) || !slices.Equal(pr.Msg.GetGroups(), tc.groups) {
+				t.Fatalf("nodes=%v projects=%v node groups=%v project groups=%v", ns, ps, nr.Msg.GetGroups(), pr.Msg.GetGroups())
+			}
+			// 分组元数据不能泄漏范围外的分组。
+			x := &access{projects: map[string]bool{"p1": true}, nodes: map[string]bool{"n1": true}, perms: auth.PresetViewer}
+			a.filterReply(ctx, x, nr.Msg)
+			a.filterReply(ctx, x, pr.Msg)
+			if !slices.Equal(nr.Msg.GetGroups(), []string{"Zulu"}) || !slices.Equal(pr.Msg.GetGroups(), []string{"Zulu"}) {
+				t.Fatal("范围外的分组出现在回复中")
+			}
+		})
+	}
+	// 另一个成员没有保存偏好，仍然按加入时间。
+	nr, err := (&nodeService{a}).ListNodes(auth.WithUser(ctx, auth.User{ID: 99}), connect.NewRequest(&nagiv1.ListNodesRequest{}))
+	if err != nil || nr.Msg.GetNodes()[0].GetId() != "n1" {
+		t.Fatalf("成员之间的顺序互相影响：%v %v", nr, err)
+	}
+	// 排序语言跟随浏览器而不是界面语言：瑞典语的 Ä 排在 Z 后，英语排在 B 前。
+	if _, err := q.RenameNode(ctx, store.RenameNodeParams{ID: "n2", Name: "Älg"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := account.SetNodeOrder(ctx, connect.NewRequest(&nagiv1.NodeOrder{Sort: "name"})); err != nil {
+		t.Fatal(err)
+	}
+	for locale, want := range map[string][]string{"en-US": {"n2", "n3", "n1"}, "sv-SE": {"n3", "n1", "n2"}} {
+		req := connect.NewRequest(&nagiv1.ListNodesRequest{})
+		req.Header().Set("Nagi-Sort-Locale", locale)
+		res, err := (&nodeService{a}).ListNodes(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, n := range res.Msg.GetNodes() {
+			got = append(got, n.GetId())
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", locale, got, want)
+		}
+	}
+}

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
+	"slices"
 
 	"connectrpc.com/connect"
 	"github.com/SIPC/nagi/internal/pkg/i18n"
@@ -16,7 +18,11 @@ import (
 // maxImageBatch 是一次最多删除、清理的镜像数，节点也有同样的限制。
 const maxImageBatch = 1000
 
-func (s *nodeService) ListNodeImages(ctx context.Context, req *connect.Request[nagiv1.NodeRef]) (*connect.Response[nagiv1.NodeImages], error) {
+func (s *nodeService) ListNodeImages(ctx context.Context, req *connect.Request[nagiv1.ListNodeImagesRequest]) (*connect.Response[nagiv1.NodeImages], error) {
+	order := req.Msg.GetSort()
+	if order != "" && order != "size" && order != "created" && order != "name" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("排序方式不正确"))
+	}
 	a, err := s.agent(req.Msg.GetNodeId())
 	if err != nil {
 		return nil, err
@@ -25,6 +31,26 @@ func (s *nodeService) ListNodeImages(ctx context.Context, req *connect.Request[n
 	if err != nil {
 		return nil, nodeAccessError(err)
 	}
+	c := nameOrder(ctx, req.Header().Get("Nagi-Sort-Locale"))
+	slices.SortStableFunc(out.Images, func(a, b *nagiv1.NodeImage) int {
+		switch order {
+		case "name":
+			name := func(im *nagiv1.NodeImage) string {
+				if len(im.GetTags()) > 0 && im.GetTags()[0] != "" {
+					return im.GetTags()[0]
+				}
+				return "\uffff"
+			}
+			if n := c.CompareString(name(a), name(b)); n != 0 {
+				return n
+			}
+			return c.CompareString(a.GetId(), b.GetId())
+		case "created":
+			return cmp.Compare(b.GetCreated().AsTime().UnixMilli(), a.GetCreated().AsTime().UnixMilli())
+		default:
+			return cmp.Compare(b.GetSize(), a.GetSize())
+		}
+	})
 	return connect.NewResponse(out), nil
 }
 

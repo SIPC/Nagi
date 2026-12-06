@@ -56,14 +56,6 @@ function usage(im: NodeImage) {
   return m.unused;
 }
 
-function sortImages(list: NodeImage[], sort: Sort) {
-  const out = [...list];
-  if (sort === "created") out.sort((a, b) => Number(toDate(b.created)?.getTime() ?? 0) - Number(toDate(a.created)?.getTime() ?? 0));
-  else if (sort === "name") out.sort((a, b) => (imageName(a) || "￿").localeCompare(imageName(b) || "￿") || a.id.localeCompare(b.id));
-  else out.sort((a, b) => Number(b.size - a.size));
-  return out;
-}
-
 function matches(im: NodeImage, q: string) {
   if (!q) return true;
   return [im.id, ...im.tags, ...im.digests, ...im.users.flatMap((u) => [u.name, u.projectName, u.container]), ...im.holds.flatMap((h) => [h.projectName, h.container])].some((v) => v?.toLowerCase().includes(q));
@@ -82,7 +74,7 @@ export function NodeImages({ node }: { node: Node }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
   const supported = !!node.info?.imageOps;
-  const q = useQuery({ queryKey: ["node-images", node.id], queryFn: () => nodeClient.listNodeImages({ nodeId: node.id }), enabled: supported });
+  const q = useQuery({ queryKey: ["node-images", node.id, sort], queryFn: () => nodeClient.listNodeImages({ nodeId: node.id, sort }), enabled: supported });
   const [error, setError] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [pruning, setPruning] = useState<NodeImageList | null>(null);
@@ -90,7 +82,7 @@ export function NodeImages({ node }: { node: Node }) {
 
   const all = q.data?.images ?? [];
   const needle = query.trim().toLowerCase();
-  const shown = useMemo(() => sortImages(all, sort).filter((im) => matches(im, needle)), [all, sort, needle]);
+  const shown = useMemo(() => all.filter((im) => matches(im, needle)), [all, needle]);
   const selectable = useMemo(() => shown.filter((im) => !blocked(im)).map((im) => im.id), [shown]);
   const sel = useSelection(selectable, node.id);
   const selected = [...sel.selected];

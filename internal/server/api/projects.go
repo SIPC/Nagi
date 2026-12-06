@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -77,9 +78,32 @@ func streamOp(ctx context.Context, out *connect.ServerStream[nagiv1.DeployEvent]
 	return out.Send(&nagiv1.DeployEvent{Event: &nagiv1.DeployEvent_Result{Result: res}})
 }
 
-func (s *projectService) ListProjects(ctx context.Context, _ *connect.Request[nagiv1.ListProjectsRequest]) (*connect.Response[nagiv1.ListProjectsResponse], error) {
+func (s *projectService) ListProjects(ctx context.Context, req *connect.Request[nagiv1.ListProjectsRequest]) (*connect.Response[nagiv1.ListProjectsResponse], error) {
 	list, err := s.Projects.List(ctx)
-	return reply(&nagiv1.ListProjectsResponse{Projects: list}, err)
+	if err != nil {
+		return nil, err
+	}
+	o, err := s.Q.GetProjectOrder(ctx, auth.CurrentUser(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	if o.Sort == "name" {
+		c := nameOrder(ctx, req.Header().Get("Nagi-Sort-Locale"))
+		// 名称相同时同样保留原顺序。
+		slices.SortStableFunc(list, func(a, b *nagiv1.ProjectSummary) int {
+			return c.CompareString(a.GetProject().GetName(), b.GetProject().GetName())
+		})
+	} else {
+		// 默认最近创建在前；同一秒创建的保持数据库原顺序。
+		slices.SortStableFunc(list, func(a, b *nagiv1.ProjectSummary) int {
+			return cmp.Compare(b.GetProject().GetCreatedAt().GetSeconds(), a.GetProject().GetCreatedAt().GetSeconds())
+		})
+		if o.Sort == "custom" {
+			orderItems(list, o.Projects, func(p *nagiv1.ProjectSummary) string { return p.GetProject().GetId() }, true)
+		}
+	}
+	groups := listGroups(ctx, req.Header().Get("Nagi-Sort-Locale"), list, func(p *nagiv1.ProjectSummary) string { return p.GetProject().GetGroup() }, o.Sort == "custom", o.Groups)
+	return reply(&nagiv1.ListProjectsResponse{Projects: list, Groups: groups}, nil)
 }
 
 func (s *projectService) CreateProject(ctx context.Context, req *connect.Request[nagiv1.CreateProjectRequest]) (*connect.Response[nagiv1.Project], error) {

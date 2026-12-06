@@ -32,7 +32,7 @@ export default {
     external: "Internet",
     panel: "Panel",
     relayed: "Relayed via panel",
-    other: (n) => `Remaining ${n} (combined)`,
+    other: (n) => `Remaining ${n}`,
     noSend: "Nothing sent",
     noReceive: "Nothing received",
     meshMigrating: (names) => `Node ${names} is migrating old metric history. New chart points continue once the separate store is ready. No traffic stats between nodes are available yet, so its external traffic currently includes traffic between nodes`,
@@ -55,7 +55,7 @@ export default {
     meshHelp: "Rate each node sends to other nodes and the panel, counted at the sender only; traffic the panel sends is counted at the receiving node. Periods before a node was upgraded have no data.",
     inbound: "In",
     outbound: "Out",
-    other: (n) => `Remaining ${n} (combined)`,
+    other: (n) => `Remaining ${n}`,
     more: (n) => `${n} more`,
   },
   nodes: {

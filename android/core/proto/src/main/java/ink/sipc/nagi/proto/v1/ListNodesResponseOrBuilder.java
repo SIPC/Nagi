@@ -52,4 +52,45 @@ public interface ListNodesResponseOrBuilder extends
    * <code>repeated .nagi.v1.Node other_nodes = 2 [json_name = "otherNodes"];</code>
    */
   int getOtherNodesCount();
+
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见节点使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 3 [json_name = "groups"];</code>
+   * @return A list containing the groups.
+   */
+  java.util.List<java.lang.String>
+      getGroupsList();
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见节点使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 3 [json_name = "groups"];</code>
+   * @return The count of groups.
+   */
+  int getGroupsCount();
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见节点使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 3 [json_name = "groups"];</code>
+   * @param index The index of the element to return.
+   * @return The groups at the given index.
+   */
+  java.lang.String getGroups(int index);
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见节点使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 3 [json_name = "groups"];</code>
+   * @param index The index of the element to return.
+   * @return The groups at the given index.
+   */
+  com.google.protobuf.ByteString
+      getGroupsBytes(int index);
 }

@@ -46,17 +46,17 @@ function dropLegacy() {
   }
 }
 
-// useOrder：一页的排序。freshFirst：没排过的项目（节点）放在排过的前面还是后面。
+// 排序由列表接口执行，保存成功后重新读取列表，不在渲染时重排。
 function useOrder({
   queryKey,
   load,
   store,
-  freshFirst,
+  listKey,
 }: {
   queryKey: string[];
   load: () => Promise<Saved>;
   store: (o: Saved) => Promise<unknown>;
-  freshFirst: boolean;
+  listKey: string;
 }) {
   const qc = useQueryClient();
   const query = useQuery({ queryKey, queryFn: load, staleTime: Infinity });
@@ -65,6 +65,7 @@ function useOrder({
   const mutation = useMutation({
     scope: { id: queryKey[0] },
     mutationFn: store,
+    onSuccess: () => qc.invalidateQueries({ queryKey: [listKey] }),
     onError: (e) => {
       toast.error(errorMessage(e));
       qc.invalidateQueries({ queryKey });
@@ -77,19 +78,6 @@ function useOrder({
   const setSort = (sort: ProjectSort) => {
     if (sort !== saved.sort) save({ ...saved, sort });
   };
-  // 没排过的（例如新建的）按 freshFirst 放在最前或最后，保持传进来的顺序；排过的按记下的顺序。
-  const sortItems = <T,>(list: T[], id: (x: T) => string) => {
-    const pos = new Map(saved.items.map((p, i) => [p, i]));
-    const fresh = list.filter((x) => !pos.has(id(x)));
-    const known = list.filter((x) => pos.has(id(x))).sort((a, b) => pos.get(id(a))! - pos.get(id(b))!);
-    return freshFirst ? [...fresh, ...known] : [...known, ...fresh];
-  };
-  // 没排过的分组放在排过的后面，保持传进来的顺序（按名称）。
-  const sortGroups = <T,>(list: T[], name: (x: T) => string) => {
-    const pos = new Map(saved.groups.map((g, i) => [g, i]));
-    const known = list.filter((x) => pos.has(name(x))).sort((a, b) => pos.get(name(a))! - pos.get(name(b))!);
-    return [...known, ...list.filter((x) => !pos.has(name(x)))];
-  };
   // all：现在所有项目（节点）按自定义顺序排好的 ID；visible：这次拖动所在列表里的 ID（某一组或筛选后的）。
   // 只调换 visible 在 all 里占的位置，其余的不动。
   const moveItem = (all: string[], visible: string[], active: string, over: string) => {
@@ -101,7 +89,7 @@ function useOrder({
   const moveGroup = (names: string[], active: string, over: string) => {
     save({ ...saved, groups: arrayMove(names, names.indexOf(active), names.indexOf(over)) });
   };
-  return { sort: saved.sort, loaded: query.isSuccess, data: query.data, save, setSort, sortItems, sortGroups, moveItem, moveGroup };
+  return { sort: saved.sort, loaded: query.isSuccess && !mutation.isPending, data: query.data, save, setSort, moveItem, moveGroup };
 }
 
 export function useProjectOrder() {
@@ -112,7 +100,7 @@ export function useProjectOrder() {
       return { sort: toSort(r.sort), groups: r.groups, items: r.projects };
     },
     store: (o) => authClient.setProjectOrder({ sort: o.sort === "created" ? "" : o.sort, groups: o.groups, projects: o.items }),
-    freshFirst: true,
+    listKey: "projects",
   });
   useEffect(() => {
     if (!o.data) return;
@@ -137,7 +125,7 @@ export function useNodeOrder() {
       return { sort: toSort(r.sort), groups: r.groups, items: r.nodes };
     },
     store: (o) => authClient.setNodeOrder({ sort: o.sort === "created" ? "" : o.sort, groups: o.groups, nodes: o.items }),
-    freshFirst: false,
+    listKey: "nodes",
   });
 }
 
@@ -252,11 +240,11 @@ export function useCollapsed(storageKey: string) {
 }
 
 // GroupSection：一个分组：标题行和里面的卡片（行）。调整顺序时按住标题行上下拖动调整分组的顺序。
-export function GroupSection({ id, name, count, open, onToggle, children }: { id: string; name: string; count: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+export function GroupSection({ id, name, open, onToggle, children }: { id: string; name: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   const r = useReorderItem(id);
   return (
     <section ref={r.ref} style={r.style} className={cn("min-w-0", r.dragging && "relative z-10 rounded-lg bg-background shadow-lg")}>
-      <GroupHeader name={name} count={count} open={open} onToggle={onToggle} handle={r.handle} handleRef={r.handleRef} sortable={r.enabled} />
+      <GroupHeader name={name} open={open} onToggle={onToggle} handle={r.handle} handleRef={r.handleRef} sortable={r.enabled} />
       {/* 展开、收起时高度和透明度一起过渡，下面的分组跟着移动（ui.md 的 Collapse）。间距放在里面，收起后不留空。 */}
       <Collapse open={open}>
         <div className="pt-2">{children}</div>
@@ -265,10 +253,9 @@ export function GroupSection({ id, name, count, open, onToggle, children }: { id
   );
 }
 
-// GroupHeader：分组的标题行，点击展开或收起。参考 Grafana 的文件夹行：箭头、名称、数量。
+// GroupHeader：整行可点击的分组标题，名称在左、折叠箭头在最右。
 function GroupHeader({
   name,
-  count,
   open,
   onToggle,
   handle,
@@ -276,7 +263,6 @@ function GroupHeader({
   sortable,
 }: {
   name: string;
-  count: number;
   open: boolean;
   onToggle: () => void;
   handle?: React.HTMLAttributes<HTMLElement>;
@@ -291,15 +277,14 @@ function GroupHeader({
       aria-expanded={open}
       aria-label={open ? t.labels.collapse(name) : t.labels.expand(name)}
       className={cn(
-        "-mx-2 flex h-8 w-fit max-w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-accent focus-ring",
+        "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md bg-muted/50 px-3 text-left outline-none hover:bg-accent focus-ring",
         sortable && "cursor-grab touch-manipulation active:cursor-grabbing",
       )}
       onClick={onToggle}
     >
       {sortable && <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+      <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
       <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-240", open && "rotate-90")} />
-      <span className="truncate font-medium">{name}</span>
-      <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{count}</span>
     </button>
   );
 }

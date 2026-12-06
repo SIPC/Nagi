@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -385,7 +386,7 @@ func (s *authService) ChangePassword(ctx context.Context, req *connect.Request[n
 
 type nodeService struct{ *API }
 
-func (s *nodeService) ListNodes(ctx context.Context, _ *connect.Request[nagiv1.ListNodesRequest]) (*connect.Response[nagiv1.ListNodesResponse], error) {
+func (s *nodeService) ListNodes(ctx context.Context, req *connect.Request[nagiv1.ListNodesRequest]) (*connect.Response[nagiv1.ListNodesResponse], error) {
 	rows, err := s.Q.ListNodes(ctx)
 	if err != nil {
 		return nil, err
@@ -428,6 +429,17 @@ func (s *nodeService) ListNodes(ctx context.Context, _ *connect.Request[nagiv1.L
 		}
 		out.Nodes = append(out.Nodes, n)
 	}
+	o, err := s.Q.GetNodeOrder(ctx, auth.CurrentUser(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	if o.Sort == "name" {
+		c := nameOrder(ctx, req.Header().Get("Nagi-Sort-Locale"))
+		slices.SortStableFunc(out.Nodes, func(a, b *nagiv1.Node) int { return c.CompareString(a.GetName(), b.GetName()) })
+	} else if o.Sort == "custom" {
+		orderItems(out.Nodes, o.Nodes, (*nagiv1.Node).GetId, false)
+	}
+	out.Groups = listGroups(ctx, req.Header().Get("Nagi-Sort-Locale"), out.Nodes, (*nagiv1.Node).GetGroup, o.Sort == "custom", o.Groups)
 	return connect.NewResponse(out), nil
 }
 

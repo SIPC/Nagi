@@ -1325,7 +1325,7 @@ type NodeServiceClient interface {
 	IsolateNode(ctx context.Context, in *IsolateNodeRequest, opts ...grpc.CallOption) (*IsolateNodeResponse, error)
 	UnisolateNode(ctx context.Context, in *IsolateNodeRequest, opts ...grpc.CallOption) (*IsolateNodeResponse, error)
 	// 节点镜像（见 docs/agent.md#节点镜像）：只有管理员能用，访问令牌不能用。
-	ListNodeImages(ctx context.Context, in *NodeRef, opts ...grpc.CallOption) (*NodeImages, error)
+	ListNodeImages(ctx context.Context, in *ListNodeImagesRequest, opts ...grpc.CallOption) (*NodeImages, error)
 	DeleteNodeImages(ctx context.Context, in *DeleteNodeImagesRequest, opts ...grpc.CallOption) (*DeleteImagesResponse, error)
 	PruneNodeImages(ctx context.Context, in *PruneNodeImagesRequest, opts ...grpc.CallOption) (*PruneImagesResponse, error)
 	// 浏览器断开（取消）时停止拉取。
@@ -1907,7 +1907,7 @@ func (c *nodeServiceClient) UnisolateNode(ctx context.Context, in *IsolateNodeRe
 	return out, nil
 }
 
-func (c *nodeServiceClient) ListNodeImages(ctx context.Context, in *NodeRef, opts ...grpc.CallOption) (*NodeImages, error) {
+func (c *nodeServiceClient) ListNodeImages(ctx context.Context, in *ListNodeImagesRequest, opts ...grpc.CallOption) (*NodeImages, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(NodeImages)
 	err := c.cc.Invoke(ctx, NodeService_ListNodeImages_FullMethodName, in, out, cOpts...)
@@ -2069,7 +2069,7 @@ type NodeServiceServer interface {
 	IsolateNode(context.Context, *IsolateNodeRequest) (*IsolateNodeResponse, error)
 	UnisolateNode(context.Context, *IsolateNodeRequest) (*IsolateNodeResponse, error)
 	// 节点镜像（见 docs/agent.md#节点镜像）：只有管理员能用，访问令牌不能用。
-	ListNodeImages(context.Context, *NodeRef) (*NodeImages, error)
+	ListNodeImages(context.Context, *ListNodeImagesRequest) (*NodeImages, error)
 	DeleteNodeImages(context.Context, *DeleteNodeImagesRequest) (*DeleteImagesResponse, error)
 	PruneNodeImages(context.Context, *PruneNodeImagesRequest) (*PruneImagesResponse, error)
 	// 浏览器断开（取消）时停止拉取。
@@ -2240,7 +2240,7 @@ func (UnimplementedNodeServiceServer) IsolateNode(context.Context, *IsolateNodeR
 func (UnimplementedNodeServiceServer) UnisolateNode(context.Context, *IsolateNodeRequest) (*IsolateNodeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UnisolateNode not implemented")
 }
-func (UnimplementedNodeServiceServer) ListNodeImages(context.Context, *NodeRef) (*NodeImages, error) {
+func (UnimplementedNodeServiceServer) ListNodeImages(context.Context, *ListNodeImagesRequest) (*NodeImages, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListNodeImages not implemented")
 }
 func (UnimplementedNodeServiceServer) DeleteNodeImages(context.Context, *DeleteNodeImagesRequest) (*DeleteImagesResponse, error) {
@@ -3153,7 +3153,7 @@ func _NodeService_UnisolateNode_Handler(srv interface{}, ctx context.Context, de
 }
 
 func _NodeService_ListNodeImages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(NodeRef)
+	in := new(ListNodeImagesRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -3165,7 +3165,7 @@ func _NodeService_ListNodeImages_Handler(srv interface{}, ctx context.Context, d
 		FullMethod: NodeService_ListNodeImages_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NodeServiceServer).ListNodeImages(ctx, req.(*NodeRef))
+		return srv.(NodeServiceServer).ListNodeImages(ctx, req.(*ListNodeImagesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }

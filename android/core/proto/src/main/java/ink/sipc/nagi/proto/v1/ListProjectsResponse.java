@@ -16,6 +16,7 @@ public  final class ListProjectsResponse extends
     ListProjectsResponseOrBuilder {
   private ListProjectsResponse() {
     projects_ = emptyProtobufList();
+    groups_ = emptyProtobufList();
   }
   public static final int PROJECTS_FIELD_NUMBER = 1;
   private com.google.protobuf.Internal.ProtobufList<ink.sipc.nagi.proto.v1.ProjectSummary> projects_;
@@ -109,6 +110,135 @@ public  final class ListProjectsResponse extends
   private void removeProjects(int index) {
     ensureProjectsIsMutable();
     projects_.remove(index);
+  }
+
+  public static final int GROUPS_FIELD_NUMBER = 2;
+  private com.google.protobuf.Internal.ProtobufList<java.lang.String> groups_;
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @return A list containing the groups.
+   */
+  @java.lang.Override
+  public java.util.List<java.lang.String> getGroupsList() {
+    return groups_;
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @return The count of groups.
+   */
+  @java.lang.Override
+  public int getGroupsCount() {
+    return groups_.size();
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @param index The index of the element to return.
+   * @return The groups at the given index.
+   */
+  @java.lang.Override
+  public java.lang.String getGroups(int index) {
+    return groups_.get(index);
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the groups at the given index.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getGroupsBytes(int index) {
+    return com.google.protobuf.ByteString.copyFromUtf8(
+        groups_.get(index));
+  }
+  private void ensureGroupsIsMutable() {
+    com.google.protobuf.Internal.ProtobufList<java.lang.String> tmp =
+        groups_;  if (!tmp.isModifiable()) {
+      groups_ =
+          com.google.protobuf.GeneratedMessageLite.mutableCopy(tmp);
+     }
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @param index The index to set the value at.
+   * @param value The groups to set.
+   */
+  private void setGroups(
+      int index, java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensureGroupsIsMutable();
+    groups_.set(index, value);
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @param value The groups to add.
+   */
+  private void addGroups(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensureGroupsIsMutable();
+    groups_.add(value);
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @param values The groups to add.
+   */
+  private void addAllGroups(
+      java.lang.Iterable<java.lang.String> values) {
+    ensureGroupsIsMutable();
+    com.google.protobuf.AbstractMessageLite.addAll(
+        values, groups_);
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   */
+  private void clearGroups() {
+    groups_ = emptyProtobufList();
+  }
+  /**
+   * <pre>
+   * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+   * </pre>
+   *
+   * <code>repeated string groups = 2 [json_name = "groups"];</code>
+   * @param value The bytes of the groups to add.
+   */
+  private void addGroupsBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    ensureGroupsIsMutable();
+    groups_.add(value.toStringUtf8());
   }
 
   public static ink.sipc.nagi.proto.v1.ListProjectsResponse parseFrom(
@@ -310,6 +440,134 @@ public  final class ListProjectsResponse extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @return A list containing the groups.
+     */
+    @java.lang.Override
+    public java.util.List<java.lang.String>
+        getGroupsList() {
+      return java.util.Collections.unmodifiableList(
+          instance.getGroupsList());
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @return The count of groups.
+     */
+    @java.lang.Override
+    public int getGroupsCount() {
+      return instance.getGroupsCount();
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @param index The index of the element to return.
+     * @return The groups at the given index.
+     */
+    @java.lang.Override
+    public java.lang.String getGroups(int index) {
+      return instance.getGroups(index);
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the groups at the given index.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getGroupsBytes(int index) {
+      return instance.getGroupsBytes(index);
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @param index The index to set the value at.
+     * @param value The groups to set.
+     * @return This builder for chaining.
+     */
+    public Builder setGroups(
+        int index, java.lang.String value) {
+      copyOnWrite();
+      instance.setGroups(index, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @param value The groups to add.
+     * @return This builder for chaining.
+     */
+    public Builder addGroups(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.addGroups(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @param values The groups to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllGroups(
+        java.lang.Iterable<java.lang.String> values) {
+      copyOnWrite();
+      instance.addAllGroups(values);
+      return this;
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearGroups() {
+      copyOnWrite();
+      instance.clearGroups();
+      return this;
+    }
+    /**
+     * <pre>
+     * 当前成员的分组显示顺序，只包含可见项目使用的分组。
+     * </pre>
+     *
+     * <code>repeated string groups = 2 [json_name = "groups"];</code>
+     * @param value The bytes of the groups to add.
+     * @return This builder for chaining.
+     */
+    public Builder addGroupsBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.addGroupsBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ListProjectsResponse)
   }
   @java.lang.Override
@@ -328,9 +586,11 @@ public  final class ListProjectsResponse extends
           java.lang.Object[] objects = new java.lang.Object[] {
             "projects_",
             ink.sipc.nagi.proto.v1.ProjectSummary.class,
+            "groups_",
           };
           java.lang.String info =
-              "\u0000\u0001\u0000\u0000\u0001\u0001\u0001\u0000\u0001\u0000\u0001\u001b";
+              "\u0000\u0002\u0000\u0000\u0001\u0002\u0002\u0000\u0002\u0000\u0001\u001b\u0002\u021a" +
+              "";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

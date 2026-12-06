@@ -142,6 +142,42 @@ func actions2(events []*nagiv1.AuditEvent) []string {
 	return out
 }
 
+func TestAuditChildrenOrder(t *testing.T) {
+	h := newAuditHarness(t)
+	ctx := context.Background()
+	if _, err := h.a.Auth.CreateUser(ctx, "admin", "admin-password-1", auth.AdminRoleID); err != nil {
+		t.Fatal(err)
+	}
+	_, client := h.login("admin", "admin-password-1")
+	parent := h.a.Audit.Record(ctx, audit.Event{Category: audit.Operation, Action: "parent"})
+	for _, action := range []string{"first", "second", "third"} {
+		h.a.Audit.Record(ctx, audit.Event{Category: audit.Operation, Action: action, ParentID: parent})
+	}
+	res, err := client.ListAuditEvents(ctx, connect.NewRequest(&nagiv1.ListAuditEventsRequest{ParentId: parent, Limit: 200}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := actions2(res.Msg.GetEvents()); !slices.Equal(got, []string{"first", "second", "third"}) {
+		t.Fatalf("子记录应按发生顺序返回：%v", got)
+	}
+	// 详情和展开列表的顺序一致；顶层分页仍是最新在前。
+	detail, err := client.GetAuditEvent(ctx, connect.NewRequest(&nagiv1.GetAuditEventRequest{Id: parent}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(actions2(detail.Msg.GetChildren()), actions2(res.Msg.GetEvents())) {
+		t.Fatal("详情的子记录顺序不一致")
+	}
+	later := h.a.Audit.Record(ctx, audit.Event{Category: audit.Operation, Action: "later"})
+	top, err := client.ListAuditEvents(ctx, connect.NewRequest(&nagiv1.ListAuditEventsRequest{Limit: 1}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(top.Msg.GetEvents()) != 1 || top.Msg.GetEvents()[0].GetId() != later {
+		t.Fatal("顶层记录不再是最新在前")
+	}
+}
+
 // 项目设置的出站限制列出最近被记录的目标：没有「审计日志」的成员（要「查看配置」才看得到告警的参数）不带搜索词取本项目的告警，在页面上按键筛
 // （web/src/pages/project-egress.tsx）。非管理员的搜索不匹配参数，按「egress:」搜索一条也查不到。
 func TestEgressHitsWithoutAudit(t *testing.T) {

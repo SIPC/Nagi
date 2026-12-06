@@ -507,6 +507,10 @@ func (s *settingsService) ListAuditEvents(ctx context.Context, req *connect.Requ
 		e.Children = int32(counts[r.ID])
 		out.Events = append(out.Events, e)
 	}
+	// 子记录按发生顺序显示；顶层记录和分页游标仍然是最新在前。
+	if req.Msg.GetParentId() != 0 {
+		slices.Reverse(out.Events)
+	}
 	return connect.NewResponse(out), nil
 }
 

@@ -388,13 +388,11 @@ export function NodesPage({
   const tags = tagsOf(list);
   // 筛选里已经没有的标签（例如被删除）不算。
   const activeTags = tagFilter.filter((x) => tags.some((tag) => tag.name === x));
-  const custom = order.sort === "custom";
-  const groups = custom ? order.sortGroups(nodeGroupsOf(list), (g) => g.name) : nodeGroupsOf(list);
+  const groups = (nodes.data?.groups ?? []).map((name) => ({ name, count: list.filter((n) => n.group === name).length }));
   // 筛选的分组已经没有了（例如被删除）时，当作全部。
   const groupFilter = requestedGroup === "" || groups.some((g) => g.name === requestedGroup) ? requestedGroup : undefined;
-  // 列表本来按加入时间排；按名称时重新排，自定义时按记下的顺序（新加入的在最后）。
-  const sorted = custom ? order.sortItems(list, (n) => n.id) : order.sort === "name" ? list.slice().sort((a, b) => a.name.localeCompare(b.name)) : list;
-  const shown = sorted.filter((n) => (activeTags.length === 0 || n.tags.some((x) => activeTags.includes(x))) && (groupFilter === undefined || n.group === groupFilter));
+  // 服务端已按当前成员的偏好排序，筛选不改变相对顺序。
+  const shown = list.filter((n) => (activeTags.length === 0 || n.tags.some((x) => activeTags.includes(x))) && (groupFilter === undefined || n.group === groupFilter));
   const nodeName = (id: string) => list.find((n) => n.id === id)?.name ?? id;
   // 有分组、没有筛选某个分组时按分组分段显示，未分组的放最后（同项目页）。
   const sections =
@@ -407,7 +405,7 @@ export function NodesPage({
   const rows = (items: Node[]) => {
     const ids = items.map((n) => n.id);
     return (
-      <Reorder ids={ids} name={nodeName} enabled={arranging} strategy={verticalListSortingStrategy} onMove={(a, o) => order.moveItem(order.sortItems(list, (n) => n.id).map((n) => n.id), ids, a, o)}>
+      <Reorder ids={ids} name={nodeName} enabled={arranging} strategy={verticalListSortingStrategy} onMove={(a, o) => order.moveItem(list.map((n) => n.id), ids, a, o)}>
         {items.map((n) => (
           <SortableNodeRow key={n.id} n={n} canUpgrade={upgradeTarget(n, panelVersion) !== ""} upgrade={states[n.id]} onApproved={() => nodes.refetch()} />
         ))}
@@ -507,7 +505,7 @@ export function NodesPage({
                 {sections.map((s) => (
                   // 标题和表头对齐，行照常外扩 8。
                   <div key={s.key} className="mx-2 min-w-0">
-                    <GroupSection id={s.key} name={s.name} count={s.items.length} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
+                    <GroupSection id={s.key} name={s.name} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
                       <div className="-mx-2 grid grid-cols-[minmax(0,1fr)]">{rows(s.items)}</div>
                     </GroupSection>
                   </div>

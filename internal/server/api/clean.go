@@ -224,6 +224,9 @@ func (a *API) cleanReply(ctx context.Context, x *access, msg any) {
 			}
 		}
 		m.Projects = kept
+		m.Groups = slices.DeleteFunc(m.Groups, func(g string) bool {
+			return !slices.ContainsFunc(kept, func(p *nagiv1.ProjectSummary) bool { return p.GetProject().GetGroup() == g })
+		})
 	case *nagiv1.ProjectSummary:
 		a.cleanProject(ctx, x, m.GetProject())
 	case *nagiv1.Project:
@@ -522,6 +525,9 @@ func (a *API) filterNodes(ctx context.Context, x *access, m *nagiv1.ListNodesRes
 		kept = append(kept, n)
 	}
 	m.Nodes, m.OtherNodes = kept, nil
+	m.Groups = slices.DeleteFunc(m.Groups, func(g string) bool {
+		return !slices.ContainsFunc(kept, func(n *nagiv1.Node) bool { return n.GetGroup() == g })
+	})
 }
 
 func cleanNodeInfo(x *access, n *nagiv1.Node) {

@@ -339,7 +339,7 @@ function AuditRow({ e, onOpen, nested }: { e: AuditEvent; onOpen: (id: bigint) =
           ) : children.error ? (
             <QueryError className="pl-6" error={errorMessage(children.error)} onRetry={() => children.refetch()} />
           ) : (
-            [...(children.data?.events ?? [])].reverse().map((c) => <AuditRow key={String(c.id)} e={c} onOpen={onOpen} nested />)
+            (children.data?.events ?? []).map((c) => <AuditRow key={String(c.id)} e={c} onOpen={onOpen} nested />)
           )}
         </AutoHeight>
       </Collapse>
