@@ -277,7 +277,7 @@ function GroupHeader({
       aria-expanded={open}
       aria-label={open ? t.labels.collapse(name) : t.labels.expand(name)}
       className={cn(
-        "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md bg-muted/50 px-3 text-left outline-none hover:bg-accent focus-ring",
+        "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md bg-transparent px-3 text-left outline-none hover:bg-accent focus-ring",
         sortable && "cursor-grab touch-manipulation active:cursor-grabbing",
       )}
       onClick={onToggle}
