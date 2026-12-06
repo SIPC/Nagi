@@ -62,7 +62,7 @@ func (f *fakeNodes) ListNodes(context.Context, *connect.Request[nagiv1.ListNodes
 	return connect.NewResponse(&nagiv1.ListNodesResponse{Nodes: []*nagiv1.Node{{Id: "n1", Name: "hk"}}}), nil
 }
 
-func (f *fakeNodes) ListNodeImages(context.Context, *connect.Request[nagiv1.ListNodeImagesRequest]) (*connect.Response[nagiv1.NodeImages], error) {
+func (f *fakeNodes) ListNodeImages(context.Context, *connect.Request[nagiv1.NodeRef]) (*connect.Response[nagiv1.NodeImages], error) {
 	return connect.NewResponse(f.images), nil
 }
 

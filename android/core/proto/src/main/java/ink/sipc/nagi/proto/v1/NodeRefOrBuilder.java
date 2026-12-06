@@ -21,4 +21,24 @@ public interface NodeRefOrBuilder extends
    */
   com.google.protobuf.ByteString
       getNodeIdBytes();
+
+  /**
+   * <pre>
+   * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+   * </pre>
+   *
+   * <code>string sort = 2 [json_name = "sort"];</code>
+   * @return The sort.
+   */
+  java.lang.String getSort();
+  /**
+   * <pre>
+   * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+   * </pre>
+   *
+   * <code>string sort = 2 [json_name = "sort"];</code>
+   * @return The bytes for sort.
+   */
+  com.google.protobuf.ByteString
+      getSortBytes();
 }

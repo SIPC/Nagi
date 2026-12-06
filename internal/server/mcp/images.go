@@ -124,7 +124,7 @@ func (c *call) nodeImages(ref string) (*nagiv1.Node, *nagiv1.NodeImages, error) 
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := c.h.clients.nodes.ListNodeImages(c.ctx, connect.NewRequest(&nagiv1.ListNodeImagesRequest{NodeId: n.GetId()}))
+	res, err := c.h.clients.nodes.ListNodeImages(c.ctx, connect.NewRequest(&nagiv1.NodeRef{NodeId: n.GetId()}))
 	if err != nil {
 		return nil, nil, err
 	}

@@ -16,6 +16,7 @@ public  final class NodeRef extends
     NodeRefOrBuilder {
   private NodeRef() {
     nodeId_ = "";
+    sort_ = "";
   }
   public static final int NODE_ID_FIELD_NUMBER = 1;
   private java.lang.String nodeId_;
@@ -61,6 +62,73 @@ public  final class NodeRef extends
       com.google.protobuf.ByteString value) {
     checkByteStringIsUtf8(value);
     nodeId_ = value.toStringUtf8();
+
+  }
+
+  public static final int SORT_FIELD_NUMBER = 2;
+  private java.lang.String sort_;
+  /**
+   * <pre>
+   * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+   * </pre>
+   *
+   * <code>string sort = 2 [json_name = "sort"];</code>
+   * @return The sort.
+   */
+  @java.lang.Override
+  public java.lang.String getSort() {
+    return sort_;
+  }
+  /**
+   * <pre>
+   * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+   * </pre>
+   *
+   * <code>string sort = 2 [json_name = "sort"];</code>
+   * @return The bytes for sort.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getSortBytes() {
+    return com.google.protobuf.ByteString.copyFromUtf8(sort_);
+  }
+  /**
+   * <pre>
+   * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+   * </pre>
+   *
+   * <code>string sort = 2 [json_name = "sort"];</code>
+   * @param value The sort to set.
+   */
+  private void setSort(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+
+    sort_ = value;
+  }
+  /**
+   * <pre>
+   * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+   * </pre>
+   *
+   * <code>string sort = 2 [json_name = "sort"];</code>
+   */
+  private void clearSort() {
+
+    sort_ = getDefaultInstance().getSort();
+  }
+  /**
+   * <pre>
+   * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+   * </pre>
+   *
+   * <code>string sort = 2 [json_name = "sort"];</code>
+   * @param value The bytes for sort to set.
+   */
+  private void setSortBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    sort_ = value.toStringUtf8();
 
   }
 
@@ -210,6 +278,75 @@ public  final class NodeRef extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+     * </pre>
+     *
+     * <code>string sort = 2 [json_name = "sort"];</code>
+     * @return The sort.
+     */
+    @java.lang.Override
+    public java.lang.String getSort() {
+      return instance.getSort();
+    }
+    /**
+     * <pre>
+     * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+     * </pre>
+     *
+     * <code>string sort = 2 [json_name = "sort"];</code>
+     * @return The bytes for sort.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getSortBytes() {
+      return instance.getSortBytes();
+    }
+    /**
+     * <pre>
+     * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+     * </pre>
+     *
+     * <code>string sort = 2 [json_name = "sort"];</code>
+     * @param value The sort to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSort(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.setSort(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+     * </pre>
+     *
+     * <code>string sort = 2 [json_name = "sort"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSort() {
+      copyOnWrite();
+      instance.clearSort();
+      return this;
+    }
+    /**
+     * <pre>
+     * 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
+     * </pre>
+     *
+     * <code>string sort = 2 [json_name = "sort"];</code>
+     * @param value The bytes for sort to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSortBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.setSortBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeRef)
   }
   @java.lang.Override
@@ -227,9 +364,11 @@ public  final class NodeRef extends
       case BUILD_MESSAGE_INFO: {
           java.lang.Object[] objects = new java.lang.Object[] {
             "nodeId_",
+            "sort_",
           };
           java.lang.String info =
-              "\u0000\u0001\u0000\u0000\u0001\u0001\u0001\u0000\u0000\u0000\u0001\u0208";
+              "\u0000\u0002\u0000\u0000\u0001\u0002\u0002\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
+              "";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

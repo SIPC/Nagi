@@ -220,7 +220,7 @@ public interface NodeServiceClientInterface {
   /**
    *  节点镜像（见 docs/agent.md#节点镜像）：只有管理员能用，访问令牌不能用。
    */
-  public suspend fun listNodeImages(request: ListNodeImagesRequest, headers: Headers = emptyMap()): ResponseMessage<NodeImages>
+  public suspend fun listNodeImages(request: NodeRef, headers: Headers = emptyMap()): ResponseMessage<NodeImages>
 
   public suspend fun deleteNodeImages(request: DeleteNodeImagesRequest, headers: Headers = emptyMap()): ResponseMessage<DeleteImagesResponse>
 

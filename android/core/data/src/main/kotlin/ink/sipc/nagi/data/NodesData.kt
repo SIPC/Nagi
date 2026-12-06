@@ -12,7 +12,6 @@ import ink.sipc.nagi.proto.v1.DeleteNodeImagesRequest
 import ink.sipc.nagi.proto.v1.GetSettingsRequest
 import ink.sipc.nagi.proto.v1.ImagePullEvent
 import ink.sipc.nagi.proto.v1.ImageRef
-import ink.sipc.nagi.proto.v1.ListNodeImagesRequest
 import ink.sipc.nagi.proto.v1.ListNodesRequest
 import ink.sipc.nagi.proto.v1.ListProjectsRequest
 import ink.sipc.nagi.proto.v1.Node
@@ -210,7 +209,7 @@ class NodesRepo(val session: PanelSession) {
     // ---- 镜像（要「节点镜像」，见 docs/agent.md#节点镜像）----
 
     suspend fun images(nodeId: String): NodeImages =
-        session.rpc { c, h -> c.nodes.listNodeImages(ListNodeImagesRequest.newBuilder().setNodeId(nodeId).build(), h) }
+        session.rpc { c, h -> c.nodes.listNodeImages(NodeRef.newBuilder().setNodeId(nodeId).build(), h) }
 
     /** 删除镜像或标签。删整个镜像时带上这时看到的标签，之后新加的标签节点不跟着删。 */
     suspend fun deleteImages(nodeId: String, refs: List<ImageRef>): DeleteImagesResponse =

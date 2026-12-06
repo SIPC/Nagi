@@ -18,7 +18,7 @@ import (
 // maxImageBatch 是一次最多删除、清理的镜像数，节点也有同样的限制。
 const maxImageBatch = 1000
 
-func (s *nodeService) ListNodeImages(ctx context.Context, req *connect.Request[nagiv1.ListNodeImagesRequest]) (*connect.Response[nagiv1.NodeImages], error) {
+func (s *nodeService) ListNodeImages(ctx context.Context, req *connect.Request[nagiv1.NodeRef]) (*connect.Response[nagiv1.NodeImages], error) {
 	order := req.Msg.GetSort()
 	if order != "" && order != "size" && order != "created" && order != "name" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("排序方式不正确"))
