@@ -729,12 +729,12 @@ public class NodeServiceClient(
   /**
    *  节点镜像（见 docs/agent.md#节点镜像）：只有管理员能用，访问令牌不能用。
    */
-  override suspend fun listNodeImages(request: ListNodeImagesRequest, headers: Headers): ResponseMessage<NodeImages> = client.unary(
+  override suspend fun listNodeImages(request: NodeRef, headers: Headers): ResponseMessage<NodeImages> = client.unary(
     request,
     headers,
     MethodSpec(
     "nagi.v1.NodeService/ListNodeImages",
-      ink.sipc.nagi.proto.v1.ListNodeImagesRequest::class,
+      ink.sipc.nagi.proto.v1.NodeRef::class,
       ink.sipc.nagi.proto.v1.NodeImages::class,
       StreamType.UNARY,
     ),

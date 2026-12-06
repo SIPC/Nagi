@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,23 +22,27 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ListNodeImages 的新请求保留 NodeRef 的字段号：旧 Android/MCP 请求仍能使用，新的 Android 也能连旧面板。
-func TestListNodeImagesWireCompatibility(t *testing.T) {
-	old := &nagiv1.NodeRef{NodeId: "node-1"}
-	data, err := proto.Marshal(old)
-	if err != nil {
-		t.Fatal(err)
+// 已发布的 RPC 保留 NodeRef 类型；不指定排序的 Android 请求与旧面板收到的字节完全一致。
+func TestListNodeImagesCompatibility(t *testing.T) {
+	method := nagiv1.File_nagi_v1_api_proto.Services().ByName("NodeService").Methods().ByName("ListNodeImages")
+	if got := method.Input().FullName(); got != "nagi.v1.NodeRef" {
+		t.Fatalf("改变了已发布的请求类型：%s", got)
 	}
-	var current nagiv1.ListNodeImagesRequest
-	if err := proto.Unmarshal(data, &current); err != nil || current.GetNodeId() != old.GetNodeId() || current.GetSort() != "" {
+	legacy := []byte("\x0a\x06node-1") // v0.37.5 的 NodeRef{node_id: "node-1"}。
+	var current nagiv1.NodeRef
+	if err := proto.Unmarshal(legacy, &current); err != nil || current.GetNodeId() != "node-1" || current.GetSort() != "" {
 		t.Fatalf("旧请求不能读取：%v %v", &current, err)
 	}
-	data, err = proto.Marshal(&nagiv1.ListNodeImagesRequest{NodeId: "node-2", Sort: "name"})
+	data, err := proto.Marshal(&nagiv1.NodeRef{NodeId: "node-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := proto.Unmarshal(data, old); err != nil || old.GetNodeId() != "node-2" {
-		t.Fatalf("旧面板不能读取新请求：%v %v", old, err)
+	if !bytes.Equal(data, legacy) {
+		t.Fatalf("默认请求不再兼容旧面板：%x", data)
+	}
+	// web 的排序参数仍通过字段 2 到达原 RPC，不能在恢复请求类型时丢失。
+	if err := proto.Unmarshal([]byte("\x0a\x06node-2\x12\x04name"), &current); err != nil || current.GetNodeId() != "node-2" || current.GetSort() != "name" {
+		t.Fatalf("镜像排序参数不能读取：%v %v", &current, err)
 	}
 }
 

@@ -345,7 +345,7 @@ service NodeService {
   rpc IsolateNode(IsolateNodeRequest) returns (IsolateNodeResponse);
   rpc UnisolateNode(IsolateNodeRequest) returns (IsolateNodeResponse);
   // 节点镜像（见 docs/agent.md#节点镜像）：只有管理员能用，访问令牌不能用。
-  rpc ListNodeImages(ListNodeImagesRequest) returns (NodeImages);
+  rpc ListNodeImages(NodeRef) returns (NodeImages);
   rpc DeleteNodeImages(DeleteNodeImagesRequest) returns (DeleteImagesResponse);
   rpc PruneNodeImages(PruneNodeImagesRequest) returns (PruneImagesResponse);
   // 浏览器断开（取消）时停止拉取。
@@ -411,11 +411,7 @@ message RenameLabelResponse {}
 
 message NodeRef {
   string node_id = 1;
-}
-
-message ListNodeImagesRequest {
-  string node_id = 1;
-  // 空或 size：大小降序；created：创建时间降序；name：名称升序。
+  // 仅 ListNodeImages 使用，其他接口忽略：空或 size 为大小降序，created 为创建时间降序，name 为名称升序。
   string sort = 2;
 }
 
