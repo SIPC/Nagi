@@ -206,6 +206,7 @@ var selfProcedures = map[string]bool{
 	"/nagi.v1.AuthService/RegisterSessionKey": true, "/nagi.v1.AuthService/RotateSession": true, "/nagi.v1.AuthService/Reverify": true,
 	"/nagi.v1.AuthService/GetProjectOrder": true, "/nagi.v1.AuthService/SetProjectOrder": true,
 	"/nagi.v1.AuthService/GetNodeOrder": true, "/nagi.v1.AuthService/SetNodeOrder": true,
+	"/nagi.v1.AuthService/GetNodeColumns": true, "/nagi.v1.AuthService/SetNodeColumns": true,
 	"/nagi.v1.AuthService/CreateAppPairing": true, "/nagi.v1.AuthService/GetAppPairing": true,
 	"/nagi.v1.AppService/Info": true, "/nagi.v1.AppService/Logout": true,
 	// 手机确认（见 approval.go）：网页发起自己的高权限确认；手机查看、确认自己账号的请求，做自己的高权限确认。

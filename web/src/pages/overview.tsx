@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 import type { MetricSeries } from "@/gen/nagi/v1/common_pb";
+import { NodeColumnPicker, nodeColumnLabel, useNodeColumns, useNodeNetwork, NetworkValue, type NodeColumn } from "@/components/node-columns";
 
 const o = t.overview;
 
@@ -511,20 +512,11 @@ function OverviewTable({ cols, children }: { cols: Col[]; children: ReactNode })
   );
 }
 
-// 节点表：CPU 到 md、内存、磁盘和磁盘读写到 lg、流量到 xl 才显示。
-const hideCpu = "max-md:hidden";
-const hideUsage = "max-lg:hidden";
-const hideNet = "max-xl:hidden";
-const nodeCols: Col[] = [
-  { label: o.nodes.name, width: 176 },
+// 宽屏按所选列对齐；窄屏把同一组数值写在名称下，不再隐藏网络。
+const nodeCols = (columns: readonly NodeColumn[]): Col[] => [
+  { label: o.nodes.name },
   { label: o.nodes.status, width: 80 },
-  { label: o.nodes.cpu, width: 120, hide: hideCpu },
-  { label: o.nodes.memory, width: 136, hide: hideUsage },
-  { label: o.nodes.disk, width: 136, hide: hideUsage },
-  { label: o.nodes.diskIO, width: 176, hide: hideUsage },
-  { label: o.nodes.inbound, width: 104, hide: hideNet },
-  { label: o.nodes.outbound, width: 104, hide: hideNet },
-  { label: o.nodes.containers },
+  ...columns.map(c => ({ label: nodeColumnLabel(c), width: c === "network" || c === "diskIO" ? 176 : c === "containers" ? 104 : 112, hide: "max-xl:hidden" })),
 ];
 
 // 端口映射表：请求到 md、错误率和入站到 lg、容器到 xl 才显示。
@@ -622,6 +614,7 @@ export function OverviewPage() {
   // 没有「查看」「查看节点」的角色（例如只有「审计日志」）不去查项目和节点，免得每次刷新都被拒绝。
   const { can, isAdmin } = useRole();
   const canNodes = can("node.view");
+  const columns = useNodeColumns(canNodes);
   const canProjects = can("project.view");
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: () => nodeClient.listNodes({}), refetchInterval: refresh, enabled: canNodes });
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => projectClient.listProjects({}), refetchInterval: refresh, enabled: canProjects });
@@ -634,16 +627,7 @@ export function OverviewPage() {
   const projectList = projects.data?.projects ?? [];
 
   // 当前的网卡速率：取最近 1 分钟最新的一个点。
-  const live = useQuery({
-    queryKey: ["overview-net", onlineKey],
-    queryFn: async () => {
-      const parts = await Promise.all(readable.map((n) => nodeClient.queryNodeMetrics({ nodeId: n.id, prefix: "node:net_", from: ago(60) })));
-      return new Map(readable.map((n, i) => [n.id, { rx: latest(parts[i]?.series.find((s) => s.name === "node:net_rx")), tx: latest(parts[i]?.series.find((s) => s.name === "node:net_tx")) }]));
-    },
-    enabled: readable.length > 0,
-    refetchInterval: refresh,
-    placeholderData: (prev) => prev,
-  });
+  const live = useNodeNetwork(nodes.data?.nodes ?? []);
 
   // 成员公钥 → 节点 ID，把 m: 序列对应到节点和面板。
   const meshKeys = useQuery({
@@ -989,29 +973,46 @@ export function OverviewPage() {
           <Section
             title={o.nodes.title}
             actions={
+              <>
+              <NodeColumnPicker columns={columns} />
               <ButtonLink to="/nodes" variant="ghost" className="-mr-3" readOnlyOk>
                 {o.nodes.viewAll}
               </ButtonLink>
+              </>
             }
           >
-            {nodes.isPending ? (
+            {nodes.isPending || columns.query.isPending ? (
               <RowsSkeleton />
+            ) : columns.query.error ? (
+              <QueryError error={errorMessage(columns.query.error)} onRetry={() => columns.query.refetch()} />
             ) : (
-              <OverviewTable cols={nodeCols}>
+              <OverviewTable cols={nodeCols(columns.visible)}>
                 {(nodes.data?.nodes ?? []).map((n) => {
-                  const u = n.online ? n.usage : undefined;
+                  const u = n.online && !n.pending ? n.usage : undefined;
                   const memTotal = Number(n.info?.memoryBytes ?? 0n);
                   const disks = u?.disks ?? [];
                   const diskTotal = disks.reduce((sum, d) => sum + Number(d.totalBytes), 0) || Number(n.info?.diskBytes ?? 0n);
                   const diskUsed = disks.length > 0 ? disks.reduce((sum, d) => sum + Number(d.usedBytes), 0) : ((u?.disk ?? 0) / 100) * diskTotal;
-                  const net = n.online ? live.data?.get(n.id) : undefined;
+                  const net = n.online && !n.pending ? live.data?.get(n.id) : undefined;
+                  const value = (c: NodeColumn) => {
+                    if (c === "network") return <NetworkValue net={net} />;
+                    if (c === "diskIO") return <DiskIOValue io={diskIOCell({ online: n.online, pending: n.pending, version: n.info?.version, read: u?.diskRead, write: u?.diskWrite })} />;
+                    if (c === "containers") return <Roll value={String(n.containers)} />;
+                    if (!u) return dash;
+                    if (c === "cpu") return <Roll value={n.info?.cpus ? `${fmtCpuShort(u.cpu)} / ${n.info.cpus * 100}%` : fmtCpuShort(u.cpu)} n={u.cpu} />;
+                    if (c === "memory") return <Roll value={memTotal ? fmtUsed((u.memory / 100) * memTotal, memTotal) : fmtCpuShort(u.memory)} n={u.memory} />;
+                    return <Roll value={diskTotal ? fmtUsed(diskUsed, diskTotal) : fmtCpuShort(u.disk)} n={u.disk} />;
+                  };
                   return (
                     // 整行可点：点哪里都进节点页；名称仍是链接，可以 Ctrl+点击在新标签打开。
                     <tr key={n.id} className="group cursor-pointer" onClick={(e) => !(e.target as HTMLElement).closest("a") && navigate({ to: "/nodes/$nodeId", params: { nodeId: n.id } })}>
-                      <Td className={cn(cell, "text-foreground")} title={n.name}>
+                      <Td className="min-w-0 text-foreground">
                         <Link to="/nodes/$nodeId" params={{ nodeId: n.id }}>
                           {n.name}
                         </Link>
+                        <div className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground xl:hidden">
+                          {columns.visible.map(c => <span key={c} className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap">{nodeColumnLabel(c)} {value(c)}</span>)}
+                        </div>
                       </Td>
                       <Td className={cell}>
                         {n.pending ? (
@@ -1024,13 +1025,7 @@ export function OverviewPage() {
                           <Status>{t.common.status.offline}</Status>
                         )}
                       </Td>
-                      <Td className={cn(cell, hideCpu)}><Roll value={u ? (n.info?.cpus ? `${fmtCpuShort(u.cpu)} / ${n.info.cpus * 100}%` : fmtCpuShort(u.cpu)) : dash} n={u?.cpu} /></Td>
-                      <Td className={cn(cell, hideUsage)}><Roll value={u ? (memTotal ? fmtUsed((u.memory / 100) * memTotal, memTotal) : fmtCpuShort(u.memory)) : dash} n={u?.memory} /></Td>
-                      <Td className={cn(cell, hideUsage)}><Roll value={u ? (diskTotal ? fmtUsed(diskUsed, diskTotal) : fmtCpuShort(u.disk)) : dash} n={u?.disk} /></Td>
-                      <Td className={cn(cell, hideUsage)}><DiskIOValue io={diskIOCell({ online: n.online, pending: n.pending, version: n.info?.version, read: u?.diskRead, write: u?.diskWrite })} /></Td>
-                      <Td className={cn(cell, hideNet)}><Roll value={net?.rx !== undefined ? fmtRate(net.rx) : dash} n={net?.rx} /></Td>
-                      <Td className={cn(cell, hideNet)}><Roll value={net?.tx !== undefined ? fmtRate(net.tx) : dash} n={net?.tx} /></Td>
-                      <Td className={cell}><Roll value={String(n.containers)} /></Td>
+                      {columns.visible.map(c => <Td key={c} className={cn(cell, "max-xl:hidden")}>{value(c)}</Td>)}
                     </tr>
                   );
                 })}

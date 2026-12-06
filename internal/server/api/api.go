@@ -338,6 +338,33 @@ func (s *authService) SetNodeOrder(ctx context.Context, req *connect.Request[nag
 	return connect.NewResponse(&nagiv1.SetNodeOrderResponse{}), nil
 }
 
+// GetNodeColumns 只读取当前登录成员的显示列。
+func (s *authService) GetNodeColumns(ctx context.Context, _ *connect.Request[nagiv1.GetNodeColumnsRequest]) (*connect.Response[nagiv1.NodeColumns], error) {
+	hidden, err := s.Q.GetNodeColumns(ctx, auth.CurrentUser(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&nagiv1.NodeColumns{Hidden: hidden}), nil
+}
+
+func (s *authService) SetNodeColumns(ctx context.Context, req *connect.Request[nagiv1.NodeColumns]) (*connect.Response[nagiv1.SetNodeColumnsResponse], error) {
+	hidden := req.Msg.GetHidden()
+	if len(hidden) > 6 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("节点显示列不正确"))
+	}
+	for _, column := range hidden {
+		switch column {
+		case "cpu", "memory", "disk", "network", "diskIO", "containers":
+		default:
+			return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("节点显示列不正确"))
+		}
+	}
+	if err := s.Q.SetNodeColumns(ctx, auth.CurrentUser(ctx).ID, hidden); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&nagiv1.SetNodeColumnsResponse{}), nil
+}
+
 // avatarType 按内容判断头像的类型，不是允许的图片时返回空。头像显示在页面里，所以不接受 SVG 这类能带脚本的格式。
 func avatarType(avatar []byte) string {
 	switch t := http.DetectContentType(avatar); t {

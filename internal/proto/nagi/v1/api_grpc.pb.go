@@ -181,6 +181,8 @@ const (
 	AuthService_SetProjectOrder_FullMethodName       = "/nagi.v1.AuthService/SetProjectOrder"
 	AuthService_GetNodeOrder_FullMethodName          = "/nagi.v1.AuthService/GetNodeOrder"
 	AuthService_SetNodeOrder_FullMethodName          = "/nagi.v1.AuthService/SetNodeOrder"
+	AuthService_GetNodeColumns_FullMethodName        = "/nagi.v1.AuthService/GetNodeColumns"
+	AuthService_SetNodeColumns_FullMethodName        = "/nagi.v1.AuthService/SetNodeColumns"
 	AuthService_CreateAppPairing_FullMethodName      = "/nagi.v1.AuthService/CreateAppPairing"
 	AuthService_GetAppPairing_FullMethodName         = "/nagi.v1.AuthService/GetAppPairing"
 )
@@ -228,6 +230,9 @@ type AuthServiceClient interface {
 	// 自己的节点页排序，同项目页。
 	GetNodeOrder(ctx context.Context, in *GetNodeOrderRequest, opts ...grpc.CallOption) (*NodeOrder, error)
 	SetNodeOrder(ctx context.Context, in *NodeOrder, opts ...grpc.CallOption) (*SetNodeOrderResponse, error)
+	// 节点页和概览共用的显示列偏好，只影响当前成员，不改变排序。
+	GetNodeColumns(ctx context.Context, in *GetNodeColumnsRequest, opts ...grpc.CallOption) (*NodeColumns, error)
+	SetNodeColumns(ctx context.Context, in *NodeColumns, opts ...grpc.CallOption) (*SetNodeColumnsResponse, error)
 	// 添加手机（见 docs/android.md#扫码）：生成配对码和二维码内容。要先用密码或验证码做高权限确认。
 	CreateAppPairing(ctx context.Context, in *CreateAppPairingRequest, opts ...grpc.CallOption) (*CreateAppPairingResponse, error)
 	// 配对码有没有用掉，网页每 2 秒查一次，直到添加完成或过期。
@@ -462,6 +467,26 @@ func (c *authServiceClient) SetNodeOrder(ctx context.Context, in *NodeOrder, opt
 	return out, nil
 }
 
+func (c *authServiceClient) GetNodeColumns(ctx context.Context, in *GetNodeColumnsRequest, opts ...grpc.CallOption) (*NodeColumns, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(NodeColumns)
+	err := c.cc.Invoke(ctx, AuthService_GetNodeColumns_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) SetNodeColumns(ctx context.Context, in *NodeColumns, opts ...grpc.CallOption) (*SetNodeColumnsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetNodeColumnsResponse)
+	err := c.cc.Invoke(ctx, AuthService_SetNodeColumns_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *authServiceClient) CreateAppPairing(ctx context.Context, in *CreateAppPairingRequest, opts ...grpc.CallOption) (*CreateAppPairingResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateAppPairingResponse)
@@ -525,6 +550,9 @@ type AuthServiceServer interface {
 	// 自己的节点页排序，同项目页。
 	GetNodeOrder(context.Context, *GetNodeOrderRequest) (*NodeOrder, error)
 	SetNodeOrder(context.Context, *NodeOrder) (*SetNodeOrderResponse, error)
+	// 节点页和概览共用的显示列偏好，只影响当前成员，不改变排序。
+	GetNodeColumns(context.Context, *GetNodeColumnsRequest) (*NodeColumns, error)
+	SetNodeColumns(context.Context, *NodeColumns) (*SetNodeColumnsResponse, error)
 	// 添加手机（见 docs/android.md#扫码）：生成配对码和二维码内容。要先用密码或验证码做高权限确认。
 	CreateAppPairing(context.Context, *CreateAppPairingRequest) (*CreateAppPairingResponse, error)
 	// 配对码有没有用掉，网页每 2 秒查一次，直到添加完成或过期。
@@ -604,6 +632,12 @@ func (UnimplementedAuthServiceServer) GetNodeOrder(context.Context, *GetNodeOrde
 }
 func (UnimplementedAuthServiceServer) SetNodeOrder(context.Context, *NodeOrder) (*SetNodeOrderResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetNodeOrder not implemented")
+}
+func (UnimplementedAuthServiceServer) GetNodeColumns(context.Context, *GetNodeColumnsRequest) (*NodeColumns, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetNodeColumns not implemented")
+}
+func (UnimplementedAuthServiceServer) SetNodeColumns(context.Context, *NodeColumns) (*SetNodeColumnsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetNodeColumns not implemented")
 }
 func (UnimplementedAuthServiceServer) CreateAppPairing(context.Context, *CreateAppPairingRequest) (*CreateAppPairingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateAppPairing not implemented")
@@ -1028,6 +1062,42 @@ func _AuthService_SetNodeOrder_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_GetNodeColumns_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNodeColumnsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).GetNodeColumns(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_GetNodeColumns_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).GetNodeColumns(ctx, req.(*GetNodeColumnsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_SetNodeColumns_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NodeColumns)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).SetNodeColumns(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_SetNodeColumns_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).SetNodeColumns(ctx, req.(*NodeColumns))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AuthService_CreateAppPairing_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateAppPairingRequest)
 	if err := dec(in); err != nil {
@@ -1158,6 +1228,14 @@ var AuthService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetNodeOrder",
 			Handler:    _AuthService_SetNodeOrder_Handler,
+		},
+		{
+			MethodName: "GetNodeColumns",
+			Handler:    _AuthService_GetNodeColumns_Handler,
+		},
+		{
+			MethodName: "SetNodeColumns",
+			Handler:    _AuthService_SetNodeColumns_Handler,
 		},
 		{
 			MethodName: "CreateAppPairing",

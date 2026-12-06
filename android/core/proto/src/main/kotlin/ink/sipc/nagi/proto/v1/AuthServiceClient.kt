@@ -325,6 +325,33 @@ public class AuthServiceClient(
 
 
   /**
+   *  节点页和概览共用的显示列偏好，只影响当前成员，不改变排序。
+   */
+  override suspend fun getNodeColumns(request: GetNodeColumnsRequest, headers: Headers): ResponseMessage<NodeColumns> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.AuthService/GetNodeColumns",
+      ink.sipc.nagi.proto.v1.GetNodeColumnsRequest::class,
+      ink.sipc.nagi.proto.v1.NodeColumns::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  override suspend fun setNodeColumns(request: NodeColumns, headers: Headers): ResponseMessage<SetNodeColumnsResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.AuthService/SetNodeColumns",
+      ink.sipc.nagi.proto.v1.NodeColumns::class,
+      ink.sipc.nagi.proto.v1.SetNodeColumnsResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  /**
    *  添加手机（见 docs/android.md#扫码）：生成配对码和二维码内容。要先用密码或验证码做高权限确认。
    */
   override suspend fun createAppPairing(request: CreateAppPairingRequest, headers: Headers): ResponseMessage<CreateAppPairingResponse> = client.unary(

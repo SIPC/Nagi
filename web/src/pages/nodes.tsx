@@ -1,4 +1,4 @@
-import { Children, Fragment, useContext, useEffect, useState } from "react";
+import { Children, useContext, useEffect, useState } from "react";
 import type * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -68,6 +68,7 @@ import { stateOf } from "@/components/status";
 import { NodeFiles, NodeTerminal, nodeAccessBlock } from "@/pages/node-access";
 import { NodeImages } from "@/pages/node-images";
 import { NodeConnections } from "@/pages/node-connections";
+import { NodeColumnPicker, nodeColumnLabel, useNodeColumns, useNodeNetwork, NetworkValue, type NodeColumn } from "@/components/node-columns";
 
 export type NodeTab = "metrics" | "connections" | "containers" | "terminal" | "files" | "images" | "panels" | "mesh" | "settings" | "replicas";
 
@@ -352,6 +353,8 @@ export function NodesPage({
   }, [openAdd, onAddOpened]);
   const [starting, setStarting] = useState(false);
   const list = nodes.data?.nodes ?? [];
+  const columns = useNodeColumns();
+  const network = useNodeNetwork(list);
   const states = status.data?.nodes ?? {};
   const running = Object.values(states).filter(updateActive).length;
   const canCancel = Object.entries(states).some(([id, s]) => cancelable(s, list.find((n) => n.id === id)));
@@ -407,7 +410,7 @@ export function NodesPage({
     return (
       <Reorder ids={ids} name={nodeName} enabled={arranging} strategy={verticalListSortingStrategy} onMove={(a, o) => order.moveItem(list.map((n) => n.id), ids, a, o)}>
         {items.map((n) => (
-          <SortableNodeRow key={n.id} n={n} canUpgrade={upgradeTarget(n, panelVersion) !== ""} upgrade={states[n.id]} onApproved={() => nodes.refetch()} />
+          <SortableNodeRow key={n.id} n={n} columns={columns.visible} net={n.online && !n.pending ? network.data?.get(n.id) : undefined} canUpgrade={upgradeTarget(n, panelVersion) !== ""} upgrade={states[n.id]} onApproved={() => nodes.refetch()} />
         ))}
       </Reorder>
     );
@@ -417,14 +420,14 @@ export function NodesPage({
   const sectionName = (key: string) => sections?.find((s) => s.key === key)?.name ?? key;
   const cards = (
     <div className="grid gap-4">
-      {(tags.length > 0 || groups.length > 0 || list.length > 1) && (
         <div className="flex flex-wrap items-center gap-2">
           {tags.length > 0 && (
             <div className="min-w-0 flex-1">
               <TagFilter tags={tags} value={activeTags} onChange={onTags} />
             </div>
           )}
-          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2 max-md:w-full max-md:*:flex-1">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 max-md:w-full">
+            <NodeColumnPicker columns={columns} />
             {groups.length > 0 && (
               <Select
                 value={groupFilter === undefined ? "*" : groupFilter === "" ? "-" : `g:${groupFilter}`}
@@ -473,9 +476,10 @@ export function NodesPage({
             )}
           </div>
         </div>
-      )}
       {arranging && <p className="text-[13px] text-muted-foreground">{t.nodes.sort.reorderHint}</p>}
-      {shown.length === 0 ? (
+      {columns.query.isPending ? <RowsSkeleton /> : columns.query.error ? (
+        <QueryError error={errorMessage(columns.query.error)} onRetry={() => columns.query.refetch()} />
+      ) : shown.length === 0 ? (
         <EmptyRow
           action={
             <Button
@@ -492,7 +496,7 @@ export function NodesPage({
           {t.nodes.noMatch}
         </EmptyRow>
       ) : (
-        <NodeList>
+        <NodeList columns={columns.visible}>
           {sections ? (
             <div className="grid gap-4 pt-1">
               <Reorder
@@ -630,21 +634,17 @@ export function NodesPage({
   );
 }
 
-// 节点列表的列：名称和地址，CPU、内存、磁盘各一列（已用 / 上限加占用条），磁盘读写（当前的写入、读取速率），容器数靠右，各列上下居中。
-// 窄于 lg 时（平板上六列放不下）只留名称这一列，用量并进第三行。
-const nodeCols = "grid grid-cols-[minmax(0,1fr)] items-center gap-x-6 lg:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem_8rem_3rem]";
+// 表头和行共用所选列的网格。窄屏不隐藏数据，改成名称下的带标签摘要。
+const nodeCols = "grid grid-cols-[minmax(0,1fr)] items-center gap-x-4 xl:grid-cols-[var(--node-columns)]";
+const nodeGrid = (columns: readonly NodeColumn[]) => ({ "--node-columns": ["minmax(10rem,1fr)", ...columns.map(c => c === "containers" ? "4rem" : c === "diskIO" ? "8rem" : "7rem")].join(" ") }) as React.CSSProperties;
 
 // NodeList：节点页的列表。字段多、要横向比较，所以有表头；表头线不超出内容区，行左右外扩 8 只为悬停底色。
-function NodeList({ children }: { children: React.ReactNode }) {
+function NodeList({ children, columns }: { children: React.ReactNode; columns: readonly NodeColumn[] }) {
   return (
-    <div className="-mx-2 grid grid-cols-[minmax(0,1fr)] animate-fade-in">
-      <div className={cn(nodeCols, "mx-2 h-9 content-center border-b text-[13px] text-muted-foreground max-lg:hidden")}>
+    <div className="-mx-2 grid grid-cols-[minmax(0,1fr)] animate-fade-in" style={nodeGrid(columns)}>
+      <div className={cn(nodeCols, "mx-2 h-9 content-center border-b text-[13px] text-muted-foreground max-xl:hidden")}>
         <span>{t.nodes.columns.node}</span>
-        <span>CPU</span>
-        <span>{t.metrics.memory}</span>
-        <span>{t.metrics.disk}</span>
-        <span>{t.nodes.columns.diskIO}</span>
-        <span className="text-right">{t.nodes.columns.containers}</span>
+        {columns.map(c => <span key={c} className={c === "containers" ? "text-right" : undefined}>{nodeColumnLabel(c)}</span>)}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] pt-1">{children}</div>
     </div>
@@ -673,11 +673,18 @@ function SortableNodeRow(props: React.ComponentProps<typeof NodeRow>) {
 
 // NodeRow：一个节点一行，整行可点。链接铺满整行，「批准」按钮叠在链接上面，不放进链接里（链接里不能嵌按钮）。
 // 状态只用名称前的圆点，在线时不写字；离线和待批准时在名称后面写灰字。
-function NodeRow({ n, canUpgrade, upgrade, onApproved }: { n: Node; canUpgrade: boolean; upgrade?: UpdateState; onApproved: () => void }) {
+function NodeRow({ n, columns, net, canUpgrade, upgrade, onApproved }: { n: Node; columns: readonly NodeColumn[]; net?: { rx?: number; tx?: number }; canUpgrade: boolean; upgrade?: UpdateState; onApproved: () => void }) {
   const usage = n.online && !n.pending ? nodeUsage(n.usage, n.info) : undefined;
   const io = diskIOCell({ online: n.online, pending: n.pending, version: n.info?.version, read: n.usage?.diskRead, write: n.usage?.diskWrite });
   const tone = n.pending ? "warning" : n.online ? "success" : "neutral";
   const progress = progressText(upgrade, false);
+  const value = (column: NodeColumn, compact = false) => {
+    if (column === "containers") return <Roll value={String(n.containers)} n={n.containers} />;
+    if (column === "network") return <NetworkValue net={net} stacked={!compact} />;
+    if (column === "diskIO") return <DiskIOValue io={io} stacked={!compact} />;
+    const u = usage?.[column === "cpu" ? 0 : column === "memory" ? 1 : 2];
+    return u ? compact ? u.value : <UsageCell {...u} /> : "—";
+  };
   return (
     <div className={cn(nodeCols, "relative min-h-13 rounded-md px-2 py-1.5 transition-colors hover:bg-accent has-[>a:focus-visible]:ring-2 has-[>a:focus-visible]:ring-ring/40")}>
       <Link to="/nodes/$nodeId" params={{ nodeId: n.id }} aria-label={n.name} className="absolute inset-0 rounded-md outline-none" />
@@ -716,18 +723,11 @@ function NodeRow({ n, canUpgrade, upgrade, onApproved }: { n: Node; canUpgrade: 
             </span>
           )}
         </div>
-        <div className="text-[13px] leading-5 text-muted-foreground tabular-nums lg:hidden">
-          {/* 和 Row 在手机上合并灰色信息的写法相同，用 · 隔开。每一项不在中间折行（「1.6」和「MB/s」不分开），放不下整项换行。 */}
-          {[...(usage ?? []).map((u) => `${u.label} ${u.label === "CPU" ? u.value : u.percent === undefined ? "—" : fmtCpuShort(u.percent)}`), ...(io.kind === "rates" ? [`${t.nodes.columns.diskIO} ${ratePair(io.write, io.read)}`] : []), t.nodes.containers(n.containers)].map((item, i) => (
-            <Fragment key={i}>
-              {i > 0 && " · "}
-              <span className="whitespace-nowrap">{item}</span>
-            </Fragment>
-          ))}
+        <div className="flex flex-wrap gap-x-3 text-[13px] leading-5 text-muted-foreground tabular-nums xl:hidden">
+          {columns.map(c => <span key={c} className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap">{nodeColumnLabel(c)} {value(c, true)}</span>)}
         </div>
-      </div>
-      {n.pending ? (
-        <div className="lg:col-span-4 max-lg:mt-2">
+      {n.pending && (
+        <div className="mt-2">
           <Button
             variant="outline"
             className="relative"
@@ -738,25 +738,9 @@ function NodeRow({ n, canUpgrade, upgrade, onApproved }: { n: Node; canUpgrade: 
             {t.nodes.approve}
           </Button>
         </div>
-      ) : usage ? (
-        <>
-          {usage.map((u) => (
-            <span key={u.label} className="max-lg:hidden">
-              <UsageCell {...u} />
-            </span>
-          ))}
-          <DiskIOValue io={io} stacked className="max-lg:hidden" />
-        </>
-      ) : (
-        [0, 1, 2, 3].map((i) => (
-          <span key={i} className="text-muted-foreground max-lg:hidden">
-            —
-          </span>
-        ))
       )}
-      <span className="text-right text-muted-foreground tabular-nums max-lg:hidden">
-        <Roll value={String(n.containers)} n={n.containers} />
-      </span>
+      </div>
+      {columns.map(c => <span key={c} className={cn("min-w-0 max-xl:hidden", c === "containers" && "text-right text-muted-foreground tabular-nums")}>{value(c)}</span>)}
     </div>
   );
 }

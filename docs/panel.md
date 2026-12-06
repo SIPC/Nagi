@@ -291,6 +291,8 @@ v0.35.0 的「审计日志」只给管理员，其他成员在审计页只看得
 - **权限**：分组和标签决定成员能访问什么：把项目放进分组、给节点打标签要「成员」权限（`SetProjectGroup`、`SetNodeTags`），重命名和删除分组、标签只给管理员（`RenameProjectGroup`、`RenameNodeTag`，会改到成员范围外的项目和节点），见 `internal/server/auth/perms.go`。
 - **实现**：表 `project_groups`（项目 → 分组）、`node_tags`（节点 → 标签），查询在 `internal/server/store/groups.go`，接口在 `internal/server/api/labels.go`。删除项目时级联删除，移除节点时另外删除。不放进下发给节点的配置：节点可能被攻破，从节点缓存拼回项目时不能让它决定项目在哪个分组、谁能访问。
 
+节点页和概览的节点表上方有「显示列」多选下拉，CPU、内存、磁盘、网络、磁盘读写和容器数默认全部显示；名称和状态始终保留。网络是网卡的 ↑ 上传 / ↓ 下载（`node:net_tx` / `node:net_rx`），磁盘读写是 ↑ 写入 / ↓ 读取，不混用。窄屏把所选列放在节点名称下面，数据不因屏幕窄而隐藏。两处共用当前成员的选择，存在 `user_node_columns`（`AuthService.GetNodeColumns`、`SetNodeColumns`，不记审计），不改变节点排序；首屏等选择加载后再显示表格，避免闪列。
+
 ## 审计日志
 
 面板的操作、敏感查询、登录、终端和告警都记进审计日志，见 [audit.md](audit.md)。节点发出告警时通过 `PanelService.ReportAlert` 告诉面板，面板自己发的告警（节点失联）也记录；上报有频率限制，长度有上限。

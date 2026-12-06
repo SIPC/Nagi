@@ -16300,6 +16300,123 @@ func (*AppLogoutResponse) Descriptor() ([]byte, []int) {
 	return file_nagi_v1_api_proto_rawDescGZIP(), []int{284}
 }
 
+type GetNodeColumnsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNodeColumnsRequest) Reset() {
+	*x = GetNodeColumnsRequest{}
+	mi := &file_nagi_v1_api_proto_msgTypes[285]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNodeColumnsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNodeColumnsRequest) ProtoMessage() {}
+
+func (x *GetNodeColumnsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_nagi_v1_api_proto_msgTypes[285]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNodeColumnsRequest.ProtoReflect.Descriptor instead.
+func (*GetNodeColumnsRequest) Descriptor() ([]byte, []int) {
+	return file_nagi_v1_api_proto_rawDescGZIP(), []int{285}
+}
+
+type NodeColumns struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 未列出的列默认显示。名称和状态始终显示。
+	Hidden        []string `protobuf:"bytes,1,rep,name=hidden,proto3" json:"hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NodeColumns) Reset() {
+	*x = NodeColumns{}
+	mi := &file_nagi_v1_api_proto_msgTypes[286]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeColumns) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeColumns) ProtoMessage() {}
+
+func (x *NodeColumns) ProtoReflect() protoreflect.Message {
+	mi := &file_nagi_v1_api_proto_msgTypes[286]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeColumns.ProtoReflect.Descriptor instead.
+func (*NodeColumns) Descriptor() ([]byte, []int) {
+	return file_nagi_v1_api_proto_rawDescGZIP(), []int{286}
+}
+
+func (x *NodeColumns) GetHidden() []string {
+	if x != nil {
+		return x.Hidden
+	}
+	return nil
+}
+
+type SetNodeColumnsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetNodeColumnsResponse) Reset() {
+	*x = SetNodeColumnsResponse{}
+	mi := &file_nagi_v1_api_proto_msgTypes[287]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetNodeColumnsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetNodeColumnsResponse) ProtoMessage() {}
+
+func (x *SetNodeColumnsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_nagi_v1_api_proto_msgTypes[287]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetNodeColumnsResponse.ProtoReflect.Descriptor instead.
+func (*SetNodeColumnsResponse) Descriptor() ([]byte, []int) {
+	return file_nagi_v1_api_proto_rawDescGZIP(), []int{287}
+}
+
 var File_nagi_v1_api_proto protoreflect.FileDescriptor
 
 const file_nagi_v1_api_proto_rawDesc = "" +
@@ -17467,10 +17584,14 @@ const file_nagi_v1_api_proto_rawDesc = "" +
 	"\frole_builtin\x18\x10 \x01(\tR\vroleBuiltin\x12A\n" +
 	"\x0eelevated_until\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\relevatedUntil\"\x12\n" +
 	"\x10AppLogoutRequest\"\x13\n" +
-	"\x11AppLogoutResponse2\x96\x01\n" +
+	"\x11AppLogoutResponse\"\x17\n" +
+	"\x15GetNodeColumnsRequest\"%\n" +
+	"\vNodeColumns\x12\x16\n" +
+	"\x06hidden\x18\x01 \x03(\tR\x06hidden\"\x18\n" +
+	"\x16SetNodeColumnsResponse2\x96\x01\n" +
 	"\fSetupService\x12N\n" +
 	"\rGetSetupState\x12\x1d.nagi.v1.GetSetupStateRequest\x1a\x1e.nagi.v1.GetSetupStateResponse\x126\n" +
-	"\x05Setup\x12\x15.nagi.v1.SetupRequest\x1a\x16.nagi.v1.SetupResponse2\xa6\x0e\n" +
+	"\x05Setup\x12\x15.nagi.v1.SetupRequest\x1a\x16.nagi.v1.SetupResponse2\xb7\x0f\n" +
 	"\vAuthService\x126\n" +
 	"\x05Login\x12\x15.nagi.v1.LoginRequest\x1a\x16.nagi.v1.LoginResponse\x129\n" +
 	"\x06Logout\x12\x16.nagi.v1.LogoutRequest\x1a\x17.nagi.v1.LogoutResponse\x12-\n" +
@@ -17493,7 +17614,9 @@ const file_nagi_v1_api_proto_rawDesc = "" +
 	"\x0fGetProjectOrder\x12\x1f.nagi.v1.GetProjectOrderRequest\x1a\x15.nagi.v1.ProjectOrder\x12J\n" +
 	"\x0fSetProjectOrder\x12\x15.nagi.v1.ProjectOrder\x1a .nagi.v1.SetProjectOrderResponse\x12@\n" +
 	"\fGetNodeOrder\x12\x1c.nagi.v1.GetNodeOrderRequest\x1a\x12.nagi.v1.NodeOrder\x12A\n" +
-	"\fSetNodeOrder\x12\x12.nagi.v1.NodeOrder\x1a\x1d.nagi.v1.SetNodeOrderResponse\x12W\n" +
+	"\fSetNodeOrder\x12\x12.nagi.v1.NodeOrder\x1a\x1d.nagi.v1.SetNodeOrderResponse\x12F\n" +
+	"\x0eGetNodeColumns\x12\x1e.nagi.v1.GetNodeColumnsRequest\x1a\x14.nagi.v1.NodeColumns\x12G\n" +
+	"\x0eSetNodeColumns\x12\x14.nagi.v1.NodeColumns\x1a\x1f.nagi.v1.SetNodeColumnsResponse\x12W\n" +
 	"\x10CreateAppPairing\x12 .nagi.v1.CreateAppPairingRequest\x1a!.nagi.v1.CreateAppPairingResponse\x12N\n" +
 	"\rGetAppPairing\x12\x1d.nagi.v1.GetAppPairingRequest\x1a\x1e.nagi.v1.GetAppPairingResponse2\x9d\"\n" +
 	"\vNodeService\x12B\n" +
@@ -17715,7 +17838,7 @@ func file_nagi_v1_api_proto_rawDescGZIP() []byte {
 	return file_nagi_v1_api_proto_rawDescData
 }
 
-var file_nagi_v1_api_proto_msgTypes = make([]protoimpl.MessageInfo, 287)
+var file_nagi_v1_api_proto_msgTypes = make([]protoimpl.MessageInfo, 290)
 var file_nagi_v1_api_proto_goTypes = []any{
 	(*GetSetupStateRequest)(nil),                // 0: nagi.v1.GetSetupStateRequest
 	(*GetSetupStateResponse)(nil),               // 1: nagi.v1.GetSetupStateResponse
@@ -18002,160 +18125,163 @@ var file_nagi_v1_api_proto_goTypes = []any{
 	(*AppInfoResponse)(nil),                     // 282: nagi.v1.AppInfoResponse
 	(*AppLogoutRequest)(nil),                    // 283: nagi.v1.AppLogoutRequest
 	(*AppLogoutResponse)(nil),                   // 284: nagi.v1.AppLogoutResponse
-	nil,                                         // 285: nagi.v1.SetBackupNodesRequest.ReplicaDirsEntry
-	nil,                                         // 286: nagi.v1.GetUpdateStatusResponse.NodesEntry
-	(*timestamppb.Timestamp)(nil),               // 287: google.protobuf.Timestamp
-	(*ImageRef)(nil),                            // 288: nagi.v1.ImageRef
-	(*MeshOptions)(nil),                         // 289: nagi.v1.MeshOptions
-	(*TrustedPanel)(nil),                        // 290: nagi.v1.TrustedPanel
-	(*Replica)(nil),                             // 291: nagi.v1.Replica
-	(*AlertConfig)(nil),                         // 292: nagi.v1.AlertConfig
-	(*AlertChannel)(nil),                        // 293: nagi.v1.AlertChannel
-	(*NodeInfo)(nil),                            // 294: nagi.v1.NodeInfo
-	(*NodeUsage)(nil),                           // 295: nagi.v1.NodeUsage
-	(*AlertRules)(nil),                          // 296: nagi.v1.AlertRules
-	(*SnapshotSchedule)(nil),                    // 297: nagi.v1.SnapshotSchedule
-	(*ProjectSummary)(nil),                      // 298: nagi.v1.ProjectSummary
-	(*ProjectSettings)(nil),                     // 299: nagi.v1.ProjectSettings
-	(*ContainerConfig)(nil),                     // 300: nagi.v1.ContainerConfig
-	(*EnvVar)(nil),                              // 301: nagi.v1.EnvVar
-	(*Project)(nil),                             // 302: nagi.v1.Project
-	(*Version)(nil),                             // 303: nagi.v1.Version
-	(*Deployment)(nil),                          // 304: nagi.v1.Deployment
-	(*Exposure)(nil),                            // 305: nagi.v1.Exposure
-	(*NodeFileRef)(nil),                         // 306: nagi.v1.NodeFileRef
-	(*WriteNodeFileRequest)(nil),                // 307: nagi.v1.WriteNodeFileRequest
-	(*DeleteNodeFileRequest)(nil),               // 308: nagi.v1.DeleteNodeFileRequest
-	(*RestoreNodeFileBackupRequest)(nil),        // 309: nagi.v1.RestoreNodeFileBackupRequest
-	(*NodeTransferRequest)(nil),                 // 310: nagi.v1.NodeTransferRequest
-	(*NodeCompressRequest)(nil),                 // 311: nagi.v1.NodeCompressRequest
-	(*NodeExtractRequest)(nil),                  // 312: nagi.v1.NodeExtractRequest
-	(*NodeDirSizesRequest)(nil),                 // 313: nagi.v1.NodeDirSizesRequest
-	(*ControlContainerRequest)(nil),             // 314: nagi.v1.ControlContainerRequest
-	(*ControlServiceRequest)(nil),               // 315: nagi.v1.ControlServiceRequest
-	(*ContainerRef)(nil),                        // 316: nagi.v1.ContainerRef
-	(*VolumeFileRef)(nil),                       // 317: nagi.v1.VolumeFileRef
-	(*VolumeTransferRequest)(nil),               // 318: nagi.v1.VolumeTransferRequest
-	(*VolumeCompressRequest)(nil),               // 319: nagi.v1.VolumeCompressRequest
-	(*VolumeExtractRequest)(nil),                // 320: nagi.v1.VolumeExtractRequest
-	(*VolumeDirSizesRequest)(nil),               // 321: nagi.v1.VolumeDirSizesRequest
-	(*RestoreSnapshotRequest)(nil),              // 322: nagi.v1.RestoreSnapshotRequest
-	(*ListNodeDirResponse)(nil),                 // 323: nagi.v1.ListNodeDirResponse
-	(*ReadNodeFileResponse)(nil),                // 324: nagi.v1.ReadNodeFileResponse
-	(*WriteNodeFileResponse)(nil),               // 325: nagi.v1.WriteNodeFileResponse
-	(*NodeFileOpResponse)(nil),                  // 326: nagi.v1.NodeFileOpResponse
-	(*ListNodeFileBackupsResponse)(nil),         // 327: nagi.v1.ListNodeFileBackupsResponse
-	(*FileOpResult)(nil),                        // 328: nagi.v1.FileOpResult
-	(*FileOpEvent)(nil),                         // 329: nagi.v1.FileOpEvent
-	(*DirSizesResponse)(nil),                    // 330: nagi.v1.DirSizesResponse
-	(*MeshStatus)(nil),                          // 331: nagi.v1.MeshStatus
-	(*MeshPingResponse)(nil),                    // 332: nagi.v1.MeshPingResponse
-	(*MeshSpeedResponse)(nil),                   // 333: nagi.v1.MeshSpeedResponse
-	(*UpgradeResponse)(nil),                     // 334: nagi.v1.UpgradeResponse
-	(*Mirrors)(nil),                             // 335: nagi.v1.Mirrors
-	(*DeployEvent)(nil),                         // 336: nagi.v1.DeployEvent
-	(*SetProjectsRootResponse)(nil),             // 337: nagi.v1.SetProjectsRootResponse
-	(*QueryMetricsResponse)(nil),                // 338: nagi.v1.QueryMetricsResponse
-	(*NodeStorage)(nil),                         // 339: nagi.v1.NodeStorage
-	(*NodeImages)(nil),                          // 340: nagi.v1.NodeImages
-	(*DeleteImagesResponse)(nil),                // 341: nagi.v1.DeleteImagesResponse
-	(*PruneImagesResponse)(nil),                 // 342: nagi.v1.PruneImagesResponse
-	(*ImagePullEvent)(nil),                      // 343: nagi.v1.ImagePullEvent
-	(*ConnectionSnapshot)(nil),                  // 344: nagi.v1.ConnectionSnapshot
-	(*LogLine)(nil),                             // 345: nagi.v1.LogLine
-	(*ListSnapshotsResponse)(nil),               // 346: nagi.v1.ListSnapshotsResponse
-	(*ListVolumesResponse)(nil),                 // 347: nagi.v1.ListVolumesResponse
-	(*ListVolumeFilesResponse)(nil),             // 348: nagi.v1.ListVolumeFilesResponse
-	(*VolumeFileOpResponse)(nil),                // 349: nagi.v1.VolumeFileOpResponse
-	(*CheckImagesResponse)(nil),                 // 350: nagi.v1.CheckImagesResponse
+	(*GetNodeColumnsRequest)(nil),               // 285: nagi.v1.GetNodeColumnsRequest
+	(*NodeColumns)(nil),                         // 286: nagi.v1.NodeColumns
+	(*SetNodeColumnsResponse)(nil),              // 287: nagi.v1.SetNodeColumnsResponse
+	nil,                                         // 288: nagi.v1.SetBackupNodesRequest.ReplicaDirsEntry
+	nil,                                         // 289: nagi.v1.GetUpdateStatusResponse.NodesEntry
+	(*timestamppb.Timestamp)(nil),               // 290: google.protobuf.Timestamp
+	(*ImageRef)(nil),                            // 291: nagi.v1.ImageRef
+	(*MeshOptions)(nil),                         // 292: nagi.v1.MeshOptions
+	(*TrustedPanel)(nil),                        // 293: nagi.v1.TrustedPanel
+	(*Replica)(nil),                             // 294: nagi.v1.Replica
+	(*AlertConfig)(nil),                         // 295: nagi.v1.AlertConfig
+	(*AlertChannel)(nil),                        // 296: nagi.v1.AlertChannel
+	(*NodeInfo)(nil),                            // 297: nagi.v1.NodeInfo
+	(*NodeUsage)(nil),                           // 298: nagi.v1.NodeUsage
+	(*AlertRules)(nil),                          // 299: nagi.v1.AlertRules
+	(*SnapshotSchedule)(nil),                    // 300: nagi.v1.SnapshotSchedule
+	(*ProjectSummary)(nil),                      // 301: nagi.v1.ProjectSummary
+	(*ProjectSettings)(nil),                     // 302: nagi.v1.ProjectSettings
+	(*ContainerConfig)(nil),                     // 303: nagi.v1.ContainerConfig
+	(*EnvVar)(nil),                              // 304: nagi.v1.EnvVar
+	(*Project)(nil),                             // 305: nagi.v1.Project
+	(*Version)(nil),                             // 306: nagi.v1.Version
+	(*Deployment)(nil),                          // 307: nagi.v1.Deployment
+	(*Exposure)(nil),                            // 308: nagi.v1.Exposure
+	(*NodeFileRef)(nil),                         // 309: nagi.v1.NodeFileRef
+	(*WriteNodeFileRequest)(nil),                // 310: nagi.v1.WriteNodeFileRequest
+	(*DeleteNodeFileRequest)(nil),               // 311: nagi.v1.DeleteNodeFileRequest
+	(*RestoreNodeFileBackupRequest)(nil),        // 312: nagi.v1.RestoreNodeFileBackupRequest
+	(*NodeTransferRequest)(nil),                 // 313: nagi.v1.NodeTransferRequest
+	(*NodeCompressRequest)(nil),                 // 314: nagi.v1.NodeCompressRequest
+	(*NodeExtractRequest)(nil),                  // 315: nagi.v1.NodeExtractRequest
+	(*NodeDirSizesRequest)(nil),                 // 316: nagi.v1.NodeDirSizesRequest
+	(*ControlContainerRequest)(nil),             // 317: nagi.v1.ControlContainerRequest
+	(*ControlServiceRequest)(nil),               // 318: nagi.v1.ControlServiceRequest
+	(*ContainerRef)(nil),                        // 319: nagi.v1.ContainerRef
+	(*VolumeFileRef)(nil),                       // 320: nagi.v1.VolumeFileRef
+	(*VolumeTransferRequest)(nil),               // 321: nagi.v1.VolumeTransferRequest
+	(*VolumeCompressRequest)(nil),               // 322: nagi.v1.VolumeCompressRequest
+	(*VolumeExtractRequest)(nil),                // 323: nagi.v1.VolumeExtractRequest
+	(*VolumeDirSizesRequest)(nil),               // 324: nagi.v1.VolumeDirSizesRequest
+	(*RestoreSnapshotRequest)(nil),              // 325: nagi.v1.RestoreSnapshotRequest
+	(*ListNodeDirResponse)(nil),                 // 326: nagi.v1.ListNodeDirResponse
+	(*ReadNodeFileResponse)(nil),                // 327: nagi.v1.ReadNodeFileResponse
+	(*WriteNodeFileResponse)(nil),               // 328: nagi.v1.WriteNodeFileResponse
+	(*NodeFileOpResponse)(nil),                  // 329: nagi.v1.NodeFileOpResponse
+	(*ListNodeFileBackupsResponse)(nil),         // 330: nagi.v1.ListNodeFileBackupsResponse
+	(*FileOpResult)(nil),                        // 331: nagi.v1.FileOpResult
+	(*FileOpEvent)(nil),                         // 332: nagi.v1.FileOpEvent
+	(*DirSizesResponse)(nil),                    // 333: nagi.v1.DirSizesResponse
+	(*MeshStatus)(nil),                          // 334: nagi.v1.MeshStatus
+	(*MeshPingResponse)(nil),                    // 335: nagi.v1.MeshPingResponse
+	(*MeshSpeedResponse)(nil),                   // 336: nagi.v1.MeshSpeedResponse
+	(*UpgradeResponse)(nil),                     // 337: nagi.v1.UpgradeResponse
+	(*Mirrors)(nil),                             // 338: nagi.v1.Mirrors
+	(*DeployEvent)(nil),                         // 339: nagi.v1.DeployEvent
+	(*SetProjectsRootResponse)(nil),             // 340: nagi.v1.SetProjectsRootResponse
+	(*QueryMetricsResponse)(nil),                // 341: nagi.v1.QueryMetricsResponse
+	(*NodeStorage)(nil),                         // 342: nagi.v1.NodeStorage
+	(*NodeImages)(nil),                          // 343: nagi.v1.NodeImages
+	(*DeleteImagesResponse)(nil),                // 344: nagi.v1.DeleteImagesResponse
+	(*PruneImagesResponse)(nil),                 // 345: nagi.v1.PruneImagesResponse
+	(*ImagePullEvent)(nil),                      // 346: nagi.v1.ImagePullEvent
+	(*ConnectionSnapshot)(nil),                  // 347: nagi.v1.ConnectionSnapshot
+	(*LogLine)(nil),                             // 348: nagi.v1.LogLine
+	(*ListSnapshotsResponse)(nil),               // 349: nagi.v1.ListSnapshotsResponse
+	(*ListVolumesResponse)(nil),                 // 350: nagi.v1.ListVolumesResponse
+	(*ListVolumeFilesResponse)(nil),             // 351: nagi.v1.ListVolumeFilesResponse
+	(*VolumeFileOpResponse)(nil),                // 352: nagi.v1.VolumeFileOpResponse
+	(*CheckImagesResponse)(nil),                 // 353: nagi.v1.CheckImagesResponse
 }
 var file_nagi_v1_api_proto_depIdxs = []int32{
 	4,   // 0: nagi.v1.ApproveOAuthRequest.request:type_name -> nagi.v1.OAuthRequest
-	287, // 1: nagi.v1.MeResponse.elevated_until:type_name -> google.protobuf.Timestamp
+	290, // 1: nagi.v1.MeResponse.elevated_until:type_name -> google.protobuf.Timestamp
 	154, // 2: nagi.v1.MeResponse.scope:type_name -> nagi.v1.UserScope
-	287, // 3: nagi.v1.ElevateResponse.elevated_until:type_name -> google.protobuf.Timestamp
-	287, // 4: nagi.v1.PhoneApproval.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 5: nagi.v1.GetPhoneApprovalResponse.elevated_until:type_name -> google.protobuf.Timestamp
-	288, // 6: nagi.v1.DeleteNodeImagesRequest.images:type_name -> nagi.v1.ImageRef
-	287, // 7: nagi.v1.QueryNodeMetricsRequest.from:type_name -> google.protobuf.Timestamp
-	287, // 8: nagi.v1.QueryNodeMetricsRequest.to:type_name -> google.protobuf.Timestamp
-	289, // 9: nagi.v1.SetNodeMeshOptionsRequest.options:type_name -> nagi.v1.MeshOptions
-	290, // 10: nagi.v1.ListNodePanelsResponse.panels:type_name -> nagi.v1.TrustedPanel
+	290, // 3: nagi.v1.ElevateResponse.elevated_until:type_name -> google.protobuf.Timestamp
+	290, // 4: nagi.v1.PhoneApproval.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 5: nagi.v1.GetPhoneApprovalResponse.elevated_until:type_name -> google.protobuf.Timestamp
+	291, // 6: nagi.v1.DeleteNodeImagesRequest.images:type_name -> nagi.v1.ImageRef
+	290, // 7: nagi.v1.QueryNodeMetricsRequest.from:type_name -> google.protobuf.Timestamp
+	290, // 8: nagi.v1.QueryNodeMetricsRequest.to:type_name -> google.protobuf.Timestamp
+	292, // 9: nagi.v1.SetNodeMeshOptionsRequest.options:type_name -> nagi.v1.MeshOptions
+	293, // 10: nagi.v1.ListNodePanelsResponse.panels:type_name -> nagi.v1.TrustedPanel
 	73,  // 11: nagi.v1.ListNodeReplicasResponse.replicas:type_name -> nagi.v1.NodeReplica
-	291, // 12: nagi.v1.NodeReplica.replica:type_name -> nagi.v1.Replica
+	294, // 12: nagi.v1.NodeReplica.replica:type_name -> nagi.v1.Replica
 	78,  // 13: nagi.v1.HandoverNodesResponse.results:type_name -> nagi.v1.HandoverResult
-	287, // 14: nagi.v1.CreateEnrollCommandResponse.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 15: nagi.v1.Role.created_at:type_name -> google.protobuf.Timestamp
+	290, // 14: nagi.v1.CreateEnrollCommandResponse.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 15: nagi.v1.Role.created_at:type_name -> google.protobuf.Timestamp
 	82,  // 16: nagi.v1.ListRolesResponse.roles:type_name -> nagi.v1.Role
-	287, // 17: nagi.v1.AccessToken.created_at:type_name -> google.protobuf.Timestamp
-	287, // 18: nagi.v1.AccessToken.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 19: nagi.v1.AccessToken.last_used_at:type_name -> google.protobuf.Timestamp
+	290, // 17: nagi.v1.AccessToken.created_at:type_name -> google.protobuf.Timestamp
+	290, // 18: nagi.v1.AccessToken.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 19: nagi.v1.AccessToken.last_used_at:type_name -> google.protobuf.Timestamp
 	89,  // 20: nagi.v1.ListAccessTokensResponse.tokens:type_name -> nagi.v1.AccessToken
 	89,  // 21: nagi.v1.CreateAccessTokenResponse.token:type_name -> nagi.v1.AccessToken
 	250, // 22: nagi.v1.Security.passkeys:type_name -> nagi.v1.Passkey
-	287, // 23: nagi.v1.CreateInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 24: nagi.v1.Invite.created_at:type_name -> google.protobuf.Timestamp
-	287, // 25: nagi.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 23: nagi.v1.CreateInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 24: nagi.v1.Invite.created_at:type_name -> google.protobuf.Timestamp
+	290, // 25: nagi.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
 	106, // 26: nagi.v1.ListInvitesResponse.invites:type_name -> nagi.v1.Invite
-	292, // 27: nagi.v1.GetAlertConfigResponse.config:type_name -> nagi.v1.AlertConfig
-	292, // 28: nagi.v1.UpdateAlertConfigRequest.config:type_name -> nagi.v1.AlertConfig
-	292, // 29: nagi.v1.UpdateAlertConfigResponse.config:type_name -> nagi.v1.AlertConfig
-	293, // 30: nagi.v1.TestAlertChannelRequest.channel:type_name -> nagi.v1.AlertChannel
+	295, // 27: nagi.v1.GetAlertConfigResponse.config:type_name -> nagi.v1.AlertConfig
+	295, // 28: nagi.v1.UpdateAlertConfigRequest.config:type_name -> nagi.v1.AlertConfig
+	295, // 29: nagi.v1.UpdateAlertConfigResponse.config:type_name -> nagi.v1.AlertConfig
+	296, // 30: nagi.v1.TestAlertChannelRequest.channel:type_name -> nagi.v1.AlertChannel
 	116, // 31: nagi.v1.GetSettingsResponse.settings:type_name -> nagi.v1.PanelSettings
 	116, // 32: nagi.v1.UpdateSettingsResponse.settings:type_name -> nagi.v1.PanelSettings
-	287, // 33: nagi.v1.Node.last_seen:type_name -> google.protobuf.Timestamp
-	294, // 34: nagi.v1.Node.info:type_name -> nagi.v1.NodeInfo
-	295, // 35: nagi.v1.Node.usage:type_name -> nagi.v1.NodeUsage
+	290, // 33: nagi.v1.Node.last_seen:type_name -> google.protobuf.Timestamp
+	297, // 34: nagi.v1.Node.info:type_name -> nagi.v1.NodeInfo
+	298, // 35: nagi.v1.Node.usage:type_name -> nagi.v1.NodeUsage
 	133, // 36: nagi.v1.Node.unknown_containers:type_name -> nagi.v1.UnknownContainer
 	128, // 37: nagi.v1.Node.stale_projects:type_name -> nagi.v1.StaleProject
-	296, // 38: nagi.v1.Node.alert_rules:type_name -> nagi.v1.AlertRules
-	296, // 39: nagi.v1.SetNodeAlertRulesRequest.rules:type_name -> nagi.v1.AlertRules
+	299, // 38: nagi.v1.Node.alert_rules:type_name -> nagi.v1.AlertRules
+	299, // 39: nagi.v1.SetNodeAlertRulesRequest.rules:type_name -> nagi.v1.AlertRules
 	125, // 40: nagi.v1.ListNodesResponse.nodes:type_name -> nagi.v1.Node
 	125, // 41: nagi.v1.ListNodesResponse.other_nodes:type_name -> nagi.v1.Node
-	285, // 42: nagi.v1.SetBackupNodesRequest.replica_dirs:type_name -> nagi.v1.SetBackupNodesRequest.ReplicaDirsEntry
-	296, // 43: nagi.v1.SetContainerAlertRulesRequest.rules:type_name -> nagi.v1.AlertRules
-	297, // 44: nagi.v1.SetContainerSnapshotScheduleRequest.schedule:type_name -> nagi.v1.SnapshotSchedule
-	287, // 45: nagi.v1.CreateStandbyCodeResponse.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 46: nagi.v1.GetStandbysResponse.last_sync:type_name -> google.protobuf.Timestamp
+	288, // 42: nagi.v1.SetBackupNodesRequest.replica_dirs:type_name -> nagi.v1.SetBackupNodesRequest.ReplicaDirsEntry
+	299, // 43: nagi.v1.SetContainerAlertRulesRequest.rules:type_name -> nagi.v1.AlertRules
+	300, // 44: nagi.v1.SetContainerSnapshotScheduleRequest.schedule:type_name -> nagi.v1.SnapshotSchedule
+	290, // 45: nagi.v1.CreateStandbyCodeResponse.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 46: nagi.v1.GetStandbysResponse.last_sync:type_name -> google.protobuf.Timestamp
 	152, // 47: nagi.v1.GetStandbysResponse.standbys:type_name -> nagi.v1.StandbyPanel
-	287, // 48: nagi.v1.StandbyPanel.created_at:type_name -> google.protobuf.Timestamp
-	287, // 49: nagi.v1.StandbyPanel.last_sync:type_name -> google.protobuf.Timestamp
-	287, // 50: nagi.v1.PanelUser.created_at:type_name -> google.protobuf.Timestamp
+	290, // 48: nagi.v1.StandbyPanel.created_at:type_name -> google.protobuf.Timestamp
+	290, // 49: nagi.v1.StandbyPanel.last_sync:type_name -> google.protobuf.Timestamp
+	290, // 50: nagi.v1.PanelUser.created_at:type_name -> google.protobuf.Timestamp
 	154, // 51: nagi.v1.PanelUser.scope:type_name -> nagi.v1.UserScope
 	250, // 52: nagi.v1.PanelUser.passkeys:type_name -> nagi.v1.Passkey
 	153, // 53: nagi.v1.ListUsersResponse.users:type_name -> nagi.v1.PanelUser
 	154, // 54: nagi.v1.CreateUserRequest.scope:type_name -> nagi.v1.UserScope
 	154, // 55: nagi.v1.UpdateUserRequest.scope:type_name -> nagi.v1.UserScope
-	287, // 56: nagi.v1.LoginSession.created_at:type_name -> google.protobuf.Timestamp
-	287, // 57: nagi.v1.LoginSession.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 58: nagi.v1.LoginSession.last_seen:type_name -> google.protobuf.Timestamp
+	290, // 56: nagi.v1.LoginSession.created_at:type_name -> google.protobuf.Timestamp
+	290, // 57: nagi.v1.LoginSession.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 58: nagi.v1.LoginSession.last_seen:type_name -> google.protobuf.Timestamp
 	162, // 59: nagi.v1.ListSessionsResponse.sessions:type_name -> nagi.v1.LoginSession
-	287, // 60: nagi.v1.ActivityEntry.time:type_name -> google.protobuf.Timestamp
+	290, // 60: nagi.v1.ActivityEntry.time:type_name -> google.protobuf.Timestamp
 	168, // 61: nagi.v1.ListActivityResponse.entries:type_name -> nagi.v1.ActivityEntry
-	287, // 62: nagi.v1.CheckPanelUpdateResponse.checked_at:type_name -> google.protobuf.Timestamp
+	290, // 62: nagi.v1.CheckPanelUpdateResponse.checked_at:type_name -> google.protobuf.Timestamp
 	178, // 63: nagi.v1.GetPanelReleaseNotesResponse.releases:type_name -> nagi.v1.ReleaseNotes
-	287, // 64: nagi.v1.UpdateState.started_at:type_name -> google.protobuf.Timestamp
+	290, // 64: nagi.v1.UpdateState.started_at:type_name -> google.protobuf.Timestamp
 	182, // 65: nagi.v1.GetUpdateStatusResponse.panel:type_name -> nagi.v1.UpdateState
-	286, // 66: nagi.v1.GetUpdateStatusResponse.nodes:type_name -> nagi.v1.GetUpdateStatusResponse.NodesEntry
-	298, // 67: nagi.v1.ListProjectsResponse.projects:type_name -> nagi.v1.ProjectSummary
-	299, // 68: nagi.v1.CreateProjectRequest.settings:type_name -> nagi.v1.ProjectSettings
-	300, // 69: nagi.v1.CreateProjectRequest.container:type_name -> nagi.v1.ContainerConfig
-	299, // 70: nagi.v1.UpdateProjectSettingsRequest.settings:type_name -> nagi.v1.ProjectSettings
-	301, // 71: nagi.v1.SaveSharedEnvRequest.vars:type_name -> nagi.v1.EnvVar
-	302, // 72: nagi.v1.SaveSharedEnvResponse.project:type_name -> nagi.v1.Project
-	300, // 73: nagi.v1.AddContainerRequest.config:type_name -> nagi.v1.ContainerConfig
-	300, // 74: nagi.v1.SaveDraftRequest.config:type_name -> nagi.v1.ContainerConfig
+	289, // 66: nagi.v1.GetUpdateStatusResponse.nodes:type_name -> nagi.v1.GetUpdateStatusResponse.NodesEntry
+	301, // 67: nagi.v1.ListProjectsResponse.projects:type_name -> nagi.v1.ProjectSummary
+	302, // 68: nagi.v1.CreateProjectRequest.settings:type_name -> nagi.v1.ProjectSettings
+	303, // 69: nagi.v1.CreateProjectRequest.container:type_name -> nagi.v1.ContainerConfig
+	302, // 70: nagi.v1.UpdateProjectSettingsRequest.settings:type_name -> nagi.v1.ProjectSettings
+	304, // 71: nagi.v1.SaveSharedEnvRequest.vars:type_name -> nagi.v1.EnvVar
+	305, // 72: nagi.v1.SaveSharedEnvResponse.project:type_name -> nagi.v1.Project
+	303, // 73: nagi.v1.AddContainerRequest.config:type_name -> nagi.v1.ContainerConfig
+	303, // 74: nagi.v1.SaveDraftRequest.config:type_name -> nagi.v1.ContainerConfig
 	203, // 75: nagi.v1.DeployRequest.targets:type_name -> nagi.v1.DeployTarget
-	303, // 76: nagi.v1.ListVersionsResponse.versions:type_name -> nagi.v1.Version
-	304, // 77: nagi.v1.ListDeploymentsResponse.deployments:type_name -> nagi.v1.Deployment
-	305, // 78: nagi.v1.SaveRouteRequest.route:type_name -> nagi.v1.Exposure
-	305, // 79: nagi.v1.CheckDomainsRequest.routes:type_name -> nagi.v1.Exposure
+	306, // 76: nagi.v1.ListVersionsResponse.versions:type_name -> nagi.v1.Version
+	307, // 77: nagi.v1.ListDeploymentsResponse.deployments:type_name -> nagi.v1.Deployment
+	308, // 78: nagi.v1.SaveRouteRequest.route:type_name -> nagi.v1.Exposure
+	308, // 79: nagi.v1.CheckDomainsRequest.routes:type_name -> nagi.v1.Exposure
 	216, // 80: nagi.v1.CheckDomainsResponse.domains:type_name -> nagi.v1.DomainCheck
 	217, // 81: nagi.v1.DomainCheck.entries:type_name -> nagi.v1.DomainEntryCheck
-	287, // 82: nagi.v1.DomainEntryCheck.cert_not_after:type_name -> google.protobuf.Timestamp
-	287, // 83: nagi.v1.AuditEvent.time:type_name -> google.protobuf.Timestamp
-	287, // 84: nagi.v1.AuditFilter.from:type_name -> google.protobuf.Timestamp
-	287, // 85: nagi.v1.AuditFilter.to:type_name -> google.protobuf.Timestamp
+	290, // 82: nagi.v1.DomainEntryCheck.cert_not_after:type_name -> google.protobuf.Timestamp
+	290, // 83: nagi.v1.AuditEvent.time:type_name -> google.protobuf.Timestamp
+	290, // 84: nagi.v1.AuditFilter.from:type_name -> google.protobuf.Timestamp
+	290, // 85: nagi.v1.AuditFilter.to:type_name -> google.protobuf.Timestamp
 	224, // 86: nagi.v1.ListAuditEventsRequest.filter:type_name -> nagi.v1.AuditFilter
 	223, // 87: nagi.v1.ListAuditEventsResponse.events:type_name -> nagi.v1.AuditEvent
 	223, // 88: nagi.v1.GetAuditEventResponse.event:type_name -> nagi.v1.AuditEvent
@@ -18165,22 +18291,22 @@ var file_nagi_v1_api_proto_depIdxs = []int32{
 	243, // 92: nagi.v1.AuditSettings.sinks:type_name -> nagi.v1.AuditSink
 	247, // 93: nagi.v1.AuditSettings.chain:type_name -> nagi.v1.AuditChainStatus
 	244, // 94: nagi.v1.AuditSink.headers:type_name -> nagi.v1.AuditSinkHeader
-	287, // 95: nagi.v1.AuditSink.last_success:type_name -> google.protobuf.Timestamp
-	287, // 96: nagi.v1.AuditChainStatus.verified_at:type_name -> google.protobuf.Timestamp
-	287, // 97: nagi.v1.AuditChainStatus.anchor_at:type_name -> google.protobuf.Timestamp
-	287, // 98: nagi.v1.Passkey.created_at:type_name -> google.protobuf.Timestamp
-	287, // 99: nagi.v1.Passkey.last_used_at:type_name -> google.protobuf.Timestamp
-	287, // 100: nagi.v1.CreateAppPairingResponse.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 101: nagi.v1.AppApproval.created_at:type_name -> google.protobuf.Timestamp
-	287, // 102: nagi.v1.AppApproval.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 95: nagi.v1.AuditSink.last_success:type_name -> google.protobuf.Timestamp
+	290, // 96: nagi.v1.AuditChainStatus.verified_at:type_name -> google.protobuf.Timestamp
+	290, // 97: nagi.v1.AuditChainStatus.anchor_at:type_name -> google.protobuf.Timestamp
+	290, // 98: nagi.v1.Passkey.created_at:type_name -> google.protobuf.Timestamp
+	290, // 99: nagi.v1.Passkey.last_used_at:type_name -> google.protobuf.Timestamp
+	290, // 100: nagi.v1.CreateAppPairingResponse.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 101: nagi.v1.AppApproval.created_at:type_name -> google.protobuf.Timestamp
+	290, // 102: nagi.v1.AppApproval.expires_at:type_name -> google.protobuf.Timestamp
 	265, // 103: nagi.v1.AppListApprovalsResponse.approvals:type_name -> nagi.v1.AppApproval
-	287, // 104: nagi.v1.AppElevateResponse.elevated_until:type_name -> google.protobuf.Timestamp
+	290, // 104: nagi.v1.AppElevateResponse.elevated_until:type_name -> google.protobuf.Timestamp
 	273, // 105: nagi.v1.PairRequest.device_key:type_name -> nagi.v1.AppKey
 	273, // 106: nagi.v1.PairRequest.confirm_key:type_name -> nagi.v1.AppKey
 	273, // 107: nagi.v1.PairRequest.push_key:type_name -> nagi.v1.AppKey
 	274, // 108: nagi.v1.PairRequest.device:type_name -> nagi.v1.AppDeviceInfo
-	287, // 109: nagi.v1.AppTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	287, // 110: nagi.v1.AppInfoResponse.elevated_until:type_name -> google.protobuf.Timestamp
+	290, // 109: nagi.v1.AppTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	290, // 110: nagi.v1.AppInfoResponse.elevated_until:type_name -> google.protobuf.Timestamp
 	182, // 111: nagi.v1.GetUpdateStatusResponse.NodesEntry.value:type_name -> nagi.v1.UpdateState
 	0,   // 112: nagi.v1.SetupService.GetSetupState:input_type -> nagi.v1.GetSetupStateRequest
 	2,   // 113: nagi.v1.SetupService.Setup:input_type -> nagi.v1.SetupRequest
@@ -18206,408 +18332,412 @@ var file_nagi_v1_api_proto_depIdxs = []int32{
 	30,  // 133: nagi.v1.AuthService.SetProjectOrder:input_type -> nagi.v1.ProjectOrder
 	32,  // 134: nagi.v1.AuthService.GetNodeOrder:input_type -> nagi.v1.GetNodeOrderRequest
 	33,  // 135: nagi.v1.AuthService.SetNodeOrder:input_type -> nagi.v1.NodeOrder
-	260, // 136: nagi.v1.AuthService.CreateAppPairing:input_type -> nagi.v1.CreateAppPairingRequest
-	262, // 137: nagi.v1.AuthService.GetAppPairing:input_type -> nagi.v1.GetAppPairingRequest
-	136, // 138: nagi.v1.NodeService.ListNodes:input_type -> nagi.v1.ListNodesRequest
-	306, // 139: nagi.v1.NodeService.ListNodeDir:input_type -> nagi.v1.NodeFileRef
-	306, // 140: nagi.v1.NodeService.ReadNodeFile:input_type -> nagi.v1.NodeFileRef
-	307, // 141: nagi.v1.NodeService.WriteNodeFile:input_type -> nagi.v1.WriteNodeFileRequest
-	308, // 142: nagi.v1.NodeService.DeleteNodeFile:input_type -> nagi.v1.DeleteNodeFileRequest
-	306, // 143: nagi.v1.NodeService.CreateNodeDir:input_type -> nagi.v1.NodeFileRef
-	306, // 144: nagi.v1.NodeService.ListNodeFileBackups:input_type -> nagi.v1.NodeFileRef
-	309, // 145: nagi.v1.NodeService.RestoreNodeFileBackup:input_type -> nagi.v1.RestoreNodeFileBackupRequest
-	310, // 146: nagi.v1.NodeService.RenameNodeFile:input_type -> nagi.v1.NodeTransferRequest
-	310, // 147: nagi.v1.NodeService.MoveNodeFiles:input_type -> nagi.v1.NodeTransferRequest
-	310, // 148: nagi.v1.NodeService.CopyNodeFiles:input_type -> nagi.v1.NodeTransferRequest
-	311, // 149: nagi.v1.NodeService.CompressNodeFiles:input_type -> nagi.v1.NodeCompressRequest
-	312, // 150: nagi.v1.NodeService.ExtractNodeFile:input_type -> nagi.v1.NodeExtractRequest
-	313, // 151: nagi.v1.NodeService.ListNodeDirSizes:input_type -> nagi.v1.NodeDirSizesRequest
-	70,  // 152: nagi.v1.NodeService.ListNodePanels:input_type -> nagi.v1.ListNodePanelsRequest
-	76,  // 153: nagi.v1.NodeService.HandoverNodes:input_type -> nagi.v1.HandoverNodesRequest
-	79,  // 154: nagi.v1.NodeService.RemoveNodePanel:input_type -> nagi.v1.RemoveNodePanelRequest
-	47,  // 155: nagi.v1.NodeService.ListNodeReplicas:input_type -> nagi.v1.NodeRef
-	74,  // 156: nagi.v1.NodeService.DeleteNodeReplica:input_type -> nagi.v1.DeleteNodeReplicaRequest
-	58,  // 157: nagi.v1.NodeService.GetNodeMesh:input_type -> nagi.v1.GetNodeMeshRequest
-	59,  // 158: nagi.v1.NodeService.PingNodeMesh:input_type -> nagi.v1.PingNodeMeshRequest
-	59,  // 159: nagi.v1.NodeService.TestNodeMeshSpeed:input_type -> nagi.v1.PingNodeMeshRequest
-	60,  // 160: nagi.v1.NodeService.SetNodeMeshOptions:input_type -> nagi.v1.SetNodeMeshOptionsRequest
-	61,  // 161: nagi.v1.NodeService.GetPanelMesh:input_type -> nagi.v1.GetPanelMeshRequest
-	62,  // 162: nagi.v1.NodeService.UpgradeNode:input_type -> nagi.v1.UpgradeNodeRequest
-	63,  // 163: nagi.v1.NodeService.UpgradeAllNodes:input_type -> nagi.v1.UpgradeAllNodesRequest
-	66,  // 164: nagi.v1.NodeService.CancelNodeUpgrade:input_type -> nagi.v1.CancelNodeUpgradeRequest
-	64,  // 165: nagi.v1.NodeService.SetNodeUpdateChannel:input_type -> nagi.v1.SetNodeUpdateChannelRequest
-	47,  // 166: nagi.v1.NodeService.GetNodeMirrors:input_type -> nagi.v1.NodeRef
-	69,  // 167: nagi.v1.NodeService.SetNodeMirrors:input_type -> nagi.v1.SetNodeMirrorsRequest
-	47,  // 168: nagi.v1.NodeService.ReclaimNodeSnapshots:input_type -> nagi.v1.NodeRef
-	48,  // 169: nagi.v1.NodeService.SetNodeProjectsRoot:input_type -> nagi.v1.SetNodeProjectsRootRequest
-	49,  // 170: nagi.v1.NodeService.SetNodeReplicaDir:input_type -> nagi.v1.SetNodeReplicaDirRequest
-	57,  // 171: nagi.v1.NodeService.CreateEnrollCommand:input_type -> nagi.v1.CreateEnrollCommandRequest
-	54,  // 172: nagi.v1.NodeService.QueryNodeMetrics:input_type -> nagi.v1.QueryNodeMetricsRequest
-	47,  // 173: nagi.v1.NodeService.GetNodeStorage:input_type -> nagi.v1.NodeRef
-	55,  // 174: nagi.v1.NodeService.RemoveNode:input_type -> nagi.v1.RemoveNodeRequest
-	50,  // 175: nagi.v1.NodeService.ApproveNode:input_type -> nagi.v1.ApproveNodeRequest
-	52,  // 176: nagi.v1.NodeService.RenameNode:input_type -> nagi.v1.RenameNodeRequest
-	134, // 177: nagi.v1.NodeService.AdoptNodeContainer:input_type -> nagi.v1.AdoptNodeContainerRequest
-	129, // 178: nagi.v1.NodeService.AdoptStaleProject:input_type -> nagi.v1.AdoptStaleProjectRequest
-	131, // 179: nagi.v1.NodeService.ConfirmPendingHA:input_type -> nagi.v1.ConfirmPendingHARequest
-	126, // 180: nagi.v1.NodeService.SetNodeAlertRules:input_type -> nagi.v1.SetNodeAlertRulesRequest
-	306, // 181: nagi.v1.NodeService.InspectComposeDir:input_type -> nagi.v1.NodeFileRef
-	39,  // 182: nagi.v1.NodeService.SetNodeTags:input_type -> nagi.v1.SetNodeTagsRequest
-	45,  // 183: nagi.v1.NodeService.RenameNodeTag:input_type -> nagi.v1.RenameLabelRequest
-	41,  // 184: nagi.v1.NodeService.SetNodeGroup:input_type -> nagi.v1.SetNodeGroupRequest
-	45,  // 185: nagi.v1.NodeService.RenameNodeGroup:input_type -> nagi.v1.RenameLabelRequest
-	43,  // 186: nagi.v1.NodeService.SetNodeRelayPool:input_type -> nagi.v1.SetNodeRelayPoolRequest
-	248, // 187: nagi.v1.NodeService.IsolateNode:input_type -> nagi.v1.IsolateNodeRequest
-	248, // 188: nagi.v1.NodeService.UnisolateNode:input_type -> nagi.v1.IsolateNodeRequest
-	47,  // 189: nagi.v1.NodeService.ListNodeImages:input_type -> nagi.v1.NodeRef
-	36,  // 190: nagi.v1.NodeService.DeleteNodeImages:input_type -> nagi.v1.DeleteNodeImagesRequest
-	37,  // 191: nagi.v1.NodeService.PruneNodeImages:input_type -> nagi.v1.PruneNodeImagesRequest
-	38,  // 192: nagi.v1.NodeService.PullNodeImage:input_type -> nagi.v1.PullNodeImageRequest
-	35,  // 193: nagi.v1.NodeService.WatchNodeConnections:input_type -> nagi.v1.WatchNodeConnectionsRequest
-	120, // 194: nagi.v1.SettingsService.GetSettings:input_type -> nagi.v1.GetSettingsRequest
-	123, // 195: nagi.v1.SettingsService.UpdateSettings:input_type -> nagi.v1.UpdateSettingsRequest
-	121, // 196: nagi.v1.SettingsService.SetPanelDomain:input_type -> nagi.v1.SetPanelDomainApiRequest
-	119, // 197: nagi.v1.SettingsService.SetPanelName:input_type -> nagi.v1.SetPanelNameRequest
-	118, // 198: nagi.v1.SettingsService.SetMeshAutoRoute:input_type -> nagi.v1.SetMeshAutoRouteRequest
-	117, // 199: nagi.v1.SettingsService.SetPanelUpdateChannel:input_type -> nagi.v1.SetPanelUpdateChannelRequest
-	110, // 200: nagi.v1.SettingsService.GetAlertConfig:input_type -> nagi.v1.GetAlertConfigRequest
-	112, // 201: nagi.v1.SettingsService.UpdateAlertConfig:input_type -> nagi.v1.UpdateAlertConfigRequest
-	114, // 202: nagi.v1.SettingsService.TestAlertChannel:input_type -> nagi.v1.TestAlertChannelRequest
-	103, // 203: nagi.v1.SettingsService.CreateInvite:input_type -> nagi.v1.CreateInviteRequest
-	105, // 204: nagi.v1.SettingsService.ListInvites:input_type -> nagi.v1.ListInvitesRequest
-	108, // 205: nagi.v1.SettingsService.RevokeInvite:input_type -> nagi.v1.RevokeInviteRequest
-	148, // 206: nagi.v1.SettingsService.CreateStandbyCode:input_type -> nagi.v1.CreateStandbyCodeRequest
-	150, // 207: nagi.v1.SettingsService.GetStandbys:input_type -> nagi.v1.GetStandbysRequest
-	170, // 208: nagi.v1.SettingsService.RemoveStandby:input_type -> nagi.v1.RemoveStandbyRequest
-	172, // 209: nagi.v1.SettingsService.PromoteStandby:input_type -> nagi.v1.PromoteStandbyRequest
-	174, // 210: nagi.v1.SettingsService.CheckPanelUpdate:input_type -> nagi.v1.CheckPanelUpdateRequest
-	179, // 211: nagi.v1.SettingsService.UpdatePanel:input_type -> nagi.v1.UpdatePanelRequest
-	176, // 212: nagi.v1.SettingsService.GetPanelReleaseNotes:input_type -> nagi.v1.GetPanelReleaseNotesRequest
-	181, // 213: nagi.v1.SettingsService.GetUpdateStatus:input_type -> nagi.v1.GetUpdateStatusRequest
-	96,  // 214: nagi.v1.SettingsService.GetSecurity:input_type -> nagi.v1.GetSecurityRequest
-	98,  // 215: nagi.v1.SettingsService.BeginTOTP:input_type -> nagi.v1.BeginTOTPRequest
-	100, // 216: nagi.v1.SettingsService.EnableTOTP:input_type -> nagi.v1.EnableTOTPRequest
-	101, // 217: nagi.v1.SettingsService.DisableTOTP:input_type -> nagi.v1.DisableTOTPRequest
-	102, // 218: nagi.v1.SettingsService.SetEntrance:input_type -> nagi.v1.SetEntranceRequest
-	167, // 219: nagi.v1.SettingsService.ListActivity:input_type -> nagi.v1.ListActivityRequest
-	155, // 220: nagi.v1.SettingsService.ListUsers:input_type -> nagi.v1.ListUsersRequest
-	157, // 221: nagi.v1.SettingsService.CreateUser:input_type -> nagi.v1.CreateUserRequest
-	158, // 222: nagi.v1.SettingsService.UpdateUser:input_type -> nagi.v1.UpdateUserRequest
-	160, // 223: nagi.v1.SettingsService.DeleteUser:input_type -> nagi.v1.DeleteUserRequest
-	163, // 224: nagi.v1.SettingsService.ListSessions:input_type -> nagi.v1.ListSessionsRequest
-	165, // 225: nagi.v1.SettingsService.RevokeSession:input_type -> nagi.v1.RevokeSessionRequest
-	90,  // 226: nagi.v1.SettingsService.ListAccessTokens:input_type -> nagi.v1.ListAccessTokensRequest
-	92,  // 227: nagi.v1.SettingsService.CreateAccessToken:input_type -> nagi.v1.CreateAccessTokenRequest
-	94,  // 228: nagi.v1.SettingsService.RevokeAccessToken:input_type -> nagi.v1.RevokeAccessTokenRequest
-	225, // 229: nagi.v1.SettingsService.ListAuditEvents:input_type -> nagi.v1.ListAuditEventsRequest
-	227, // 230: nagi.v1.SettingsService.GetAuditEvent:input_type -> nagi.v1.GetAuditEventRequest
-	229, // 231: nagi.v1.SettingsService.ExportAuditEvents:input_type -> nagi.v1.ExportAuditEventsRequest
-	237, // 232: nagi.v1.SettingsService.GetSessionPolicy:input_type -> nagi.v1.GetSessionPolicyRequest
-	238, // 233: nagi.v1.SettingsService.SetSessionPolicy:input_type -> nagi.v1.SessionPolicy
-	239, // 234: nagi.v1.SettingsService.GetRecording:input_type -> nagi.v1.GetRecordingRequest
-	241, // 235: nagi.v1.SettingsService.GetAuditSettings:input_type -> nagi.v1.GetAuditSettingsRequest
-	242, // 236: nagi.v1.SettingsService.SetAuditSettings:input_type -> nagi.v1.AuditSettings
-	243, // 237: nagi.v1.SettingsService.TestAuditSink:input_type -> nagi.v1.AuditSink
-	246, // 238: nagi.v1.SettingsService.VerifyAudit:input_type -> nagi.v1.VerifyAuditRequest
-	254, // 239: nagi.v1.SettingsService.BeginPasskeyRegistration:input_type -> nagi.v1.BeginPasskeyRegistrationRequest
-	256, // 240: nagi.v1.SettingsService.AddPasskey:input_type -> nagi.v1.AddPasskeyRequest
-	257, // 241: nagi.v1.SettingsService.DeletePasskey:input_type -> nagi.v1.DeletePasskeyRequest
-	258, // 242: nagi.v1.SettingsService.GetAdminNetworks:input_type -> nagi.v1.GetAdminNetworksRequest
-	259, // 243: nagi.v1.SettingsService.SetAdminNetworks:input_type -> nagi.v1.AdminNetworks
-	83,  // 244: nagi.v1.SettingsService.ListRoles:input_type -> nagi.v1.ListRolesRequest
-	85,  // 245: nagi.v1.SettingsService.CreateRole:input_type -> nagi.v1.CreateRoleRequest
-	86,  // 246: nagi.v1.SettingsService.UpdateRole:input_type -> nagi.v1.UpdateRoleRequest
-	87,  // 247: nagi.v1.SettingsService.DeleteRole:input_type -> nagi.v1.DeleteRoleRequest
-	188, // 248: nagi.v1.ProjectService.ListProjects:input_type -> nagi.v1.ListProjectsRequest
-	190, // 249: nagi.v1.ProjectService.CreateProject:input_type -> nagi.v1.CreateProjectRequest
-	185, // 250: nagi.v1.ProjectService.GetProject:input_type -> nagi.v1.ProjectRef
-	191, // 251: nagi.v1.ProjectService.UpdateProjectSettings:input_type -> nagi.v1.UpdateProjectSettingsRequest
-	193, // 252: nagi.v1.ProjectService.SetProjectGroup:input_type -> nagi.v1.SetProjectGroupRequest
-	45,  // 253: nagi.v1.ProjectService.RenameProjectGroup:input_type -> nagi.v1.RenameLabelRequest
-	192, // 254: nagi.v1.ProjectService.SetProjectTags:input_type -> nagi.v1.SetProjectTagsRequest
-	45,  // 255: nagi.v1.ProjectService.RenameProjectTag:input_type -> nagi.v1.RenameLabelRequest
-	194, // 256: nagi.v1.ProjectService.SaveSharedEnv:input_type -> nagi.v1.SaveSharedEnvRequest
-	186, // 257: nagi.v1.ProjectService.DiscardSharedEnv:input_type -> nagi.v1.ProjectRevisionRef
-	196, // 258: nagi.v1.ProjectService.DeleteProject:input_type -> nagi.v1.DeleteProjectRequest
-	200, // 259: nagi.v1.ProjectService.AddContainer:input_type -> nagi.v1.AddContainerRequest
-	199, // 260: nagi.v1.ProjectService.ImportComposeDir:input_type -> nagi.v1.ImportComposeDirRequest
-	201, // 261: nagi.v1.ProjectService.DeleteContainer:input_type -> nagi.v1.DeleteContainerApiRequest
-	314, // 262: nagi.v1.ProjectService.ControlContainer:input_type -> nagi.v1.ControlContainerRequest
-	315, // 263: nagi.v1.ProjectService.ControlService:input_type -> nagi.v1.ControlServiceRequest
-	202, // 264: nagi.v1.ProjectService.SaveDraft:input_type -> nagi.v1.SaveDraftRequest
-	187, // 265: nagi.v1.ProjectService.DiscardDraft:input_type -> nagi.v1.ContainerRevisionRef
-	204, // 266: nagi.v1.ProjectService.Deploy:input_type -> nagi.v1.DeployRequest
-	316, // 267: nagi.v1.ProjectService.ListVersions:input_type -> nagi.v1.ContainerRef
-	316, // 268: nagi.v1.ProjectService.ListContainerEvents:input_type -> nagi.v1.ContainerRef
-	222, // 269: nagi.v1.ProjectService.ListProjectEvents:input_type -> nagi.v1.ListProjectEventsRequest
-	206, // 270: nagi.v1.ProjectService.Rollback:input_type -> nagi.v1.RollbackRequest
-	185, // 271: nagi.v1.ProjectService.ListDeployments:input_type -> nagi.v1.ProjectRef
-	208, // 272: nagi.v1.ProjectService.RestoreDeployment:input_type -> nagi.v1.RestoreDeploymentRequest
-	209, // 273: nagi.v1.ProjectService.StreamLogs:input_type -> nagi.v1.StreamLogsApiRequest
-	210, // 274: nagi.v1.ProjectService.SaveRoute:input_type -> nagi.v1.SaveRouteRequest
-	211, // 275: nagi.v1.ProjectService.DeleteRoute:input_type -> nagi.v1.DeleteRouteRequest
-	214, // 276: nagi.v1.ProjectService.CheckDomains:input_type -> nagi.v1.CheckDomainsRequest
-	212, // 277: nagi.v1.ProjectService.RetryDomainCert:input_type -> nagi.v1.RetryDomainCertRequest
-	138, // 278: nagi.v1.ProjectService.SetBackupNodes:input_type -> nagi.v1.SetBackupNodesRequest
-	143, // 279: nagi.v1.ProjectService.SetContainerDisplayName:input_type -> nagi.v1.SetContainerDisplayNameRequest
-	141, // 280: nagi.v1.ProjectService.SetContainerAlertRules:input_type -> nagi.v1.SetContainerAlertRulesRequest
-	142, // 281: nagi.v1.ProjectService.SetContainerSnapshotSchedule:input_type -> nagi.v1.SetContainerSnapshotScheduleRequest
-	140, // 282: nagi.v1.ProjectService.SyncBackup:input_type -> nagi.v1.BackupNodeRef
-	140, // 283: nagi.v1.ProjectService.StopBackupSync:input_type -> nagi.v1.BackupNodeRef
-	140, // 284: nagi.v1.ProjectService.ListBackupSnapshots:input_type -> nagi.v1.BackupNodeRef
-	139, // 285: nagi.v1.ProjectService.SetBackupReplicaDir:input_type -> nagi.v1.SetBackupReplicaDirRequest
-	146, // 286: nagi.v1.ProjectService.RestoreFromBackup:input_type -> nagi.v1.RestoreFromBackupRequest
-	147, // 287: nagi.v1.ProjectService.MigrateContainer:input_type -> nagi.v1.MoveContainerRequest
-	147, // 288: nagi.v1.ProjectService.RedeployElsewhere:input_type -> nagi.v1.MoveContainerRequest
-	144, // 289: nagi.v1.ProjectService.SetFailover:input_type -> nagi.v1.SetFailoverApiRequest
-	316, // 290: nagi.v1.ProjectService.ClearFailover:input_type -> nagi.v1.ContainerRef
-	145, // 291: nagi.v1.ProjectService.ChangeWitness:input_type -> nagi.v1.ChangeWitnessRequest
-	316, // 292: nagi.v1.ProjectService.ConfirmTakeover:input_type -> nagi.v1.ContainerRef
-	184, // 293: nagi.v1.ProjectService.ConnectProject:input_type -> nagi.v1.ConnectProjectRequest
-	184, // 294: nagi.v1.ProjectService.DisconnectProject:input_type -> nagi.v1.ConnectProjectRequest
-	316, // 295: nagi.v1.ProjectService.ListVolumes:input_type -> nagi.v1.ContainerRef
-	317, // 296: nagi.v1.ProjectService.ListVolumeFiles:input_type -> nagi.v1.VolumeFileRef
-	317, // 297: nagi.v1.ProjectService.DeleteVolumeFile:input_type -> nagi.v1.VolumeFileRef
-	317, // 298: nagi.v1.ProjectService.CreateVolumeDir:input_type -> nagi.v1.VolumeFileRef
-	317, // 299: nagi.v1.ProjectService.RestoreVolumeFile:input_type -> nagi.v1.VolumeFileRef
-	318, // 300: nagi.v1.ProjectService.RenameVolumeFile:input_type -> nagi.v1.VolumeTransferRequest
-	318, // 301: nagi.v1.ProjectService.MoveVolumeFiles:input_type -> nagi.v1.VolumeTransferRequest
-	318, // 302: nagi.v1.ProjectService.CopyVolumeFiles:input_type -> nagi.v1.VolumeTransferRequest
-	319, // 303: nagi.v1.ProjectService.CompressVolumeFiles:input_type -> nagi.v1.VolumeCompressRequest
-	320, // 304: nagi.v1.ProjectService.ExtractVolumeFile:input_type -> nagi.v1.VolumeExtractRequest
-	321, // 305: nagi.v1.ProjectService.ListVolumeDirSizes:input_type -> nagi.v1.VolumeDirSizesRequest
-	316, // 306: nagi.v1.ProjectService.ListSnapshots:input_type -> nagi.v1.ContainerRef
-	316, // 307: nagi.v1.ProjectService.CreateSnapshot:input_type -> nagi.v1.ContainerRef
-	322, // 308: nagi.v1.ProjectService.RestoreSnapshot:input_type -> nagi.v1.RestoreSnapshotRequest
-	322, // 309: nagi.v1.ProjectService.DeleteSnapshot:input_type -> nagi.v1.RestoreSnapshotRequest
-	316, // 310: nagi.v1.ProjectService.GetBackupKey:input_type -> nagi.v1.ContainerRef
-	185, // 311: nagi.v1.ProjectService.ListRegistries:input_type -> nagi.v1.ProjectRef
-	220, // 312: nagi.v1.ProjectService.LoginRegistry:input_type -> nagi.v1.LoginRegistryApiRequest
-	221, // 313: nagi.v1.ProjectService.LogoutRegistry:input_type -> nagi.v1.LogoutRegistryRequest
-	185, // 314: nagi.v1.ProjectService.CheckImages:input_type -> nagi.v1.ProjectRef
-	271, // 315: nagi.v1.AppService.GetPairing:input_type -> nagi.v1.GetPairingRequest
-	275, // 316: nagi.v1.AppService.Pair:input_type -> nagi.v1.PairRequest
-	277, // 317: nagi.v1.AppService.Challenge:input_type -> nagi.v1.AppChallengeRequest
-	279, // 318: nagi.v1.AppService.Token:input_type -> nagi.v1.AppTokenRequest
-	281, // 319: nagi.v1.AppService.Info:input_type -> nagi.v1.AppInfoRequest
-	283, // 320: nagi.v1.AppService.Logout:input_type -> nagi.v1.AppLogoutRequest
-	264, // 321: nagi.v1.AppService.ListApprovals:input_type -> nagi.v1.AppListApprovalsRequest
-	267, // 322: nagi.v1.AppService.Approve:input_type -> nagi.v1.AppApproveRequest
-	269, // 323: nagi.v1.AppService.Elevate:input_type -> nagi.v1.AppElevateRequest
-	1,   // 324: nagi.v1.SetupService.GetSetupState:output_type -> nagi.v1.GetSetupStateResponse
-	3,   // 325: nagi.v1.SetupService.Setup:output_type -> nagi.v1.SetupResponse
-	11,  // 326: nagi.v1.AuthService.Login:output_type -> nagi.v1.LoginResponse
-	13,  // 327: nagi.v1.AuthService.Logout:output_type -> nagi.v1.LogoutResponse
-	15,  // 328: nagi.v1.AuthService.Me:output_type -> nagi.v1.MeResponse
-	17,  // 329: nagi.v1.AuthService.Elevate:output_type -> nagi.v1.ElevateResponse
-	19,  // 330: nagi.v1.AuthService.BeginPhoneApproval:output_type -> nagi.v1.PhoneApproval
-	21,  // 331: nagi.v1.AuthService.GetPhoneApproval:output_type -> nagi.v1.GetPhoneApprovalResponse
-	19,  // 332: nagi.v1.AuthService.BeginLoginApproval:output_type -> nagi.v1.PhoneApproval
-	24,  // 333: nagi.v1.AuthService.CompleteLoginApproval:output_type -> nagi.v1.CompleteLoginApprovalResponse
-	10,  // 334: nagi.v1.AuthService.ChangePassword:output_type -> nagi.v1.ChangePasswordResponse
-	28,  // 335: nagi.v1.AuthService.SetLanguage:output_type -> nagi.v1.SetLanguageResponse
-	26,  // 336: nagi.v1.AuthService.UpdateProfile:output_type -> nagi.v1.UpdateProfileResponse
-	5,   // 337: nagi.v1.AuthService.GetOAuthRequest:output_type -> nagi.v1.GetOAuthRequestResponse
-	7,   // 338: nagi.v1.AuthService.ApproveOAuth:output_type -> nagi.v1.ApproveOAuthResponse
-	232, // 339: nagi.v1.AuthService.RegisterSessionKey:output_type -> nagi.v1.RegisterSessionKeyResponse
-	234, // 340: nagi.v1.AuthService.RotateSession:output_type -> nagi.v1.RotateSessionResponse
-	236, // 341: nagi.v1.AuthService.Reverify:output_type -> nagi.v1.ReverifyResponse
-	252, // 342: nagi.v1.AuthService.BeginPasskeyLogin:output_type -> nagi.v1.PasskeyChallenge
-	11,  // 343: nagi.v1.AuthService.PasskeyLogin:output_type -> nagi.v1.LoginResponse
-	30,  // 344: nagi.v1.AuthService.GetProjectOrder:output_type -> nagi.v1.ProjectOrder
-	31,  // 345: nagi.v1.AuthService.SetProjectOrder:output_type -> nagi.v1.SetProjectOrderResponse
-	33,  // 346: nagi.v1.AuthService.GetNodeOrder:output_type -> nagi.v1.NodeOrder
-	34,  // 347: nagi.v1.AuthService.SetNodeOrder:output_type -> nagi.v1.SetNodeOrderResponse
-	261, // 348: nagi.v1.AuthService.CreateAppPairing:output_type -> nagi.v1.CreateAppPairingResponse
-	263, // 349: nagi.v1.AuthService.GetAppPairing:output_type -> nagi.v1.GetAppPairingResponse
-	137, // 350: nagi.v1.NodeService.ListNodes:output_type -> nagi.v1.ListNodesResponse
-	323, // 351: nagi.v1.NodeService.ListNodeDir:output_type -> nagi.v1.ListNodeDirResponse
-	324, // 352: nagi.v1.NodeService.ReadNodeFile:output_type -> nagi.v1.ReadNodeFileResponse
-	325, // 353: nagi.v1.NodeService.WriteNodeFile:output_type -> nagi.v1.WriteNodeFileResponse
-	326, // 354: nagi.v1.NodeService.DeleteNodeFile:output_type -> nagi.v1.NodeFileOpResponse
-	326, // 355: nagi.v1.NodeService.CreateNodeDir:output_type -> nagi.v1.NodeFileOpResponse
-	327, // 356: nagi.v1.NodeService.ListNodeFileBackups:output_type -> nagi.v1.ListNodeFileBackupsResponse
-	325, // 357: nagi.v1.NodeService.RestoreNodeFileBackup:output_type -> nagi.v1.WriteNodeFileResponse
-	328, // 358: nagi.v1.NodeService.RenameNodeFile:output_type -> nagi.v1.FileOpResult
-	329, // 359: nagi.v1.NodeService.MoveNodeFiles:output_type -> nagi.v1.FileOpEvent
-	329, // 360: nagi.v1.NodeService.CopyNodeFiles:output_type -> nagi.v1.FileOpEvent
-	329, // 361: nagi.v1.NodeService.CompressNodeFiles:output_type -> nagi.v1.FileOpEvent
-	329, // 362: nagi.v1.NodeService.ExtractNodeFile:output_type -> nagi.v1.FileOpEvent
-	330, // 363: nagi.v1.NodeService.ListNodeDirSizes:output_type -> nagi.v1.DirSizesResponse
-	71,  // 364: nagi.v1.NodeService.ListNodePanels:output_type -> nagi.v1.ListNodePanelsResponse
-	77,  // 365: nagi.v1.NodeService.HandoverNodes:output_type -> nagi.v1.HandoverNodesResponse
-	80,  // 366: nagi.v1.NodeService.RemoveNodePanel:output_type -> nagi.v1.RemoveNodePanelResponse
-	72,  // 367: nagi.v1.NodeService.ListNodeReplicas:output_type -> nagi.v1.ListNodeReplicasResponse
-	75,  // 368: nagi.v1.NodeService.DeleteNodeReplica:output_type -> nagi.v1.DeleteNodeReplicaResponse
-	331, // 369: nagi.v1.NodeService.GetNodeMesh:output_type -> nagi.v1.MeshStatus
-	332, // 370: nagi.v1.NodeService.PingNodeMesh:output_type -> nagi.v1.MeshPingResponse
-	333, // 371: nagi.v1.NodeService.TestNodeMeshSpeed:output_type -> nagi.v1.MeshSpeedResponse
-	289, // 372: nagi.v1.NodeService.SetNodeMeshOptions:output_type -> nagi.v1.MeshOptions
-	331, // 373: nagi.v1.NodeService.GetPanelMesh:output_type -> nagi.v1.MeshStatus
-	334, // 374: nagi.v1.NodeService.UpgradeNode:output_type -> nagi.v1.UpgradeResponse
-	68,  // 375: nagi.v1.NodeService.UpgradeAllNodes:output_type -> nagi.v1.UpgradeAllNodesResponse
-	67,  // 376: nagi.v1.NodeService.CancelNodeUpgrade:output_type -> nagi.v1.CancelNodeUpgradeResponse
-	65,  // 377: nagi.v1.NodeService.SetNodeUpdateChannel:output_type -> nagi.v1.SetNodeUpdateChannelResponse
-	335, // 378: nagi.v1.NodeService.GetNodeMirrors:output_type -> nagi.v1.Mirrors
-	335, // 379: nagi.v1.NodeService.SetNodeMirrors:output_type -> nagi.v1.Mirrors
-	336, // 380: nagi.v1.NodeService.ReclaimNodeSnapshots:output_type -> nagi.v1.DeployEvent
-	337, // 381: nagi.v1.NodeService.SetNodeProjectsRoot:output_type -> nagi.v1.SetProjectsRootResponse
-	336, // 382: nagi.v1.NodeService.SetNodeReplicaDir:output_type -> nagi.v1.DeployEvent
-	81,  // 383: nagi.v1.NodeService.CreateEnrollCommand:output_type -> nagi.v1.CreateEnrollCommandResponse
-	338, // 384: nagi.v1.NodeService.QueryNodeMetrics:output_type -> nagi.v1.QueryMetricsResponse
-	339, // 385: nagi.v1.NodeService.GetNodeStorage:output_type -> nagi.v1.NodeStorage
-	56,  // 386: nagi.v1.NodeService.RemoveNode:output_type -> nagi.v1.RemoveNodeResponse
-	51,  // 387: nagi.v1.NodeService.ApproveNode:output_type -> nagi.v1.ApproveNodeResponse
-	53,  // 388: nagi.v1.NodeService.RenameNode:output_type -> nagi.v1.RenameNodeResponse
-	135, // 389: nagi.v1.NodeService.AdoptNodeContainer:output_type -> nagi.v1.AdoptNodeContainerResponse
-	130, // 390: nagi.v1.NodeService.AdoptStaleProject:output_type -> nagi.v1.AdoptStaleProjectResponse
-	132, // 391: nagi.v1.NodeService.ConfirmPendingHA:output_type -> nagi.v1.ConfirmPendingHAResponse
-	127, // 392: nagi.v1.NodeService.SetNodeAlertRules:output_type -> nagi.v1.SetNodeAlertRulesResponse
-	198, // 393: nagi.v1.NodeService.InspectComposeDir:output_type -> nagi.v1.ComposeDirPreview
-	40,  // 394: nagi.v1.NodeService.SetNodeTags:output_type -> nagi.v1.SetNodeTagsResponse
-	46,  // 395: nagi.v1.NodeService.RenameNodeTag:output_type -> nagi.v1.RenameLabelResponse
-	42,  // 396: nagi.v1.NodeService.SetNodeGroup:output_type -> nagi.v1.SetNodeGroupResponse
-	46,  // 397: nagi.v1.NodeService.RenameNodeGroup:output_type -> nagi.v1.RenameLabelResponse
-	44,  // 398: nagi.v1.NodeService.SetNodeRelayPool:output_type -> nagi.v1.SetNodeRelayPoolResponse
-	249, // 399: nagi.v1.NodeService.IsolateNode:output_type -> nagi.v1.IsolateNodeResponse
-	249, // 400: nagi.v1.NodeService.UnisolateNode:output_type -> nagi.v1.IsolateNodeResponse
-	340, // 401: nagi.v1.NodeService.ListNodeImages:output_type -> nagi.v1.NodeImages
-	341, // 402: nagi.v1.NodeService.DeleteNodeImages:output_type -> nagi.v1.DeleteImagesResponse
-	342, // 403: nagi.v1.NodeService.PruneNodeImages:output_type -> nagi.v1.PruneImagesResponse
-	343, // 404: nagi.v1.NodeService.PullNodeImage:output_type -> nagi.v1.ImagePullEvent
-	344, // 405: nagi.v1.NodeService.WatchNodeConnections:output_type -> nagi.v1.ConnectionSnapshot
-	122, // 406: nagi.v1.SettingsService.GetSettings:output_type -> nagi.v1.GetSettingsResponse
-	124, // 407: nagi.v1.SettingsService.UpdateSettings:output_type -> nagi.v1.UpdateSettingsResponse
-	124, // 408: nagi.v1.SettingsService.SetPanelDomain:output_type -> nagi.v1.UpdateSettingsResponse
-	124, // 409: nagi.v1.SettingsService.SetPanelName:output_type -> nagi.v1.UpdateSettingsResponse
-	124, // 410: nagi.v1.SettingsService.SetMeshAutoRoute:output_type -> nagi.v1.UpdateSettingsResponse
-	124, // 411: nagi.v1.SettingsService.SetPanelUpdateChannel:output_type -> nagi.v1.UpdateSettingsResponse
-	111, // 412: nagi.v1.SettingsService.GetAlertConfig:output_type -> nagi.v1.GetAlertConfigResponse
-	113, // 413: nagi.v1.SettingsService.UpdateAlertConfig:output_type -> nagi.v1.UpdateAlertConfigResponse
-	115, // 414: nagi.v1.SettingsService.TestAlertChannel:output_type -> nagi.v1.TestAlertChannelResponse
-	104, // 415: nagi.v1.SettingsService.CreateInvite:output_type -> nagi.v1.CreateInviteResponse
-	107, // 416: nagi.v1.SettingsService.ListInvites:output_type -> nagi.v1.ListInvitesResponse
-	109, // 417: nagi.v1.SettingsService.RevokeInvite:output_type -> nagi.v1.RevokeInviteResponse
-	149, // 418: nagi.v1.SettingsService.CreateStandbyCode:output_type -> nagi.v1.CreateStandbyCodeResponse
-	151, // 419: nagi.v1.SettingsService.GetStandbys:output_type -> nagi.v1.GetStandbysResponse
-	171, // 420: nagi.v1.SettingsService.RemoveStandby:output_type -> nagi.v1.RemoveStandbyResponse
-	173, // 421: nagi.v1.SettingsService.PromoteStandby:output_type -> nagi.v1.PromoteStandbyResponse
-	175, // 422: nagi.v1.SettingsService.CheckPanelUpdate:output_type -> nagi.v1.CheckPanelUpdateResponse
-	180, // 423: nagi.v1.SettingsService.UpdatePanel:output_type -> nagi.v1.UpdatePanelResponse
-	177, // 424: nagi.v1.SettingsService.GetPanelReleaseNotes:output_type -> nagi.v1.GetPanelReleaseNotesResponse
-	183, // 425: nagi.v1.SettingsService.GetUpdateStatus:output_type -> nagi.v1.GetUpdateStatusResponse
-	97,  // 426: nagi.v1.SettingsService.GetSecurity:output_type -> nagi.v1.Security
-	99,  // 427: nagi.v1.SettingsService.BeginTOTP:output_type -> nagi.v1.BeginTOTPResponse
-	97,  // 428: nagi.v1.SettingsService.EnableTOTP:output_type -> nagi.v1.Security
-	97,  // 429: nagi.v1.SettingsService.DisableTOTP:output_type -> nagi.v1.Security
-	97,  // 430: nagi.v1.SettingsService.SetEntrance:output_type -> nagi.v1.Security
-	169, // 431: nagi.v1.SettingsService.ListActivity:output_type -> nagi.v1.ListActivityResponse
-	156, // 432: nagi.v1.SettingsService.ListUsers:output_type -> nagi.v1.ListUsersResponse
-	153, // 433: nagi.v1.SettingsService.CreateUser:output_type -> nagi.v1.PanelUser
-	159, // 434: nagi.v1.SettingsService.UpdateUser:output_type -> nagi.v1.UpdateUserResponse
-	161, // 435: nagi.v1.SettingsService.DeleteUser:output_type -> nagi.v1.DeleteUserResponse
-	164, // 436: nagi.v1.SettingsService.ListSessions:output_type -> nagi.v1.ListSessionsResponse
-	166, // 437: nagi.v1.SettingsService.RevokeSession:output_type -> nagi.v1.RevokeSessionResponse
-	91,  // 438: nagi.v1.SettingsService.ListAccessTokens:output_type -> nagi.v1.ListAccessTokensResponse
-	93,  // 439: nagi.v1.SettingsService.CreateAccessToken:output_type -> nagi.v1.CreateAccessTokenResponse
-	95,  // 440: nagi.v1.SettingsService.RevokeAccessToken:output_type -> nagi.v1.RevokeAccessTokenResponse
-	226, // 441: nagi.v1.SettingsService.ListAuditEvents:output_type -> nagi.v1.ListAuditEventsResponse
-	228, // 442: nagi.v1.SettingsService.GetAuditEvent:output_type -> nagi.v1.GetAuditEventResponse
-	230, // 443: nagi.v1.SettingsService.ExportAuditEvents:output_type -> nagi.v1.ExportAuditEventsChunk
-	238, // 444: nagi.v1.SettingsService.GetSessionPolicy:output_type -> nagi.v1.SessionPolicy
-	238, // 445: nagi.v1.SettingsService.SetSessionPolicy:output_type -> nagi.v1.SessionPolicy
-	240, // 446: nagi.v1.SettingsService.GetRecording:output_type -> nagi.v1.RecordingChunk
-	242, // 447: nagi.v1.SettingsService.GetAuditSettings:output_type -> nagi.v1.AuditSettings
-	242, // 448: nagi.v1.SettingsService.SetAuditSettings:output_type -> nagi.v1.AuditSettings
-	245, // 449: nagi.v1.SettingsService.TestAuditSink:output_type -> nagi.v1.TestAuditSinkResponse
-	247, // 450: nagi.v1.SettingsService.VerifyAudit:output_type -> nagi.v1.AuditChainStatus
-	255, // 451: nagi.v1.SettingsService.BeginPasskeyRegistration:output_type -> nagi.v1.BeginPasskeyRegistrationResponse
-	97,  // 452: nagi.v1.SettingsService.AddPasskey:output_type -> nagi.v1.Security
-	97,  // 453: nagi.v1.SettingsService.DeletePasskey:output_type -> nagi.v1.Security
-	259, // 454: nagi.v1.SettingsService.GetAdminNetworks:output_type -> nagi.v1.AdminNetworks
-	259, // 455: nagi.v1.SettingsService.SetAdminNetworks:output_type -> nagi.v1.AdminNetworks
-	84,  // 456: nagi.v1.SettingsService.ListRoles:output_type -> nagi.v1.ListRolesResponse
-	82,  // 457: nagi.v1.SettingsService.CreateRole:output_type -> nagi.v1.Role
-	82,  // 458: nagi.v1.SettingsService.UpdateRole:output_type -> nagi.v1.Role
-	88,  // 459: nagi.v1.SettingsService.DeleteRole:output_type -> nagi.v1.DeleteRoleResponse
-	189, // 460: nagi.v1.ProjectService.ListProjects:output_type -> nagi.v1.ListProjectsResponse
-	302, // 461: nagi.v1.ProjectService.CreateProject:output_type -> nagi.v1.Project
-	298, // 462: nagi.v1.ProjectService.GetProject:output_type -> nagi.v1.ProjectSummary
-	302, // 463: nagi.v1.ProjectService.UpdateProjectSettings:output_type -> nagi.v1.Project
-	302, // 464: nagi.v1.ProjectService.SetProjectGroup:output_type -> nagi.v1.Project
-	46,  // 465: nagi.v1.ProjectService.RenameProjectGroup:output_type -> nagi.v1.RenameLabelResponse
-	302, // 466: nagi.v1.ProjectService.SetProjectTags:output_type -> nagi.v1.Project
-	46,  // 467: nagi.v1.ProjectService.RenameProjectTag:output_type -> nagi.v1.RenameLabelResponse
-	195, // 468: nagi.v1.ProjectService.SaveSharedEnv:output_type -> nagi.v1.SaveSharedEnvResponse
-	302, // 469: nagi.v1.ProjectService.DiscardSharedEnv:output_type -> nagi.v1.Project
-	197, // 470: nagi.v1.ProjectService.DeleteProject:output_type -> nagi.v1.DeleteProjectResponse
-	302, // 471: nagi.v1.ProjectService.AddContainer:output_type -> nagi.v1.Project
-	302, // 472: nagi.v1.ProjectService.ImportComposeDir:output_type -> nagi.v1.Project
-	302, // 473: nagi.v1.ProjectService.DeleteContainer:output_type -> nagi.v1.Project
-	336, // 474: nagi.v1.ProjectService.ControlContainer:output_type -> nagi.v1.DeployEvent
-	336, // 475: nagi.v1.ProjectService.ControlService:output_type -> nagi.v1.DeployEvent
-	302, // 476: nagi.v1.ProjectService.SaveDraft:output_type -> nagi.v1.Project
-	302, // 477: nagi.v1.ProjectService.DiscardDraft:output_type -> nagi.v1.Project
-	336, // 478: nagi.v1.ProjectService.Deploy:output_type -> nagi.v1.DeployEvent
-	205, // 479: nagi.v1.ProjectService.ListVersions:output_type -> nagi.v1.ListVersionsResponse
-	169, // 480: nagi.v1.ProjectService.ListContainerEvents:output_type -> nagi.v1.ListActivityResponse
-	169, // 481: nagi.v1.ProjectService.ListProjectEvents:output_type -> nagi.v1.ListActivityResponse
-	336, // 482: nagi.v1.ProjectService.Rollback:output_type -> nagi.v1.DeployEvent
-	207, // 483: nagi.v1.ProjectService.ListDeployments:output_type -> nagi.v1.ListDeploymentsResponse
-	336, // 484: nagi.v1.ProjectService.RestoreDeployment:output_type -> nagi.v1.DeployEvent
-	345, // 485: nagi.v1.ProjectService.StreamLogs:output_type -> nagi.v1.LogLine
-	302, // 486: nagi.v1.ProjectService.SaveRoute:output_type -> nagi.v1.Project
-	302, // 487: nagi.v1.ProjectService.DeleteRoute:output_type -> nagi.v1.Project
-	215, // 488: nagi.v1.ProjectService.CheckDomains:output_type -> nagi.v1.CheckDomainsResponse
-	213, // 489: nagi.v1.ProjectService.RetryDomainCert:output_type -> nagi.v1.RetryDomainCertResponse
-	302, // 490: nagi.v1.ProjectService.SetBackupNodes:output_type -> nagi.v1.Project
-	302, // 491: nagi.v1.ProjectService.SetContainerDisplayName:output_type -> nagi.v1.Project
-	302, // 492: nagi.v1.ProjectService.SetContainerAlertRules:output_type -> nagi.v1.Project
-	302, // 493: nagi.v1.ProjectService.SetContainerSnapshotSchedule:output_type -> nagi.v1.Project
-	302, // 494: nagi.v1.ProjectService.SyncBackup:output_type -> nagi.v1.Project
-	302, // 495: nagi.v1.ProjectService.StopBackupSync:output_type -> nagi.v1.Project
-	346, // 496: nagi.v1.ProjectService.ListBackupSnapshots:output_type -> nagi.v1.ListSnapshotsResponse
-	336, // 497: nagi.v1.ProjectService.SetBackupReplicaDir:output_type -> nagi.v1.DeployEvent
-	336, // 498: nagi.v1.ProjectService.RestoreFromBackup:output_type -> nagi.v1.DeployEvent
-	336, // 499: nagi.v1.ProjectService.MigrateContainer:output_type -> nagi.v1.DeployEvent
-	336, // 500: nagi.v1.ProjectService.RedeployElsewhere:output_type -> nagi.v1.DeployEvent
-	302, // 501: nagi.v1.ProjectService.SetFailover:output_type -> nagi.v1.Project
-	302, // 502: nagi.v1.ProjectService.ClearFailover:output_type -> nagi.v1.Project
-	302, // 503: nagi.v1.ProjectService.ChangeWitness:output_type -> nagi.v1.Project
-	302, // 504: nagi.v1.ProjectService.ConfirmTakeover:output_type -> nagi.v1.Project
-	302, // 505: nagi.v1.ProjectService.ConnectProject:output_type -> nagi.v1.Project
-	302, // 506: nagi.v1.ProjectService.DisconnectProject:output_type -> nagi.v1.Project
-	347, // 507: nagi.v1.ProjectService.ListVolumes:output_type -> nagi.v1.ListVolumesResponse
-	348, // 508: nagi.v1.ProjectService.ListVolumeFiles:output_type -> nagi.v1.ListVolumeFilesResponse
-	349, // 509: nagi.v1.ProjectService.DeleteVolumeFile:output_type -> nagi.v1.VolumeFileOpResponse
-	349, // 510: nagi.v1.ProjectService.CreateVolumeDir:output_type -> nagi.v1.VolumeFileOpResponse
-	349, // 511: nagi.v1.ProjectService.RestoreVolumeFile:output_type -> nagi.v1.VolumeFileOpResponse
-	328, // 512: nagi.v1.ProjectService.RenameVolumeFile:output_type -> nagi.v1.FileOpResult
-	329, // 513: nagi.v1.ProjectService.MoveVolumeFiles:output_type -> nagi.v1.FileOpEvent
-	329, // 514: nagi.v1.ProjectService.CopyVolumeFiles:output_type -> nagi.v1.FileOpEvent
-	329, // 515: nagi.v1.ProjectService.CompressVolumeFiles:output_type -> nagi.v1.FileOpEvent
-	329, // 516: nagi.v1.ProjectService.ExtractVolumeFile:output_type -> nagi.v1.FileOpEvent
-	330, // 517: nagi.v1.ProjectService.ListVolumeDirSizes:output_type -> nagi.v1.DirSizesResponse
-	346, // 518: nagi.v1.ProjectService.ListSnapshots:output_type -> nagi.v1.ListSnapshotsResponse
-	336, // 519: nagi.v1.ProjectService.CreateSnapshot:output_type -> nagi.v1.DeployEvent
-	336, // 520: nagi.v1.ProjectService.RestoreSnapshot:output_type -> nagi.v1.DeployEvent
-	346, // 521: nagi.v1.ProjectService.DeleteSnapshot:output_type -> nagi.v1.ListSnapshotsResponse
-	218, // 522: nagi.v1.ProjectService.GetBackupKey:output_type -> nagi.v1.GetBackupKeyResponse
-	219, // 523: nagi.v1.ProjectService.ListRegistries:output_type -> nagi.v1.RegistriesResponse
-	219, // 524: nagi.v1.ProjectService.LoginRegistry:output_type -> nagi.v1.RegistriesResponse
-	219, // 525: nagi.v1.ProjectService.LogoutRegistry:output_type -> nagi.v1.RegistriesResponse
-	350, // 526: nagi.v1.ProjectService.CheckImages:output_type -> nagi.v1.CheckImagesResponse
-	272, // 527: nagi.v1.AppService.GetPairing:output_type -> nagi.v1.GetPairingResponse
-	276, // 528: nagi.v1.AppService.Pair:output_type -> nagi.v1.PairResponse
-	278, // 529: nagi.v1.AppService.Challenge:output_type -> nagi.v1.AppChallengeResponse
-	280, // 530: nagi.v1.AppService.Token:output_type -> nagi.v1.AppTokenResponse
-	282, // 531: nagi.v1.AppService.Info:output_type -> nagi.v1.AppInfoResponse
-	284, // 532: nagi.v1.AppService.Logout:output_type -> nagi.v1.AppLogoutResponse
-	266, // 533: nagi.v1.AppService.ListApprovals:output_type -> nagi.v1.AppListApprovalsResponse
-	268, // 534: nagi.v1.AppService.Approve:output_type -> nagi.v1.AppApproveResponse
-	270, // 535: nagi.v1.AppService.Elevate:output_type -> nagi.v1.AppElevateResponse
-	324, // [324:536] is the sub-list for method output_type
-	112, // [112:324] is the sub-list for method input_type
+	285, // 136: nagi.v1.AuthService.GetNodeColumns:input_type -> nagi.v1.GetNodeColumnsRequest
+	286, // 137: nagi.v1.AuthService.SetNodeColumns:input_type -> nagi.v1.NodeColumns
+	260, // 138: nagi.v1.AuthService.CreateAppPairing:input_type -> nagi.v1.CreateAppPairingRequest
+	262, // 139: nagi.v1.AuthService.GetAppPairing:input_type -> nagi.v1.GetAppPairingRequest
+	136, // 140: nagi.v1.NodeService.ListNodes:input_type -> nagi.v1.ListNodesRequest
+	309, // 141: nagi.v1.NodeService.ListNodeDir:input_type -> nagi.v1.NodeFileRef
+	309, // 142: nagi.v1.NodeService.ReadNodeFile:input_type -> nagi.v1.NodeFileRef
+	310, // 143: nagi.v1.NodeService.WriteNodeFile:input_type -> nagi.v1.WriteNodeFileRequest
+	311, // 144: nagi.v1.NodeService.DeleteNodeFile:input_type -> nagi.v1.DeleteNodeFileRequest
+	309, // 145: nagi.v1.NodeService.CreateNodeDir:input_type -> nagi.v1.NodeFileRef
+	309, // 146: nagi.v1.NodeService.ListNodeFileBackups:input_type -> nagi.v1.NodeFileRef
+	312, // 147: nagi.v1.NodeService.RestoreNodeFileBackup:input_type -> nagi.v1.RestoreNodeFileBackupRequest
+	313, // 148: nagi.v1.NodeService.RenameNodeFile:input_type -> nagi.v1.NodeTransferRequest
+	313, // 149: nagi.v1.NodeService.MoveNodeFiles:input_type -> nagi.v1.NodeTransferRequest
+	313, // 150: nagi.v1.NodeService.CopyNodeFiles:input_type -> nagi.v1.NodeTransferRequest
+	314, // 151: nagi.v1.NodeService.CompressNodeFiles:input_type -> nagi.v1.NodeCompressRequest
+	315, // 152: nagi.v1.NodeService.ExtractNodeFile:input_type -> nagi.v1.NodeExtractRequest
+	316, // 153: nagi.v1.NodeService.ListNodeDirSizes:input_type -> nagi.v1.NodeDirSizesRequest
+	70,  // 154: nagi.v1.NodeService.ListNodePanels:input_type -> nagi.v1.ListNodePanelsRequest
+	76,  // 155: nagi.v1.NodeService.HandoverNodes:input_type -> nagi.v1.HandoverNodesRequest
+	79,  // 156: nagi.v1.NodeService.RemoveNodePanel:input_type -> nagi.v1.RemoveNodePanelRequest
+	47,  // 157: nagi.v1.NodeService.ListNodeReplicas:input_type -> nagi.v1.NodeRef
+	74,  // 158: nagi.v1.NodeService.DeleteNodeReplica:input_type -> nagi.v1.DeleteNodeReplicaRequest
+	58,  // 159: nagi.v1.NodeService.GetNodeMesh:input_type -> nagi.v1.GetNodeMeshRequest
+	59,  // 160: nagi.v1.NodeService.PingNodeMesh:input_type -> nagi.v1.PingNodeMeshRequest
+	59,  // 161: nagi.v1.NodeService.TestNodeMeshSpeed:input_type -> nagi.v1.PingNodeMeshRequest
+	60,  // 162: nagi.v1.NodeService.SetNodeMeshOptions:input_type -> nagi.v1.SetNodeMeshOptionsRequest
+	61,  // 163: nagi.v1.NodeService.GetPanelMesh:input_type -> nagi.v1.GetPanelMeshRequest
+	62,  // 164: nagi.v1.NodeService.UpgradeNode:input_type -> nagi.v1.UpgradeNodeRequest
+	63,  // 165: nagi.v1.NodeService.UpgradeAllNodes:input_type -> nagi.v1.UpgradeAllNodesRequest
+	66,  // 166: nagi.v1.NodeService.CancelNodeUpgrade:input_type -> nagi.v1.CancelNodeUpgradeRequest
+	64,  // 167: nagi.v1.NodeService.SetNodeUpdateChannel:input_type -> nagi.v1.SetNodeUpdateChannelRequest
+	47,  // 168: nagi.v1.NodeService.GetNodeMirrors:input_type -> nagi.v1.NodeRef
+	69,  // 169: nagi.v1.NodeService.SetNodeMirrors:input_type -> nagi.v1.SetNodeMirrorsRequest
+	47,  // 170: nagi.v1.NodeService.ReclaimNodeSnapshots:input_type -> nagi.v1.NodeRef
+	48,  // 171: nagi.v1.NodeService.SetNodeProjectsRoot:input_type -> nagi.v1.SetNodeProjectsRootRequest
+	49,  // 172: nagi.v1.NodeService.SetNodeReplicaDir:input_type -> nagi.v1.SetNodeReplicaDirRequest
+	57,  // 173: nagi.v1.NodeService.CreateEnrollCommand:input_type -> nagi.v1.CreateEnrollCommandRequest
+	54,  // 174: nagi.v1.NodeService.QueryNodeMetrics:input_type -> nagi.v1.QueryNodeMetricsRequest
+	47,  // 175: nagi.v1.NodeService.GetNodeStorage:input_type -> nagi.v1.NodeRef
+	55,  // 176: nagi.v1.NodeService.RemoveNode:input_type -> nagi.v1.RemoveNodeRequest
+	50,  // 177: nagi.v1.NodeService.ApproveNode:input_type -> nagi.v1.ApproveNodeRequest
+	52,  // 178: nagi.v1.NodeService.RenameNode:input_type -> nagi.v1.RenameNodeRequest
+	134, // 179: nagi.v1.NodeService.AdoptNodeContainer:input_type -> nagi.v1.AdoptNodeContainerRequest
+	129, // 180: nagi.v1.NodeService.AdoptStaleProject:input_type -> nagi.v1.AdoptStaleProjectRequest
+	131, // 181: nagi.v1.NodeService.ConfirmPendingHA:input_type -> nagi.v1.ConfirmPendingHARequest
+	126, // 182: nagi.v1.NodeService.SetNodeAlertRules:input_type -> nagi.v1.SetNodeAlertRulesRequest
+	309, // 183: nagi.v1.NodeService.InspectComposeDir:input_type -> nagi.v1.NodeFileRef
+	39,  // 184: nagi.v1.NodeService.SetNodeTags:input_type -> nagi.v1.SetNodeTagsRequest
+	45,  // 185: nagi.v1.NodeService.RenameNodeTag:input_type -> nagi.v1.RenameLabelRequest
+	41,  // 186: nagi.v1.NodeService.SetNodeGroup:input_type -> nagi.v1.SetNodeGroupRequest
+	45,  // 187: nagi.v1.NodeService.RenameNodeGroup:input_type -> nagi.v1.RenameLabelRequest
+	43,  // 188: nagi.v1.NodeService.SetNodeRelayPool:input_type -> nagi.v1.SetNodeRelayPoolRequest
+	248, // 189: nagi.v1.NodeService.IsolateNode:input_type -> nagi.v1.IsolateNodeRequest
+	248, // 190: nagi.v1.NodeService.UnisolateNode:input_type -> nagi.v1.IsolateNodeRequest
+	47,  // 191: nagi.v1.NodeService.ListNodeImages:input_type -> nagi.v1.NodeRef
+	36,  // 192: nagi.v1.NodeService.DeleteNodeImages:input_type -> nagi.v1.DeleteNodeImagesRequest
+	37,  // 193: nagi.v1.NodeService.PruneNodeImages:input_type -> nagi.v1.PruneNodeImagesRequest
+	38,  // 194: nagi.v1.NodeService.PullNodeImage:input_type -> nagi.v1.PullNodeImageRequest
+	35,  // 195: nagi.v1.NodeService.WatchNodeConnections:input_type -> nagi.v1.WatchNodeConnectionsRequest
+	120, // 196: nagi.v1.SettingsService.GetSettings:input_type -> nagi.v1.GetSettingsRequest
+	123, // 197: nagi.v1.SettingsService.UpdateSettings:input_type -> nagi.v1.UpdateSettingsRequest
+	121, // 198: nagi.v1.SettingsService.SetPanelDomain:input_type -> nagi.v1.SetPanelDomainApiRequest
+	119, // 199: nagi.v1.SettingsService.SetPanelName:input_type -> nagi.v1.SetPanelNameRequest
+	118, // 200: nagi.v1.SettingsService.SetMeshAutoRoute:input_type -> nagi.v1.SetMeshAutoRouteRequest
+	117, // 201: nagi.v1.SettingsService.SetPanelUpdateChannel:input_type -> nagi.v1.SetPanelUpdateChannelRequest
+	110, // 202: nagi.v1.SettingsService.GetAlertConfig:input_type -> nagi.v1.GetAlertConfigRequest
+	112, // 203: nagi.v1.SettingsService.UpdateAlertConfig:input_type -> nagi.v1.UpdateAlertConfigRequest
+	114, // 204: nagi.v1.SettingsService.TestAlertChannel:input_type -> nagi.v1.TestAlertChannelRequest
+	103, // 205: nagi.v1.SettingsService.CreateInvite:input_type -> nagi.v1.CreateInviteRequest
+	105, // 206: nagi.v1.SettingsService.ListInvites:input_type -> nagi.v1.ListInvitesRequest
+	108, // 207: nagi.v1.SettingsService.RevokeInvite:input_type -> nagi.v1.RevokeInviteRequest
+	148, // 208: nagi.v1.SettingsService.CreateStandbyCode:input_type -> nagi.v1.CreateStandbyCodeRequest
+	150, // 209: nagi.v1.SettingsService.GetStandbys:input_type -> nagi.v1.GetStandbysRequest
+	170, // 210: nagi.v1.SettingsService.RemoveStandby:input_type -> nagi.v1.RemoveStandbyRequest
+	172, // 211: nagi.v1.SettingsService.PromoteStandby:input_type -> nagi.v1.PromoteStandbyRequest
+	174, // 212: nagi.v1.SettingsService.CheckPanelUpdate:input_type -> nagi.v1.CheckPanelUpdateRequest
+	179, // 213: nagi.v1.SettingsService.UpdatePanel:input_type -> nagi.v1.UpdatePanelRequest
+	176, // 214: nagi.v1.SettingsService.GetPanelReleaseNotes:input_type -> nagi.v1.GetPanelReleaseNotesRequest
+	181, // 215: nagi.v1.SettingsService.GetUpdateStatus:input_type -> nagi.v1.GetUpdateStatusRequest
+	96,  // 216: nagi.v1.SettingsService.GetSecurity:input_type -> nagi.v1.GetSecurityRequest
+	98,  // 217: nagi.v1.SettingsService.BeginTOTP:input_type -> nagi.v1.BeginTOTPRequest
+	100, // 218: nagi.v1.SettingsService.EnableTOTP:input_type -> nagi.v1.EnableTOTPRequest
+	101, // 219: nagi.v1.SettingsService.DisableTOTP:input_type -> nagi.v1.DisableTOTPRequest
+	102, // 220: nagi.v1.SettingsService.SetEntrance:input_type -> nagi.v1.SetEntranceRequest
+	167, // 221: nagi.v1.SettingsService.ListActivity:input_type -> nagi.v1.ListActivityRequest
+	155, // 222: nagi.v1.SettingsService.ListUsers:input_type -> nagi.v1.ListUsersRequest
+	157, // 223: nagi.v1.SettingsService.CreateUser:input_type -> nagi.v1.CreateUserRequest
+	158, // 224: nagi.v1.SettingsService.UpdateUser:input_type -> nagi.v1.UpdateUserRequest
+	160, // 225: nagi.v1.SettingsService.DeleteUser:input_type -> nagi.v1.DeleteUserRequest
+	163, // 226: nagi.v1.SettingsService.ListSessions:input_type -> nagi.v1.ListSessionsRequest
+	165, // 227: nagi.v1.SettingsService.RevokeSession:input_type -> nagi.v1.RevokeSessionRequest
+	90,  // 228: nagi.v1.SettingsService.ListAccessTokens:input_type -> nagi.v1.ListAccessTokensRequest
+	92,  // 229: nagi.v1.SettingsService.CreateAccessToken:input_type -> nagi.v1.CreateAccessTokenRequest
+	94,  // 230: nagi.v1.SettingsService.RevokeAccessToken:input_type -> nagi.v1.RevokeAccessTokenRequest
+	225, // 231: nagi.v1.SettingsService.ListAuditEvents:input_type -> nagi.v1.ListAuditEventsRequest
+	227, // 232: nagi.v1.SettingsService.GetAuditEvent:input_type -> nagi.v1.GetAuditEventRequest
+	229, // 233: nagi.v1.SettingsService.ExportAuditEvents:input_type -> nagi.v1.ExportAuditEventsRequest
+	237, // 234: nagi.v1.SettingsService.GetSessionPolicy:input_type -> nagi.v1.GetSessionPolicyRequest
+	238, // 235: nagi.v1.SettingsService.SetSessionPolicy:input_type -> nagi.v1.SessionPolicy
+	239, // 236: nagi.v1.SettingsService.GetRecording:input_type -> nagi.v1.GetRecordingRequest
+	241, // 237: nagi.v1.SettingsService.GetAuditSettings:input_type -> nagi.v1.GetAuditSettingsRequest
+	242, // 238: nagi.v1.SettingsService.SetAuditSettings:input_type -> nagi.v1.AuditSettings
+	243, // 239: nagi.v1.SettingsService.TestAuditSink:input_type -> nagi.v1.AuditSink
+	246, // 240: nagi.v1.SettingsService.VerifyAudit:input_type -> nagi.v1.VerifyAuditRequest
+	254, // 241: nagi.v1.SettingsService.BeginPasskeyRegistration:input_type -> nagi.v1.BeginPasskeyRegistrationRequest
+	256, // 242: nagi.v1.SettingsService.AddPasskey:input_type -> nagi.v1.AddPasskeyRequest
+	257, // 243: nagi.v1.SettingsService.DeletePasskey:input_type -> nagi.v1.DeletePasskeyRequest
+	258, // 244: nagi.v1.SettingsService.GetAdminNetworks:input_type -> nagi.v1.GetAdminNetworksRequest
+	259, // 245: nagi.v1.SettingsService.SetAdminNetworks:input_type -> nagi.v1.AdminNetworks
+	83,  // 246: nagi.v1.SettingsService.ListRoles:input_type -> nagi.v1.ListRolesRequest
+	85,  // 247: nagi.v1.SettingsService.CreateRole:input_type -> nagi.v1.CreateRoleRequest
+	86,  // 248: nagi.v1.SettingsService.UpdateRole:input_type -> nagi.v1.UpdateRoleRequest
+	87,  // 249: nagi.v1.SettingsService.DeleteRole:input_type -> nagi.v1.DeleteRoleRequest
+	188, // 250: nagi.v1.ProjectService.ListProjects:input_type -> nagi.v1.ListProjectsRequest
+	190, // 251: nagi.v1.ProjectService.CreateProject:input_type -> nagi.v1.CreateProjectRequest
+	185, // 252: nagi.v1.ProjectService.GetProject:input_type -> nagi.v1.ProjectRef
+	191, // 253: nagi.v1.ProjectService.UpdateProjectSettings:input_type -> nagi.v1.UpdateProjectSettingsRequest
+	193, // 254: nagi.v1.ProjectService.SetProjectGroup:input_type -> nagi.v1.SetProjectGroupRequest
+	45,  // 255: nagi.v1.ProjectService.RenameProjectGroup:input_type -> nagi.v1.RenameLabelRequest
+	192, // 256: nagi.v1.ProjectService.SetProjectTags:input_type -> nagi.v1.SetProjectTagsRequest
+	45,  // 257: nagi.v1.ProjectService.RenameProjectTag:input_type -> nagi.v1.RenameLabelRequest
+	194, // 258: nagi.v1.ProjectService.SaveSharedEnv:input_type -> nagi.v1.SaveSharedEnvRequest
+	186, // 259: nagi.v1.ProjectService.DiscardSharedEnv:input_type -> nagi.v1.ProjectRevisionRef
+	196, // 260: nagi.v1.ProjectService.DeleteProject:input_type -> nagi.v1.DeleteProjectRequest
+	200, // 261: nagi.v1.ProjectService.AddContainer:input_type -> nagi.v1.AddContainerRequest
+	199, // 262: nagi.v1.ProjectService.ImportComposeDir:input_type -> nagi.v1.ImportComposeDirRequest
+	201, // 263: nagi.v1.ProjectService.DeleteContainer:input_type -> nagi.v1.DeleteContainerApiRequest
+	317, // 264: nagi.v1.ProjectService.ControlContainer:input_type -> nagi.v1.ControlContainerRequest
+	318, // 265: nagi.v1.ProjectService.ControlService:input_type -> nagi.v1.ControlServiceRequest
+	202, // 266: nagi.v1.ProjectService.SaveDraft:input_type -> nagi.v1.SaveDraftRequest
+	187, // 267: nagi.v1.ProjectService.DiscardDraft:input_type -> nagi.v1.ContainerRevisionRef
+	204, // 268: nagi.v1.ProjectService.Deploy:input_type -> nagi.v1.DeployRequest
+	319, // 269: nagi.v1.ProjectService.ListVersions:input_type -> nagi.v1.ContainerRef
+	319, // 270: nagi.v1.ProjectService.ListContainerEvents:input_type -> nagi.v1.ContainerRef
+	222, // 271: nagi.v1.ProjectService.ListProjectEvents:input_type -> nagi.v1.ListProjectEventsRequest
+	206, // 272: nagi.v1.ProjectService.Rollback:input_type -> nagi.v1.RollbackRequest
+	185, // 273: nagi.v1.ProjectService.ListDeployments:input_type -> nagi.v1.ProjectRef
+	208, // 274: nagi.v1.ProjectService.RestoreDeployment:input_type -> nagi.v1.RestoreDeploymentRequest
+	209, // 275: nagi.v1.ProjectService.StreamLogs:input_type -> nagi.v1.StreamLogsApiRequest
+	210, // 276: nagi.v1.ProjectService.SaveRoute:input_type -> nagi.v1.SaveRouteRequest
+	211, // 277: nagi.v1.ProjectService.DeleteRoute:input_type -> nagi.v1.DeleteRouteRequest
+	214, // 278: nagi.v1.ProjectService.CheckDomains:input_type -> nagi.v1.CheckDomainsRequest
+	212, // 279: nagi.v1.ProjectService.RetryDomainCert:input_type -> nagi.v1.RetryDomainCertRequest
+	138, // 280: nagi.v1.ProjectService.SetBackupNodes:input_type -> nagi.v1.SetBackupNodesRequest
+	143, // 281: nagi.v1.ProjectService.SetContainerDisplayName:input_type -> nagi.v1.SetContainerDisplayNameRequest
+	141, // 282: nagi.v1.ProjectService.SetContainerAlertRules:input_type -> nagi.v1.SetContainerAlertRulesRequest
+	142, // 283: nagi.v1.ProjectService.SetContainerSnapshotSchedule:input_type -> nagi.v1.SetContainerSnapshotScheduleRequest
+	140, // 284: nagi.v1.ProjectService.SyncBackup:input_type -> nagi.v1.BackupNodeRef
+	140, // 285: nagi.v1.ProjectService.StopBackupSync:input_type -> nagi.v1.BackupNodeRef
+	140, // 286: nagi.v1.ProjectService.ListBackupSnapshots:input_type -> nagi.v1.BackupNodeRef
+	139, // 287: nagi.v1.ProjectService.SetBackupReplicaDir:input_type -> nagi.v1.SetBackupReplicaDirRequest
+	146, // 288: nagi.v1.ProjectService.RestoreFromBackup:input_type -> nagi.v1.RestoreFromBackupRequest
+	147, // 289: nagi.v1.ProjectService.MigrateContainer:input_type -> nagi.v1.MoveContainerRequest
+	147, // 290: nagi.v1.ProjectService.RedeployElsewhere:input_type -> nagi.v1.MoveContainerRequest
+	144, // 291: nagi.v1.ProjectService.SetFailover:input_type -> nagi.v1.SetFailoverApiRequest
+	319, // 292: nagi.v1.ProjectService.ClearFailover:input_type -> nagi.v1.ContainerRef
+	145, // 293: nagi.v1.ProjectService.ChangeWitness:input_type -> nagi.v1.ChangeWitnessRequest
+	319, // 294: nagi.v1.ProjectService.ConfirmTakeover:input_type -> nagi.v1.ContainerRef
+	184, // 295: nagi.v1.ProjectService.ConnectProject:input_type -> nagi.v1.ConnectProjectRequest
+	184, // 296: nagi.v1.ProjectService.DisconnectProject:input_type -> nagi.v1.ConnectProjectRequest
+	319, // 297: nagi.v1.ProjectService.ListVolumes:input_type -> nagi.v1.ContainerRef
+	320, // 298: nagi.v1.ProjectService.ListVolumeFiles:input_type -> nagi.v1.VolumeFileRef
+	320, // 299: nagi.v1.ProjectService.DeleteVolumeFile:input_type -> nagi.v1.VolumeFileRef
+	320, // 300: nagi.v1.ProjectService.CreateVolumeDir:input_type -> nagi.v1.VolumeFileRef
+	320, // 301: nagi.v1.ProjectService.RestoreVolumeFile:input_type -> nagi.v1.VolumeFileRef
+	321, // 302: nagi.v1.ProjectService.RenameVolumeFile:input_type -> nagi.v1.VolumeTransferRequest
+	321, // 303: nagi.v1.ProjectService.MoveVolumeFiles:input_type -> nagi.v1.VolumeTransferRequest
+	321, // 304: nagi.v1.ProjectService.CopyVolumeFiles:input_type -> nagi.v1.VolumeTransferRequest
+	322, // 305: nagi.v1.ProjectService.CompressVolumeFiles:input_type -> nagi.v1.VolumeCompressRequest
+	323, // 306: nagi.v1.ProjectService.ExtractVolumeFile:input_type -> nagi.v1.VolumeExtractRequest
+	324, // 307: nagi.v1.ProjectService.ListVolumeDirSizes:input_type -> nagi.v1.VolumeDirSizesRequest
+	319, // 308: nagi.v1.ProjectService.ListSnapshots:input_type -> nagi.v1.ContainerRef
+	319, // 309: nagi.v1.ProjectService.CreateSnapshot:input_type -> nagi.v1.ContainerRef
+	325, // 310: nagi.v1.ProjectService.RestoreSnapshot:input_type -> nagi.v1.RestoreSnapshotRequest
+	325, // 311: nagi.v1.ProjectService.DeleteSnapshot:input_type -> nagi.v1.RestoreSnapshotRequest
+	319, // 312: nagi.v1.ProjectService.GetBackupKey:input_type -> nagi.v1.ContainerRef
+	185, // 313: nagi.v1.ProjectService.ListRegistries:input_type -> nagi.v1.ProjectRef
+	220, // 314: nagi.v1.ProjectService.LoginRegistry:input_type -> nagi.v1.LoginRegistryApiRequest
+	221, // 315: nagi.v1.ProjectService.LogoutRegistry:input_type -> nagi.v1.LogoutRegistryRequest
+	185, // 316: nagi.v1.ProjectService.CheckImages:input_type -> nagi.v1.ProjectRef
+	271, // 317: nagi.v1.AppService.GetPairing:input_type -> nagi.v1.GetPairingRequest
+	275, // 318: nagi.v1.AppService.Pair:input_type -> nagi.v1.PairRequest
+	277, // 319: nagi.v1.AppService.Challenge:input_type -> nagi.v1.AppChallengeRequest
+	279, // 320: nagi.v1.AppService.Token:input_type -> nagi.v1.AppTokenRequest
+	281, // 321: nagi.v1.AppService.Info:input_type -> nagi.v1.AppInfoRequest
+	283, // 322: nagi.v1.AppService.Logout:input_type -> nagi.v1.AppLogoutRequest
+	264, // 323: nagi.v1.AppService.ListApprovals:input_type -> nagi.v1.AppListApprovalsRequest
+	267, // 324: nagi.v1.AppService.Approve:input_type -> nagi.v1.AppApproveRequest
+	269, // 325: nagi.v1.AppService.Elevate:input_type -> nagi.v1.AppElevateRequest
+	1,   // 326: nagi.v1.SetupService.GetSetupState:output_type -> nagi.v1.GetSetupStateResponse
+	3,   // 327: nagi.v1.SetupService.Setup:output_type -> nagi.v1.SetupResponse
+	11,  // 328: nagi.v1.AuthService.Login:output_type -> nagi.v1.LoginResponse
+	13,  // 329: nagi.v1.AuthService.Logout:output_type -> nagi.v1.LogoutResponse
+	15,  // 330: nagi.v1.AuthService.Me:output_type -> nagi.v1.MeResponse
+	17,  // 331: nagi.v1.AuthService.Elevate:output_type -> nagi.v1.ElevateResponse
+	19,  // 332: nagi.v1.AuthService.BeginPhoneApproval:output_type -> nagi.v1.PhoneApproval
+	21,  // 333: nagi.v1.AuthService.GetPhoneApproval:output_type -> nagi.v1.GetPhoneApprovalResponse
+	19,  // 334: nagi.v1.AuthService.BeginLoginApproval:output_type -> nagi.v1.PhoneApproval
+	24,  // 335: nagi.v1.AuthService.CompleteLoginApproval:output_type -> nagi.v1.CompleteLoginApprovalResponse
+	10,  // 336: nagi.v1.AuthService.ChangePassword:output_type -> nagi.v1.ChangePasswordResponse
+	28,  // 337: nagi.v1.AuthService.SetLanguage:output_type -> nagi.v1.SetLanguageResponse
+	26,  // 338: nagi.v1.AuthService.UpdateProfile:output_type -> nagi.v1.UpdateProfileResponse
+	5,   // 339: nagi.v1.AuthService.GetOAuthRequest:output_type -> nagi.v1.GetOAuthRequestResponse
+	7,   // 340: nagi.v1.AuthService.ApproveOAuth:output_type -> nagi.v1.ApproveOAuthResponse
+	232, // 341: nagi.v1.AuthService.RegisterSessionKey:output_type -> nagi.v1.RegisterSessionKeyResponse
+	234, // 342: nagi.v1.AuthService.RotateSession:output_type -> nagi.v1.RotateSessionResponse
+	236, // 343: nagi.v1.AuthService.Reverify:output_type -> nagi.v1.ReverifyResponse
+	252, // 344: nagi.v1.AuthService.BeginPasskeyLogin:output_type -> nagi.v1.PasskeyChallenge
+	11,  // 345: nagi.v1.AuthService.PasskeyLogin:output_type -> nagi.v1.LoginResponse
+	30,  // 346: nagi.v1.AuthService.GetProjectOrder:output_type -> nagi.v1.ProjectOrder
+	31,  // 347: nagi.v1.AuthService.SetProjectOrder:output_type -> nagi.v1.SetProjectOrderResponse
+	33,  // 348: nagi.v1.AuthService.GetNodeOrder:output_type -> nagi.v1.NodeOrder
+	34,  // 349: nagi.v1.AuthService.SetNodeOrder:output_type -> nagi.v1.SetNodeOrderResponse
+	286, // 350: nagi.v1.AuthService.GetNodeColumns:output_type -> nagi.v1.NodeColumns
+	287, // 351: nagi.v1.AuthService.SetNodeColumns:output_type -> nagi.v1.SetNodeColumnsResponse
+	261, // 352: nagi.v1.AuthService.CreateAppPairing:output_type -> nagi.v1.CreateAppPairingResponse
+	263, // 353: nagi.v1.AuthService.GetAppPairing:output_type -> nagi.v1.GetAppPairingResponse
+	137, // 354: nagi.v1.NodeService.ListNodes:output_type -> nagi.v1.ListNodesResponse
+	326, // 355: nagi.v1.NodeService.ListNodeDir:output_type -> nagi.v1.ListNodeDirResponse
+	327, // 356: nagi.v1.NodeService.ReadNodeFile:output_type -> nagi.v1.ReadNodeFileResponse
+	328, // 357: nagi.v1.NodeService.WriteNodeFile:output_type -> nagi.v1.WriteNodeFileResponse
+	329, // 358: nagi.v1.NodeService.DeleteNodeFile:output_type -> nagi.v1.NodeFileOpResponse
+	329, // 359: nagi.v1.NodeService.CreateNodeDir:output_type -> nagi.v1.NodeFileOpResponse
+	330, // 360: nagi.v1.NodeService.ListNodeFileBackups:output_type -> nagi.v1.ListNodeFileBackupsResponse
+	328, // 361: nagi.v1.NodeService.RestoreNodeFileBackup:output_type -> nagi.v1.WriteNodeFileResponse
+	331, // 362: nagi.v1.NodeService.RenameNodeFile:output_type -> nagi.v1.FileOpResult
+	332, // 363: nagi.v1.NodeService.MoveNodeFiles:output_type -> nagi.v1.FileOpEvent
+	332, // 364: nagi.v1.NodeService.CopyNodeFiles:output_type -> nagi.v1.FileOpEvent
+	332, // 365: nagi.v1.NodeService.CompressNodeFiles:output_type -> nagi.v1.FileOpEvent
+	332, // 366: nagi.v1.NodeService.ExtractNodeFile:output_type -> nagi.v1.FileOpEvent
+	333, // 367: nagi.v1.NodeService.ListNodeDirSizes:output_type -> nagi.v1.DirSizesResponse
+	71,  // 368: nagi.v1.NodeService.ListNodePanels:output_type -> nagi.v1.ListNodePanelsResponse
+	77,  // 369: nagi.v1.NodeService.HandoverNodes:output_type -> nagi.v1.HandoverNodesResponse
+	80,  // 370: nagi.v1.NodeService.RemoveNodePanel:output_type -> nagi.v1.RemoveNodePanelResponse
+	72,  // 371: nagi.v1.NodeService.ListNodeReplicas:output_type -> nagi.v1.ListNodeReplicasResponse
+	75,  // 372: nagi.v1.NodeService.DeleteNodeReplica:output_type -> nagi.v1.DeleteNodeReplicaResponse
+	334, // 373: nagi.v1.NodeService.GetNodeMesh:output_type -> nagi.v1.MeshStatus
+	335, // 374: nagi.v1.NodeService.PingNodeMesh:output_type -> nagi.v1.MeshPingResponse
+	336, // 375: nagi.v1.NodeService.TestNodeMeshSpeed:output_type -> nagi.v1.MeshSpeedResponse
+	292, // 376: nagi.v1.NodeService.SetNodeMeshOptions:output_type -> nagi.v1.MeshOptions
+	334, // 377: nagi.v1.NodeService.GetPanelMesh:output_type -> nagi.v1.MeshStatus
+	337, // 378: nagi.v1.NodeService.UpgradeNode:output_type -> nagi.v1.UpgradeResponse
+	68,  // 379: nagi.v1.NodeService.UpgradeAllNodes:output_type -> nagi.v1.UpgradeAllNodesResponse
+	67,  // 380: nagi.v1.NodeService.CancelNodeUpgrade:output_type -> nagi.v1.CancelNodeUpgradeResponse
+	65,  // 381: nagi.v1.NodeService.SetNodeUpdateChannel:output_type -> nagi.v1.SetNodeUpdateChannelResponse
+	338, // 382: nagi.v1.NodeService.GetNodeMirrors:output_type -> nagi.v1.Mirrors
+	338, // 383: nagi.v1.NodeService.SetNodeMirrors:output_type -> nagi.v1.Mirrors
+	339, // 384: nagi.v1.NodeService.ReclaimNodeSnapshots:output_type -> nagi.v1.DeployEvent
+	340, // 385: nagi.v1.NodeService.SetNodeProjectsRoot:output_type -> nagi.v1.SetProjectsRootResponse
+	339, // 386: nagi.v1.NodeService.SetNodeReplicaDir:output_type -> nagi.v1.DeployEvent
+	81,  // 387: nagi.v1.NodeService.CreateEnrollCommand:output_type -> nagi.v1.CreateEnrollCommandResponse
+	341, // 388: nagi.v1.NodeService.QueryNodeMetrics:output_type -> nagi.v1.QueryMetricsResponse
+	342, // 389: nagi.v1.NodeService.GetNodeStorage:output_type -> nagi.v1.NodeStorage
+	56,  // 390: nagi.v1.NodeService.RemoveNode:output_type -> nagi.v1.RemoveNodeResponse
+	51,  // 391: nagi.v1.NodeService.ApproveNode:output_type -> nagi.v1.ApproveNodeResponse
+	53,  // 392: nagi.v1.NodeService.RenameNode:output_type -> nagi.v1.RenameNodeResponse
+	135, // 393: nagi.v1.NodeService.AdoptNodeContainer:output_type -> nagi.v1.AdoptNodeContainerResponse
+	130, // 394: nagi.v1.NodeService.AdoptStaleProject:output_type -> nagi.v1.AdoptStaleProjectResponse
+	132, // 395: nagi.v1.NodeService.ConfirmPendingHA:output_type -> nagi.v1.ConfirmPendingHAResponse
+	127, // 396: nagi.v1.NodeService.SetNodeAlertRules:output_type -> nagi.v1.SetNodeAlertRulesResponse
+	198, // 397: nagi.v1.NodeService.InspectComposeDir:output_type -> nagi.v1.ComposeDirPreview
+	40,  // 398: nagi.v1.NodeService.SetNodeTags:output_type -> nagi.v1.SetNodeTagsResponse
+	46,  // 399: nagi.v1.NodeService.RenameNodeTag:output_type -> nagi.v1.RenameLabelResponse
+	42,  // 400: nagi.v1.NodeService.SetNodeGroup:output_type -> nagi.v1.SetNodeGroupResponse
+	46,  // 401: nagi.v1.NodeService.RenameNodeGroup:output_type -> nagi.v1.RenameLabelResponse
+	44,  // 402: nagi.v1.NodeService.SetNodeRelayPool:output_type -> nagi.v1.SetNodeRelayPoolResponse
+	249, // 403: nagi.v1.NodeService.IsolateNode:output_type -> nagi.v1.IsolateNodeResponse
+	249, // 404: nagi.v1.NodeService.UnisolateNode:output_type -> nagi.v1.IsolateNodeResponse
+	343, // 405: nagi.v1.NodeService.ListNodeImages:output_type -> nagi.v1.NodeImages
+	344, // 406: nagi.v1.NodeService.DeleteNodeImages:output_type -> nagi.v1.DeleteImagesResponse
+	345, // 407: nagi.v1.NodeService.PruneNodeImages:output_type -> nagi.v1.PruneImagesResponse
+	346, // 408: nagi.v1.NodeService.PullNodeImage:output_type -> nagi.v1.ImagePullEvent
+	347, // 409: nagi.v1.NodeService.WatchNodeConnections:output_type -> nagi.v1.ConnectionSnapshot
+	122, // 410: nagi.v1.SettingsService.GetSettings:output_type -> nagi.v1.GetSettingsResponse
+	124, // 411: nagi.v1.SettingsService.UpdateSettings:output_type -> nagi.v1.UpdateSettingsResponse
+	124, // 412: nagi.v1.SettingsService.SetPanelDomain:output_type -> nagi.v1.UpdateSettingsResponse
+	124, // 413: nagi.v1.SettingsService.SetPanelName:output_type -> nagi.v1.UpdateSettingsResponse
+	124, // 414: nagi.v1.SettingsService.SetMeshAutoRoute:output_type -> nagi.v1.UpdateSettingsResponse
+	124, // 415: nagi.v1.SettingsService.SetPanelUpdateChannel:output_type -> nagi.v1.UpdateSettingsResponse
+	111, // 416: nagi.v1.SettingsService.GetAlertConfig:output_type -> nagi.v1.GetAlertConfigResponse
+	113, // 417: nagi.v1.SettingsService.UpdateAlertConfig:output_type -> nagi.v1.UpdateAlertConfigResponse
+	115, // 418: nagi.v1.SettingsService.TestAlertChannel:output_type -> nagi.v1.TestAlertChannelResponse
+	104, // 419: nagi.v1.SettingsService.CreateInvite:output_type -> nagi.v1.CreateInviteResponse
+	107, // 420: nagi.v1.SettingsService.ListInvites:output_type -> nagi.v1.ListInvitesResponse
+	109, // 421: nagi.v1.SettingsService.RevokeInvite:output_type -> nagi.v1.RevokeInviteResponse
+	149, // 422: nagi.v1.SettingsService.CreateStandbyCode:output_type -> nagi.v1.CreateStandbyCodeResponse
+	151, // 423: nagi.v1.SettingsService.GetStandbys:output_type -> nagi.v1.GetStandbysResponse
+	171, // 424: nagi.v1.SettingsService.RemoveStandby:output_type -> nagi.v1.RemoveStandbyResponse
+	173, // 425: nagi.v1.SettingsService.PromoteStandby:output_type -> nagi.v1.PromoteStandbyResponse
+	175, // 426: nagi.v1.SettingsService.CheckPanelUpdate:output_type -> nagi.v1.CheckPanelUpdateResponse
+	180, // 427: nagi.v1.SettingsService.UpdatePanel:output_type -> nagi.v1.UpdatePanelResponse
+	177, // 428: nagi.v1.SettingsService.GetPanelReleaseNotes:output_type -> nagi.v1.GetPanelReleaseNotesResponse
+	183, // 429: nagi.v1.SettingsService.GetUpdateStatus:output_type -> nagi.v1.GetUpdateStatusResponse
+	97,  // 430: nagi.v1.SettingsService.GetSecurity:output_type -> nagi.v1.Security
+	99,  // 431: nagi.v1.SettingsService.BeginTOTP:output_type -> nagi.v1.BeginTOTPResponse
+	97,  // 432: nagi.v1.SettingsService.EnableTOTP:output_type -> nagi.v1.Security
+	97,  // 433: nagi.v1.SettingsService.DisableTOTP:output_type -> nagi.v1.Security
+	97,  // 434: nagi.v1.SettingsService.SetEntrance:output_type -> nagi.v1.Security
+	169, // 435: nagi.v1.SettingsService.ListActivity:output_type -> nagi.v1.ListActivityResponse
+	156, // 436: nagi.v1.SettingsService.ListUsers:output_type -> nagi.v1.ListUsersResponse
+	153, // 437: nagi.v1.SettingsService.CreateUser:output_type -> nagi.v1.PanelUser
+	159, // 438: nagi.v1.SettingsService.UpdateUser:output_type -> nagi.v1.UpdateUserResponse
+	161, // 439: nagi.v1.SettingsService.DeleteUser:output_type -> nagi.v1.DeleteUserResponse
+	164, // 440: nagi.v1.SettingsService.ListSessions:output_type -> nagi.v1.ListSessionsResponse
+	166, // 441: nagi.v1.SettingsService.RevokeSession:output_type -> nagi.v1.RevokeSessionResponse
+	91,  // 442: nagi.v1.SettingsService.ListAccessTokens:output_type -> nagi.v1.ListAccessTokensResponse
+	93,  // 443: nagi.v1.SettingsService.CreateAccessToken:output_type -> nagi.v1.CreateAccessTokenResponse
+	95,  // 444: nagi.v1.SettingsService.RevokeAccessToken:output_type -> nagi.v1.RevokeAccessTokenResponse
+	226, // 445: nagi.v1.SettingsService.ListAuditEvents:output_type -> nagi.v1.ListAuditEventsResponse
+	228, // 446: nagi.v1.SettingsService.GetAuditEvent:output_type -> nagi.v1.GetAuditEventResponse
+	230, // 447: nagi.v1.SettingsService.ExportAuditEvents:output_type -> nagi.v1.ExportAuditEventsChunk
+	238, // 448: nagi.v1.SettingsService.GetSessionPolicy:output_type -> nagi.v1.SessionPolicy
+	238, // 449: nagi.v1.SettingsService.SetSessionPolicy:output_type -> nagi.v1.SessionPolicy
+	240, // 450: nagi.v1.SettingsService.GetRecording:output_type -> nagi.v1.RecordingChunk
+	242, // 451: nagi.v1.SettingsService.GetAuditSettings:output_type -> nagi.v1.AuditSettings
+	242, // 452: nagi.v1.SettingsService.SetAuditSettings:output_type -> nagi.v1.AuditSettings
+	245, // 453: nagi.v1.SettingsService.TestAuditSink:output_type -> nagi.v1.TestAuditSinkResponse
+	247, // 454: nagi.v1.SettingsService.VerifyAudit:output_type -> nagi.v1.AuditChainStatus
+	255, // 455: nagi.v1.SettingsService.BeginPasskeyRegistration:output_type -> nagi.v1.BeginPasskeyRegistrationResponse
+	97,  // 456: nagi.v1.SettingsService.AddPasskey:output_type -> nagi.v1.Security
+	97,  // 457: nagi.v1.SettingsService.DeletePasskey:output_type -> nagi.v1.Security
+	259, // 458: nagi.v1.SettingsService.GetAdminNetworks:output_type -> nagi.v1.AdminNetworks
+	259, // 459: nagi.v1.SettingsService.SetAdminNetworks:output_type -> nagi.v1.AdminNetworks
+	84,  // 460: nagi.v1.SettingsService.ListRoles:output_type -> nagi.v1.ListRolesResponse
+	82,  // 461: nagi.v1.SettingsService.CreateRole:output_type -> nagi.v1.Role
+	82,  // 462: nagi.v1.SettingsService.UpdateRole:output_type -> nagi.v1.Role
+	88,  // 463: nagi.v1.SettingsService.DeleteRole:output_type -> nagi.v1.DeleteRoleResponse
+	189, // 464: nagi.v1.ProjectService.ListProjects:output_type -> nagi.v1.ListProjectsResponse
+	305, // 465: nagi.v1.ProjectService.CreateProject:output_type -> nagi.v1.Project
+	301, // 466: nagi.v1.ProjectService.GetProject:output_type -> nagi.v1.ProjectSummary
+	305, // 467: nagi.v1.ProjectService.UpdateProjectSettings:output_type -> nagi.v1.Project
+	305, // 468: nagi.v1.ProjectService.SetProjectGroup:output_type -> nagi.v1.Project
+	46,  // 469: nagi.v1.ProjectService.RenameProjectGroup:output_type -> nagi.v1.RenameLabelResponse
+	305, // 470: nagi.v1.ProjectService.SetProjectTags:output_type -> nagi.v1.Project
+	46,  // 471: nagi.v1.ProjectService.RenameProjectTag:output_type -> nagi.v1.RenameLabelResponse
+	195, // 472: nagi.v1.ProjectService.SaveSharedEnv:output_type -> nagi.v1.SaveSharedEnvResponse
+	305, // 473: nagi.v1.ProjectService.DiscardSharedEnv:output_type -> nagi.v1.Project
+	197, // 474: nagi.v1.ProjectService.DeleteProject:output_type -> nagi.v1.DeleteProjectResponse
+	305, // 475: nagi.v1.ProjectService.AddContainer:output_type -> nagi.v1.Project
+	305, // 476: nagi.v1.ProjectService.ImportComposeDir:output_type -> nagi.v1.Project
+	305, // 477: nagi.v1.ProjectService.DeleteContainer:output_type -> nagi.v1.Project
+	339, // 478: nagi.v1.ProjectService.ControlContainer:output_type -> nagi.v1.DeployEvent
+	339, // 479: nagi.v1.ProjectService.ControlService:output_type -> nagi.v1.DeployEvent
+	305, // 480: nagi.v1.ProjectService.SaveDraft:output_type -> nagi.v1.Project
+	305, // 481: nagi.v1.ProjectService.DiscardDraft:output_type -> nagi.v1.Project
+	339, // 482: nagi.v1.ProjectService.Deploy:output_type -> nagi.v1.DeployEvent
+	205, // 483: nagi.v1.ProjectService.ListVersions:output_type -> nagi.v1.ListVersionsResponse
+	169, // 484: nagi.v1.ProjectService.ListContainerEvents:output_type -> nagi.v1.ListActivityResponse
+	169, // 485: nagi.v1.ProjectService.ListProjectEvents:output_type -> nagi.v1.ListActivityResponse
+	339, // 486: nagi.v1.ProjectService.Rollback:output_type -> nagi.v1.DeployEvent
+	207, // 487: nagi.v1.ProjectService.ListDeployments:output_type -> nagi.v1.ListDeploymentsResponse
+	339, // 488: nagi.v1.ProjectService.RestoreDeployment:output_type -> nagi.v1.DeployEvent
+	348, // 489: nagi.v1.ProjectService.StreamLogs:output_type -> nagi.v1.LogLine
+	305, // 490: nagi.v1.ProjectService.SaveRoute:output_type -> nagi.v1.Project
+	305, // 491: nagi.v1.ProjectService.DeleteRoute:output_type -> nagi.v1.Project
+	215, // 492: nagi.v1.ProjectService.CheckDomains:output_type -> nagi.v1.CheckDomainsResponse
+	213, // 493: nagi.v1.ProjectService.RetryDomainCert:output_type -> nagi.v1.RetryDomainCertResponse
+	305, // 494: nagi.v1.ProjectService.SetBackupNodes:output_type -> nagi.v1.Project
+	305, // 495: nagi.v1.ProjectService.SetContainerDisplayName:output_type -> nagi.v1.Project
+	305, // 496: nagi.v1.ProjectService.SetContainerAlertRules:output_type -> nagi.v1.Project
+	305, // 497: nagi.v1.ProjectService.SetContainerSnapshotSchedule:output_type -> nagi.v1.Project
+	305, // 498: nagi.v1.ProjectService.SyncBackup:output_type -> nagi.v1.Project
+	305, // 499: nagi.v1.ProjectService.StopBackupSync:output_type -> nagi.v1.Project
+	349, // 500: nagi.v1.ProjectService.ListBackupSnapshots:output_type -> nagi.v1.ListSnapshotsResponse
+	339, // 501: nagi.v1.ProjectService.SetBackupReplicaDir:output_type -> nagi.v1.DeployEvent
+	339, // 502: nagi.v1.ProjectService.RestoreFromBackup:output_type -> nagi.v1.DeployEvent
+	339, // 503: nagi.v1.ProjectService.MigrateContainer:output_type -> nagi.v1.DeployEvent
+	339, // 504: nagi.v1.ProjectService.RedeployElsewhere:output_type -> nagi.v1.DeployEvent
+	305, // 505: nagi.v1.ProjectService.SetFailover:output_type -> nagi.v1.Project
+	305, // 506: nagi.v1.ProjectService.ClearFailover:output_type -> nagi.v1.Project
+	305, // 507: nagi.v1.ProjectService.ChangeWitness:output_type -> nagi.v1.Project
+	305, // 508: nagi.v1.ProjectService.ConfirmTakeover:output_type -> nagi.v1.Project
+	305, // 509: nagi.v1.ProjectService.ConnectProject:output_type -> nagi.v1.Project
+	305, // 510: nagi.v1.ProjectService.DisconnectProject:output_type -> nagi.v1.Project
+	350, // 511: nagi.v1.ProjectService.ListVolumes:output_type -> nagi.v1.ListVolumesResponse
+	351, // 512: nagi.v1.ProjectService.ListVolumeFiles:output_type -> nagi.v1.ListVolumeFilesResponse
+	352, // 513: nagi.v1.ProjectService.DeleteVolumeFile:output_type -> nagi.v1.VolumeFileOpResponse
+	352, // 514: nagi.v1.ProjectService.CreateVolumeDir:output_type -> nagi.v1.VolumeFileOpResponse
+	352, // 515: nagi.v1.ProjectService.RestoreVolumeFile:output_type -> nagi.v1.VolumeFileOpResponse
+	331, // 516: nagi.v1.ProjectService.RenameVolumeFile:output_type -> nagi.v1.FileOpResult
+	332, // 517: nagi.v1.ProjectService.MoveVolumeFiles:output_type -> nagi.v1.FileOpEvent
+	332, // 518: nagi.v1.ProjectService.CopyVolumeFiles:output_type -> nagi.v1.FileOpEvent
+	332, // 519: nagi.v1.ProjectService.CompressVolumeFiles:output_type -> nagi.v1.FileOpEvent
+	332, // 520: nagi.v1.ProjectService.ExtractVolumeFile:output_type -> nagi.v1.FileOpEvent
+	333, // 521: nagi.v1.ProjectService.ListVolumeDirSizes:output_type -> nagi.v1.DirSizesResponse
+	349, // 522: nagi.v1.ProjectService.ListSnapshots:output_type -> nagi.v1.ListSnapshotsResponse
+	339, // 523: nagi.v1.ProjectService.CreateSnapshot:output_type -> nagi.v1.DeployEvent
+	339, // 524: nagi.v1.ProjectService.RestoreSnapshot:output_type -> nagi.v1.DeployEvent
+	349, // 525: nagi.v1.ProjectService.DeleteSnapshot:output_type -> nagi.v1.ListSnapshotsResponse
+	218, // 526: nagi.v1.ProjectService.GetBackupKey:output_type -> nagi.v1.GetBackupKeyResponse
+	219, // 527: nagi.v1.ProjectService.ListRegistries:output_type -> nagi.v1.RegistriesResponse
+	219, // 528: nagi.v1.ProjectService.LoginRegistry:output_type -> nagi.v1.RegistriesResponse
+	219, // 529: nagi.v1.ProjectService.LogoutRegistry:output_type -> nagi.v1.RegistriesResponse
+	353, // 530: nagi.v1.ProjectService.CheckImages:output_type -> nagi.v1.CheckImagesResponse
+	272, // 531: nagi.v1.AppService.GetPairing:output_type -> nagi.v1.GetPairingResponse
+	276, // 532: nagi.v1.AppService.Pair:output_type -> nagi.v1.PairResponse
+	278, // 533: nagi.v1.AppService.Challenge:output_type -> nagi.v1.AppChallengeResponse
+	280, // 534: nagi.v1.AppService.Token:output_type -> nagi.v1.AppTokenResponse
+	282, // 535: nagi.v1.AppService.Info:output_type -> nagi.v1.AppInfoResponse
+	284, // 536: nagi.v1.AppService.Logout:output_type -> nagi.v1.AppLogoutResponse
+	266, // 537: nagi.v1.AppService.ListApprovals:output_type -> nagi.v1.AppListApprovalsResponse
+	268, // 538: nagi.v1.AppService.Approve:output_type -> nagi.v1.AppApproveResponse
+	270, // 539: nagi.v1.AppService.Elevate:output_type -> nagi.v1.AppElevateResponse
+	326, // [326:540] is the sub-list for method output_type
+	112, // [112:326] is the sub-list for method input_type
 	112, // [112:112] is the sub-list for extension type_name
 	112, // [112:112] is the sub-list for extension extendee
 	0,   // [0:112] is the sub-list for field type_name
@@ -18626,7 +18756,7 @@ func file_nagi_v1_api_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nagi_v1_api_proto_rawDesc), len(file_nagi_v1_api_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   287,
+			NumMessages:   290,
 			NumExtensions: 0,
 			NumServices:   6,
 		},

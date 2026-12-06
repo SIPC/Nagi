@@ -14,6 +14,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### Improvements
 
+- Node tables on the Nodes and Overview pages now show Network (upload/download) separately from Disk I/O (write/read), including on narrow screens. A Columns dropdown lets each member choose which columns to show, with saved choices applied before the table first renders.
 - Simplified the remaining-item labels in overview traffic charts by removing the combined suffix.
 - Improved group headers in node and project lists: click anywhere on the row to expand or collapse, with the name on the left, the arrow on the right, and no item count. The background stays transparent until hovered.
 - Improved ordering for nodes, projects and their groups, node images, and audit child records. The server now returns the display order directly, preserving saved preferences and avoiding a second reorder after the initial list appears.

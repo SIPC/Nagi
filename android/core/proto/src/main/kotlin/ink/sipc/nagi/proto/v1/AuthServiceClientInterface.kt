@@ -100,6 +100,13 @@ public interface AuthServiceClientInterface {
   public suspend fun setNodeOrder(request: NodeOrder, headers: Headers = emptyMap()): ResponseMessage<SetNodeOrderResponse>
 
   /**
+   *  节点页和概览共用的显示列偏好，只影响当前成员，不改变排序。
+   */
+  public suspend fun getNodeColumns(request: GetNodeColumnsRequest, headers: Headers = emptyMap()): ResponseMessage<NodeColumns>
+
+  public suspend fun setNodeColumns(request: NodeColumns, headers: Headers = emptyMap()): ResponseMessage<SetNodeColumnsResponse>
+
+  /**
    *  添加手机（见 docs/android.md#扫码）：生成配对码和二维码内容。要先用密码或验证码做高权限确认。
    */
   public suspend fun createAppPairing(request: CreateAppPairingRequest, headers: Headers = emptyMap()): ResponseMessage<CreateAppPairingResponse>

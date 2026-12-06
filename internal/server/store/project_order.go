@@ -72,3 +72,20 @@ func (q *Queries) GetNodeOrder(ctx context.Context, userID int64) (NodeOrder, er
 func (q *Queries) SetNodeOrder(ctx context.Context, userID int64, o NodeOrder) error {
 	return q.setOrder(ctx, "user_node_order", "nodes", userID, o.Sort, o.Groups, o.Nodes)
 }
+
+// GetNodeColumns 读取成员隐藏的节点列；未保存时全部显示。
+func (q *Queries) GetNodeColumns(ctx context.Context, userID int64) ([]string, error) {
+	var hidden string
+	err := q.db.QueryRowContext(ctx, `SELECT hidden FROM user_node_columns WHERE user_id = ?`, userID).Scan(&hidden)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []string{}, nil
+	}
+	return splitLines(hidden), err
+}
+
+// SetNodeColumns 只覆盖显示列，不影响排序。
+func (q *Queries) SetNodeColumns(ctx context.Context, userID int64, hidden []string) error {
+	_, err := q.db.ExecContext(ctx, `INSERT INTO user_node_columns (user_id, hidden) VALUES (?, ?)
+ON CONFLICT (user_id) DO UPDATE SET hidden = excluded.hidden`, userID, strings.Join(hidden, "\n"))
+	return err
+}

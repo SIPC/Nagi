@@ -11,8 +11,9 @@ var en = map[string]string{
 	"面板内部出错，请查看面板日志":   "The panel ran into an internal error. Check the panel log",
 	"面板正忙，稍后再追赶近期日志副本": "The panel is busy. Retry recent log copy catch-up later",
 	"当前账号没有权限执行这个操作":   "Your account doesn't have permission to do this",
-	"请先登录":   "Sign in first",
-	"请先验证身份": "Verify your identity first",
+	"请先登录":     "Sign in first",
+	"请先验证身份":   "Verify your identity first",
+	"节点显示列不正确": "Invalid node columns",
 
 	// ---- 节点访问 ----
 	"验证进行中，请稍后重试":        "Verification is in progress. Try again later",

@@ -74,6 +74,9 @@ service AuthService {
   // 自己的节点页排序，同项目页。
   rpc GetNodeOrder(GetNodeOrderRequest) returns (NodeOrder);
   rpc SetNodeOrder(NodeOrder) returns (SetNodeOrderResponse);
+  // 节点页和概览共用的显示列偏好，只影响当前成员，不改变排序。
+  rpc GetNodeColumns(GetNodeColumnsRequest) returns (NodeColumns);
+  rpc SetNodeColumns(NodeColumns) returns (SetNodeColumnsResponse);
   // 添加手机（见 docs/android.md#扫码）：生成配对码和二维码内容。要先用密码或验证码做高权限确认。
   rpc CreateAppPairing(CreateAppPairingRequest) returns (CreateAppPairingResponse);
   // 配对码有没有用掉，网页每 2 秒查一次，直到添加完成或过期。
@@ -2203,3 +2206,12 @@ message AppInfoResponse {
 message AppLogoutRequest {}
 
 message AppLogoutResponse {}
+
+message GetNodeColumnsRequest {}
+
+message NodeColumns {
+  // 未列出的列默认显示。名称和状态始终显示。
+  repeated string hidden = 1;
+}
+
+message SetNodeColumnsResponse {}

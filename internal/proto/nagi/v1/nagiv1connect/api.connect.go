@@ -108,6 +108,12 @@ const (
 	// AuthServiceSetNodeOrderProcedure is the fully-qualified name of the AuthService's SetNodeOrder
 	// RPC.
 	AuthServiceSetNodeOrderProcedure = "/nagi.v1.AuthService/SetNodeOrder"
+	// AuthServiceGetNodeColumnsProcedure is the fully-qualified name of the AuthService's
+	// GetNodeColumns RPC.
+	AuthServiceGetNodeColumnsProcedure = "/nagi.v1.AuthService/GetNodeColumns"
+	// AuthServiceSetNodeColumnsProcedure is the fully-qualified name of the AuthService's
+	// SetNodeColumns RPC.
+	AuthServiceSetNodeColumnsProcedure = "/nagi.v1.AuthService/SetNodeColumns"
 	// AuthServiceCreateAppPairingProcedure is the fully-qualified name of the AuthService's
 	// CreateAppPairing RPC.
 	AuthServiceCreateAppPairingProcedure = "/nagi.v1.AuthService/CreateAppPairing"
@@ -792,6 +798,9 @@ type AuthServiceClient interface {
 	// 自己的节点页排序，同项目页。
 	GetNodeOrder(context.Context, *connect.Request[v1.GetNodeOrderRequest]) (*connect.Response[v1.NodeOrder], error)
 	SetNodeOrder(context.Context, *connect.Request[v1.NodeOrder]) (*connect.Response[v1.SetNodeOrderResponse], error)
+	// 节点页和概览共用的显示列偏好，只影响当前成员，不改变排序。
+	GetNodeColumns(context.Context, *connect.Request[v1.GetNodeColumnsRequest]) (*connect.Response[v1.NodeColumns], error)
+	SetNodeColumns(context.Context, *connect.Request[v1.NodeColumns]) (*connect.Response[v1.SetNodeColumnsResponse], error)
 	// 添加手机（见 docs/android.md#扫码）：生成配对码和二维码内容。要先用密码或验证码做高权限确认。
 	CreateAppPairing(context.Context, *connect.Request[v1.CreateAppPairingRequest]) (*connect.Response[v1.CreateAppPairingResponse], error)
 	// 配对码有没有用掉，网页每 2 秒查一次，直到添加完成或过期。
@@ -941,6 +950,18 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("SetNodeOrder")),
 			connect.WithClientOptions(opts...),
 		),
+		getNodeColumns: connect.NewClient[v1.GetNodeColumnsRequest, v1.NodeColumns](
+			httpClient,
+			baseURL+AuthServiceGetNodeColumnsProcedure,
+			connect.WithSchema(authServiceMethods.ByName("GetNodeColumns")),
+			connect.WithClientOptions(opts...),
+		),
+		setNodeColumns: connect.NewClient[v1.NodeColumns, v1.SetNodeColumnsResponse](
+			httpClient,
+			baseURL+AuthServiceSetNodeColumnsProcedure,
+			connect.WithSchema(authServiceMethods.ByName("SetNodeColumns")),
+			connect.WithClientOptions(opts...),
+		),
 		createAppPairing: connect.NewClient[v1.CreateAppPairingRequest, v1.CreateAppPairingResponse](
 			httpClient,
 			baseURL+AuthServiceCreateAppPairingProcedure,
@@ -980,6 +1001,8 @@ type authServiceClient struct {
 	setProjectOrder       *connect.Client[v1.ProjectOrder, v1.SetProjectOrderResponse]
 	getNodeOrder          *connect.Client[v1.GetNodeOrderRequest, v1.NodeOrder]
 	setNodeOrder          *connect.Client[v1.NodeOrder, v1.SetNodeOrderResponse]
+	getNodeColumns        *connect.Client[v1.GetNodeColumnsRequest, v1.NodeColumns]
+	setNodeColumns        *connect.Client[v1.NodeColumns, v1.SetNodeColumnsResponse]
 	createAppPairing      *connect.Client[v1.CreateAppPairingRequest, v1.CreateAppPairingResponse]
 	getAppPairing         *connect.Client[v1.GetAppPairingRequest, v1.GetAppPairingResponse]
 }
@@ -1094,6 +1117,16 @@ func (c *authServiceClient) SetNodeOrder(ctx context.Context, req *connect.Reque
 	return c.setNodeOrder.CallUnary(ctx, req)
 }
 
+// GetNodeColumns calls nagi.v1.AuthService.GetNodeColumns.
+func (c *authServiceClient) GetNodeColumns(ctx context.Context, req *connect.Request[v1.GetNodeColumnsRequest]) (*connect.Response[v1.NodeColumns], error) {
+	return c.getNodeColumns.CallUnary(ctx, req)
+}
+
+// SetNodeColumns calls nagi.v1.AuthService.SetNodeColumns.
+func (c *authServiceClient) SetNodeColumns(ctx context.Context, req *connect.Request[v1.NodeColumns]) (*connect.Response[v1.SetNodeColumnsResponse], error) {
+	return c.setNodeColumns.CallUnary(ctx, req)
+}
+
 // CreateAppPairing calls nagi.v1.AuthService.CreateAppPairing.
 func (c *authServiceClient) CreateAppPairing(ctx context.Context, req *connect.Request[v1.CreateAppPairingRequest]) (*connect.Response[v1.CreateAppPairingResponse], error) {
 	return c.createAppPairing.CallUnary(ctx, req)
@@ -1145,6 +1178,9 @@ type AuthServiceHandler interface {
 	// 自己的节点页排序，同项目页。
 	GetNodeOrder(context.Context, *connect.Request[v1.GetNodeOrderRequest]) (*connect.Response[v1.NodeOrder], error)
 	SetNodeOrder(context.Context, *connect.Request[v1.NodeOrder]) (*connect.Response[v1.SetNodeOrderResponse], error)
+	// 节点页和概览共用的显示列偏好，只影响当前成员，不改变排序。
+	GetNodeColumns(context.Context, *connect.Request[v1.GetNodeColumnsRequest]) (*connect.Response[v1.NodeColumns], error)
+	SetNodeColumns(context.Context, *connect.Request[v1.NodeColumns]) (*connect.Response[v1.SetNodeColumnsResponse], error)
 	// 添加手机（见 docs/android.md#扫码）：生成配对码和二维码内容。要先用密码或验证码做高权限确认。
 	CreateAppPairing(context.Context, *connect.Request[v1.CreateAppPairingRequest]) (*connect.Response[v1.CreateAppPairingResponse], error)
 	// 配对码有没有用掉，网页每 2 秒查一次，直到添加完成或过期。
@@ -1290,6 +1326,18 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("SetNodeOrder")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceGetNodeColumnsHandler := connect.NewUnaryHandler(
+		AuthServiceGetNodeColumnsProcedure,
+		svc.GetNodeColumns,
+		connect.WithSchema(authServiceMethods.ByName("GetNodeColumns")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceSetNodeColumnsHandler := connect.NewUnaryHandler(
+		AuthServiceSetNodeColumnsProcedure,
+		svc.SetNodeColumns,
+		connect.WithSchema(authServiceMethods.ByName("SetNodeColumns")),
+		connect.WithHandlerOptions(opts...),
+	)
 	authServiceCreateAppPairingHandler := connect.NewUnaryHandler(
 		AuthServiceCreateAppPairingProcedure,
 		svc.CreateAppPairing,
@@ -1348,6 +1396,10 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceGetNodeOrderHandler.ServeHTTP(w, r)
 		case AuthServiceSetNodeOrderProcedure:
 			authServiceSetNodeOrderHandler.ServeHTTP(w, r)
+		case AuthServiceGetNodeColumnsProcedure:
+			authServiceGetNodeColumnsHandler.ServeHTTP(w, r)
+		case AuthServiceSetNodeColumnsProcedure:
+			authServiceSetNodeColumnsHandler.ServeHTTP(w, r)
 		case AuthServiceCreateAppPairingProcedure:
 			authServiceCreateAppPairingHandler.ServeHTTP(w, r)
 		case AuthServiceGetAppPairingProcedure:
@@ -1447,6 +1499,14 @@ func (UnimplementedAuthServiceHandler) GetNodeOrder(context.Context, *connect.Re
 
 func (UnimplementedAuthServiceHandler) SetNodeOrder(context.Context, *connect.Request[v1.NodeOrder]) (*connect.Response[v1.SetNodeOrderResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AuthService.SetNodeOrder is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) GetNodeColumns(context.Context, *connect.Request[v1.GetNodeColumnsRequest]) (*connect.Response[v1.NodeColumns], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AuthService.GetNodeColumns is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) SetNodeColumns(context.Context, *connect.Request[v1.NodeColumns]) (*connect.Response[v1.SetNodeColumnsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AuthService.SetNodeColumns is not implemented"))
 }
 
 func (UnimplementedAuthServiceHandler) CreateAppPairing(context.Context, *connect.Request[v1.CreateAppPairingRequest]) (*connect.Response[v1.CreateAppPairingResponse], error) {

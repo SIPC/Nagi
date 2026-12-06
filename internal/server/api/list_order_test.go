@@ -121,3 +121,44 @@ func TestListOrders(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeColumns(t *testing.T) {
+	a, q := scopeTestAPI(t, `INSERT INTO users (id, username, password_hash, created_at, role, role_id) VALUES (3, 'other', 'x', 0, 'viewer', 3)`)
+	account := &authService{a}
+	ctx := auth.WithUser(context.Background(), auth.User{ID: 2, Role: auth.RoleViewer})
+	other := auth.WithUser(ctx, auth.User{ID: 3, Role: auth.RoleViewer})
+	get := func(ctx context.Context, want []string) {
+		t.Helper()
+		r, err := account.GetNodeColumns(ctx, connect.NewRequest(&nagiv1.GetNodeColumnsRequest{}))
+		if err != nil || !slices.Equal(r.Msg.GetHidden(), want) {
+			t.Fatalf("columns = %v, %v; want %v", r, err, want)
+		}
+	}
+	get(ctx, nil)
+	if _, err := account.SetNodeOrder(ctx, connect.NewRequest(&nagiv1.NodeOrder{Sort: "name"})); err != nil {
+		t.Fatal(err)
+	}
+	for _, hidden := range [][]string{{"network"}, {"cpu", "memory", "disk", "network", "diskIO", "containers"}, {"diskIO"}, nil} {
+		if _, err := account.SetNodeColumns(ctx, connect.NewRequest(&nagiv1.NodeColumns{Hidden: hidden})); err != nil {
+			t.Fatal(err)
+		}
+		get(ctx, hidden)
+		get(other, nil)
+	}
+	for _, hidden := range [][]string{{"name"}, {"network\ndiskIO"}, {"cpu", "cpu", "cpu", "cpu", "cpu", "cpu", "cpu"}} {
+		if _, err := account.SetNodeColumns(ctx, connect.NewRequest(&nagiv1.NodeColumns{Hidden: hidden})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("accepted invalid columns %v: %v", hidden, err)
+		}
+		get(ctx, nil)
+	}
+	if o, err := q.GetNodeOrder(ctx, 2); err != nil || o.Sort != "name" {
+		t.Fatalf("column changes affected sorting: %v, %v", o, err)
+	}
+	if _, err := account.SetNodeColumns(ctx, connect.NewRequest(&nagiv1.NodeColumns{Hidden: []string{"network"}})); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.DeleteUser(ctx, 2); err != nil {
+		t.Fatal(err)
+	}
+	get(ctx, nil)
+}
