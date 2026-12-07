@@ -135,7 +135,7 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | `overview` | 节点在线数、容器运行数、需要处理的事（离线节点、没在运行的容器、可更新的镜像、从未部署的容器数） | `ListNodes`、`ListProjects` |
 | `list_projects` | 项目、所在分组和每个容器的状态、所在节点，可以只列一个分组的 | `ListProjects` |
 | `get_project` | 修订号、快照间隔和份数上限、内部端口、容器、端口映射、已连接项目、共享变量名（有草稿时另列草稿里的变量名），以及每个容器（容器组按服务）在项目内网里的地址 `network_addresses`：本项目用的 `address`（`容器`、`服务.组`）、已连接的项目用的 `linked_address`（再加 `.网络名`）、声明的端口；容器组还没运行时写成 `<service>.组`，`network_mode: host` 或 `service:<服务>` 的服务在 `note` 里说明不在项目内网里 | `GetProject` |
-| `get_container` | 配置（compose、命令、健康检查按原样返回；变量只给名称，另列哪些是密钥；git 地址去掉账号和令牌）、草稿差异、最近 5 个版本、最近 20 条事件、运行状态 | `GetProject`、`ListVersions`、`ListContainerEvents` |
+| `get_container` | 配置（compose、命令、健康检查按原样返回，镜像表单另给实际的 `health_mode`；服务带 `health_check`：Docker 里实际生效的配置、连续失败次数、最近一次的时间和退出码、失败原因，探针无法执行时附 Docker 的报错；变量只给名称，另列哪些是密钥；git 地址去掉账号和令牌）、草稿差异、最近 5 个版本、最近 20 条事件、运行状态 | `GetProject`、`ListVersions`、`ListContainerEvents` |
 | `list_deployments` | 项目的部署记录：时间、来源、涉及的容器和版本、是否成功 | `ListDeployments` |
 | `check_images` | 立即检查项目里的镜像有没有新版本 | `CheckImages` |
 | `list_registries` | 项目登录过的私有镜像仓库地址，不返回密码 | `ListRegistries` |
@@ -166,13 +166,13 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | `connect_project`、`disconnect_project` | 连接、断开两个项目，立即生效。连接后用 `容器.网络名` 访问对方的容器，容器组里的服务是 `服务.组.网络名` | `ConnectProject`、`DisconnectProject` |
 | `login_registry`、`logout_registry` | 登录、退出项目的私有镜像仓库。密码存在面板上，不返回 | `LoginRegistry`、`LogoutRegistry` |
 | `add_container` | 用镜像或 compose 添加容器，节点默认和网页一样选项目里容器最多的在线节点；默认不部署，要部署时传 `deploy` 或再调用 `deploy`。镜像表单的端口第一次部署时导入成映射、对外开放（不认 `host_ip`，只导入一次），项目里的容器互相访问不需要。添加时就能用 `env_secret` 把变量标为密钥，容器组可以带 `service_env`。照常保存，结果里带 `warnings`（见[给 agent 的说明](#给-agent-的说明)） | `AddContainer`、`Deploy` |
-| `update_container` | 修改配置存为草稿，覆盖网页上容器配置的所有项：镜像、启动命令、端口、持久化目录、工作目录、资源限制、健康检查，或整份 compose；容器变量（设置、删除、标为密钥）、容器组的服务级环境变量；git 来源、保留路径、有无状态、部署依赖。返回改了哪些，不部署。带 `expected_revision`（`get_container` 返回的修订号）时，期间被别人改过就拒绝。`add_container` 也接受同样的配置项。结果里带 `warnings`：只检查这次改到的部分（新的 compose、改了的端口、这次设置的变量值、镜像和有无状态），只改变量时不重复提醒 compose 原有的写法 | `SaveDraft` |
+| `update_container` | 修改配置存为草稿，覆盖网页上容器配置的所有项：镜像、启动命令、端口、持久化目录、工作目录、资源限制、健康检查（`health_mode`：`inherit`、`cmd`、`cmd-shell`、`disabled`，`health_args`、`health_command` 和四个时间参数；只传 `health_command` 的旧调用含义不变，见 [agent.md](agent.md#健康检查)），或整份 compose；容器变量（设置、删除、标为密钥）、容器组的服务级环境变量；git 来源、保留路径、有无状态、部署依赖。返回改了哪些，不部署。带 `expected_revision`（`get_container` 返回的修订号）时，期间被别人改过就拒绝。`add_container` 也接受同样的配置项。结果里带 `warnings`：只检查这次改到的部分（新的 compose、改了的端口、这次设置的变量值、镜像和有无状态），只改变量时不重复提醒 compose 原有的写法 | `SaveDraft` |
 | `set_display_name` | 修改容器的显示名称 | `SetContainerDisplayName` |
 | `set_project_group` | 只给管理员，令牌要勾「管理面板」（分组决定成员的访问范围）：把项目放进分组（新名称即新建），或移出分组。会改变成员的访问范围（见 [panel.md#分组和标签](panel.md#分组和标签)） | `SetProjectGroup` |
 | `set_node_tags` | 只给管理员，令牌要勾「管理面板」（标签决定成员的访问范围）：替换节点的标签（最多 10 个） | `SetNodeTags` |
 | `set_snapshot_schedule` | 给容器单独设置定时快照（开关、间隔或每天定时），或改回用项目的。有备份节点或顶替的容器关掉定时快照时，结果的 `warnings` 提醒（备份节点在每次定时快照后同步）；`set_backup_node` 添加备份节点时同样检查 | `SetContainerSnapshotSchedule` |
 | `discard_draft` | 丢弃草稿 | `DiscardDraft` |
-| `deploy` | 部署一个或多个容器（有草稿的用草稿）。过程中用进度通知推送部署事件，结束后返回结果和失败时的最后 50 行输出（进度通知和输出每行最多 1000 个字符，超过的截断）；超过 10 分钟返回「仍在进行」，之后用 `get_container` 查。`expected_revisions` 同上；`wait_healthy_seconds`（最多 300）在部署成功后等容器运行、有健康检查的变成 healthy，不健康或停了算不通过，只回报，不自动回滚；没有健康检查的服务在 `health.note` 里注明只确认了在运行。`apply_shared_env` 先让共享变量的草稿生效，不指定容器时只生效、不部署。成功和失败都返回 `warnings`：部署日志里面板和节点自己写的提醒行（以「注意：」「警告：」开头的，端口导入和没导入的，保留路径覆盖了上传内容的；只收哪些行见[安全](#安全)），以及部署前就能看出的（有共享变量草稿却没带 `apply_shared_env`，git 来源从没拉取过却没带 `pull_git`） | `Deploy`、`GetProject` |
+| `deploy` | 部署一个或多个容器（有草稿的用草稿）。过程中用进度通知推送部署事件，结束后返回结果和失败时的最后 50 行输出（进度通知和输出每行最多 1000 个字符，超过的截断）；超过 10 分钟返回「仍在进行」，之后用 `get_container` 查。`expected_revisions` 同上；`wait_healthy_seconds`（最多 300）在部署成功后等容器运行、有健康检查的变成 healthy，不健康或停了算不通过，探针无法执行（`health_check.failure` 是 `probe`）时 `reason` 写明是配置问题，只回报，不自动回滚；没有健康检查的服务在 `health.note` 里注明只确认了在运行。`apply_shared_env` 先让共享变量的草稿生效，不指定容器时只生效、不部署。成功和失败都返回 `warnings`：部署日志里面板和节点自己写的提醒行（以「注意：」「警告：」开头的，端口导入和没导入的，保留路径覆盖了上传内容的；只收哪些行见[安全](#安全)），以及部署前就能看出的（有共享变量草稿却没带 `apply_shared_env`，git 来源从没拉取过却没带 `pull_git`） | `Deploy`、`GetProject` |
 | `restore_snapshot` | 从定时或手动快照恢复数据。不带 `confirm` 只返回预览（会发生什么、数据会怎样）；`confirm` 原样填快照 ID 才执行。执行前先给当前数据拍一份保护快照，拍失败就不恢复；保护快照会让要恢复的快照因份数上限被删掉时，直接拒绝。恢复时停止容器、替换 data/ 和 volumes/，配置不变 | `ListSnapshots`、`CreateSnapshot`、`RestoreSnapshot` |
 | `control_container` | 启动、停止、重启。带 `service` 时只控制容器组里的这个服务（服务名见 `get_container` 的 `services`），其他服务不动；顶替的规则按整个容器算 | `ControlContainer`、`ControlService` |
 | `rollback` | 回到某个版本，只回配置和文件。带 `restore_data` 时同时把数据恢复到这个版本被替换之前，要先预览、`confirm` 原样填版本号才执行 | `Rollback` |

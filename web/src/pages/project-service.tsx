@@ -13,6 +13,7 @@ import type { Container, Project, ServiceStatus } from "@/gen/nagi/v1/common_pb"
 import { Breadcrumb, PageHeader } from "@/pages/layout";
 import { containerLabel, ContainerSkeleton, displayImage, KvItem, Logs, uptime } from "@/pages/project-containers";
 import { ServiceRoutes } from "@/pages/project-network";
+import { HealthChecks } from "@/components/health-check";
 import { Button, ButtonLink, List, Menu, Notice, QueryError, Roll, Row, Section, Slide, Spinner, Status, Tabs, textLink } from "@/components/ui";
 
 // 服务页：容器组里一个服务自己的页（项目 / 容器组 / 服务），标签是概览、日志、终端、监控；当前标签记在地址的 view 参数里。
@@ -207,6 +208,7 @@ function ServiceOverview({ project, container, service, list, offline, nodeName 
           </List>
         </Section>
       )}
+      {!offline && <HealthChecks services={list} />}
       <Section title={s.ports}>
         <ServiceRoutes project={project} container={container.name} service={service} />
       </Section>

@@ -616,10 +616,15 @@ func (m *Manager) Statuses(ctx context.Context) []*nagiv1.ContainerStatus {
 		seen := map[string]bool{}
 		for _, in := range byContainer[uid(s.GetProjectId(), s.GetName())] {
 			seen[in.Service] = true
-			st.Services = append(st.Services, &nagiv1.ServiceStatus{
+			svc := &nagiv1.ServiceStatus{
 				Container: s.GetName(), Name: in.Service, ContainerId: in.ID, Image: in.Image,
 				State: in.State, Status: in.Status, Health: in.Health, Ports: ports32(in.Ports), UdpPorts: ports32(in.UDPPorts),
-			})
+			}
+			// 有健康检查的才多查一次：实际生效的配置、最近一次的结果和失败原因。
+			if in.Health != "" {
+				svc.HealthCheck, _ = m.docker.HealthCheck(ctx, in.ID)
+			}
+			st.Services = append(st.Services, svc)
 		}
 		if cp, err := spec.Load(ctx, s.GetConfig(), s.GetName(), s.GetSharedEnv(), containerPaths{root: s.GetDir()}.dataDir(), spec.ComposeProjectName(s.GetProjectId(), s.GetName())); err == nil {
 			for _, name := range cp.ServiceNames() {

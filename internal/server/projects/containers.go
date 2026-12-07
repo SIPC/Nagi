@@ -81,6 +81,9 @@ func (s *Service) addContainer(ctx context.Context, req AddRequest) error {
 	if err := s.checkNames(ctx, p.ID, req.Name, cfg, cp.ServiceNames()); err != nil {
 		return err
 	}
+	if err := s.checkHealthModes(ctx, store.Container{NodeID: req.NodeID}, cfg); err != nil {
+		return err
+	}
 	key, pub, err := spec.NewDeployKey()
 	if err != nil {
 		return err
@@ -296,6 +299,9 @@ func (s *Service) SaveDraft(ctx context.Context, projectID, name string, base in
 		return nil, err
 	}
 	if err := s.checkNames(ctx, projectID, name, cfg, cp.ServiceNames()); err != nil {
+		return nil, err
+	}
+	if err := s.checkHealthModes(ctx, c, cfg); err != nil {
 		return nil, err
 	}
 	// 改回和最新版本一样时没有东西要部署，不留草稿。

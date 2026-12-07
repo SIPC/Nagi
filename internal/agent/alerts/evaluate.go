@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SIPC/nagi/internal/agent/docker"
 	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/pkg/alert"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
@@ -81,6 +82,15 @@ func (e *Engine) observe(ctx context.Context, now time.Time) map[string]*obs {
 	e.observeFacts(ctx, now, out)
 
 	if containers, err := e.docker.ManagedInstances(ctx, "nagi.project"); err == nil {
+		// 列表里没有检查的结果，不健康的才多查一次（在锁外）：探针无法执行和应用故障分开说。
+		failures := map[string]string{}
+		for _, c := range containers {
+			if c.Health == "unhealthy" {
+				if hc, err := e.docker.HealthCheck(ctx, c.ID); err == nil {
+					failures[c.ID] = hc.GetFailure()
+				}
+			}
+		}
 		e.mu.Lock()
 		for _, c := range containers {
 			key := "health:" + c.Project + "/" + c.Container + "/" + c.Service
@@ -90,6 +100,7 @@ func (e *Engine) observe(ctx context.Context, now time.Time) map[string]*obs {
 			switch {
 			case c.Health == "unhealthy":
 				o.bad = true
+				o.message = healthNote(set.lang, failures[c.ID])
 			case c.State == "running" && c.Health == "healthy":
 				o.good = true
 			default:
@@ -249,6 +260,23 @@ func (e *Engine) observeRoutes(ctx context.Context, now time.Time, out map[strin
 			out[rule+":"+route] = o
 		}
 	}
+}
+
+// healthNote 说明健康检查失败的原因：探针无法执行是健康检查的配置问题（例如镜像里没有 /bin/sh），和应用故障分开说。
+func healthNote(lang, failure string) string {
+	switch failure {
+	case docker.HealthProbe:
+		if lang == "en" {
+			return "The health check can't run (the probe program or /bin/sh is missing in the image). This is a configuration problem, not an application failure"
+		}
+		return "健康检查无法执行（镜像里没有探针程序或 /bin/sh），是健康检查的配置问题，不是应用故障"
+	case docker.HealthTimeout:
+		if lang == "en" {
+			return "The health check timed out"
+		}
+		return "健康检查超时"
+	}
+	return ""
 }
 
 func requestsNote(lang string, n float64, span time.Duration) string {

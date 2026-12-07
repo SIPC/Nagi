@@ -566,3 +566,37 @@ func withToken(u auth.User) auth.User {
 	u.TokenID, u.AllowWrite = 1, true
 	return u
 }
+
+// 只传 health_command 的旧调用照旧：旧配置（没有 health_mode）保持旧写法，生成的 compose 不变；新方式按 health_mode 写。
+func TestHealthArgsCompat(t *testing.T) {
+	str := func(s string) *string { return &s }
+	num := func(n uint32) *uint32 { return &n }
+	legacy := &nagiv1.ContainerConfig{Form: &nagiv1.ImageForm{Image: "nginx", HealthCommand: "true"}}
+	if _, err := (configArgs{HealthCommand: str("wget -qO- localhost")}).apply(legacy); err != nil ||
+		legacy.GetForm().GetHealthMode() != nagiv1.HealthMode_HEALTH_MODE_UNSPECIFIED || legacy.GetForm().GetHealthCommand() != "wget -qO- localhost" {
+		t.Fatalf("旧配置改命令：%v %v", legacy, err)
+	}
+	if healthModeName(legacy.GetForm()) != "cmd-shell" || healthModeName(&nagiv1.ImageForm{}) != "inherit" {
+		t.Fatal("旧配置的方式应按命令判断")
+	}
+
+	f := &nagiv1.ContainerConfig{Form: &nagiv1.ImageForm{Image: "distroless", HealthCommand: "curl localhost"}}
+	changed, err := (configArgs{HealthMode: str("cmd"), HealthArgs: []string{"/probe", "-q"}, HealthRetries: num(5), HealthStartPeriod: num(60)}).apply(f)
+	if err != nil || f.GetForm().GetHealthMode() != nagiv1.HealthMode_HEALTH_MODE_CMD || strings.Join(f.GetForm().GetHealthArgs(), " ") != "/probe -q" ||
+		f.GetForm().GetHealthRetries() != 5 || f.GetForm().GetHealthStartPeriodSeconds() != 60 || len(changed) != 4 {
+		t.Fatalf("改成 CMD：%v %v %v", f, changed, err)
+	}
+	// 新配置上只传 health_command：非空切到 cmd-shell，空的回到继承（和以前「空字符串去掉自定义检查」一样）。
+	if _, err := (configArgs{HealthCommand: str("true")}).apply(f); err != nil || f.GetForm().GetHealthMode() != nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL {
+		t.Fatalf("health_command 应切到 cmd-shell：%v", f)
+	}
+	if _, err := (configArgs{HealthCommand: str("")}).apply(f); err != nil || f.GetForm().GetHealthMode() != nagiv1.HealthMode_HEALTH_MODE_INHERIT {
+		t.Fatalf("清空 health_command 应回到继承：%v", f)
+	}
+	if _, err := (configArgs{HealthMode: str("shell")}).apply(f); err == nil {
+		t.Fatal("不认识的 health_mode 应被拒绝")
+	}
+	if _, err := (configArgs{HealthMode: str("cmd")}).apply(&nagiv1.ContainerConfig{Compose: "services: {}"}); err == nil {
+		t.Fatal("容器组不能用镜像表单的健康检查")
+	}
+}

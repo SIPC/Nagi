@@ -220,6 +220,7 @@ func (a *API) cleanReply(ctx context.Context, x *access, msg any) {
 		for _, s := range m.GetProjects() {
 			if x.project(s.GetProject().GetId()) {
 				a.cleanProject(ctx, x, s.GetProject())
+				cleanStatus(x, s.GetStatus())
 				kept = append(kept, s)
 			}
 		}
@@ -229,6 +230,7 @@ func (a *API) cleanReply(ctx context.Context, x *access, msg any) {
 		})
 	case *nagiv1.ProjectSummary:
 		a.cleanProject(ctx, x, m.GetProject())
+		cleanStatus(x, m.GetStatus())
 	case *nagiv1.Project:
 		a.cleanProject(ctx, x, m)
 	case *nagiv1.SaveSharedEnvResponse:
@@ -348,6 +350,19 @@ func (a *API) cleanProject(ctx context.Context, x *access, p *nagiv1.Project) {
 	}
 	for _, c := range p.GetContainers() {
 		a.cleanContainer(ctx, x, c)
+	}
+}
+
+// cleanStatus 清理运行状态：健康检查的命令和输出属于配置（和镜像表单的 health_command 一样），要「查看配置」；
+// 结论（health）、连续失败次数和失败原因留着，状态列和告警要用。
+func cleanStatus(x *access, st *nagiv1.ProjectStatus) {
+	if x.can(auth.PermConfig) {
+		return
+	}
+	for _, s := range st.GetServices() {
+		if h := s.GetHealthCheck(); h != nil {
+			h.Test, h.LastOutput = nil, ""
+		}
 	}
 }
 

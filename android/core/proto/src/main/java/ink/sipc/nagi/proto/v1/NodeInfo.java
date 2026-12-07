@@ -1239,6 +1239,44 @@ public  final class NodeInfo extends
     connections_ = false;
   }
 
+  public static final int HEALTH_MODES_FIELD_NUMBER = 43;
+  private boolean healthModes_;
+  /**
+   * <pre>
+   * 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool health_modes = 43 [json_name = "healthModes"];</code>
+   * @return The healthModes.
+   */
+  @java.lang.Override
+  public boolean getHealthModes() {
+    return healthModes_;
+  }
+  /**
+   * <pre>
+   * 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool health_modes = 43 [json_name = "healthModes"];</code>
+   * @param value The healthModes to set.
+   */
+  private void setHealthModes(boolean value) {
+    
+    healthModes_ = value;
+  }
+  /**
+   * <pre>
+   * 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool health_modes = 43 [json_name = "healthModes"];</code>
+   */
+  private void clearHealthModes() {
+
+    healthModes_ = false;
+  }
+
   public static ink.sipc.nagi.proto.v1.NodeInfo parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -2607,6 +2645,46 @@ public  final class NodeInfo extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool health_modes = 43 [json_name = "healthModes"];</code>
+     * @return The healthModes.
+     */
+    @java.lang.Override
+    public boolean getHealthModes() {
+      return instance.getHealthModes();
+    }
+    /**
+     * <pre>
+     * 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool health_modes = 43 [json_name = "healthModes"];</code>
+     * @param value The healthModes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHealthModes(boolean value) {
+      copyOnWrite();
+      instance.setHealthModes(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool health_modes = 43 [json_name = "healthModes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHealthModes() {
+      copyOnWrite();
+      instance.clearHealthModes();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeInfo)
   }
   @java.lang.Override
@@ -2652,13 +2730,14 @@ public  final class NodeInfo extends
             "directDownload_",
             "asyncBackupSync_",
             "connections_",
+            "healthModes_",
           };
           java.lang.String info =
-              "\u0000\u001c\u0000\u0001\u0001*\u001c\u0000\u0000\u0000\u0001\u0208\u0002\u0208\u0003" +
+              "\u0000\u001d\u0000\u0001\u0001+\u001d\u0000\u0000\u0000\u0001\u0208\u0002\u0208\u0003" +
               "\u0208\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0007\b\u0208\t\u0004\n\u0003\u000b" +
               "\u0003\f\u0007\r\u0007\u000e\u0007\u000f\u0007\u0010\u0007\u0011\u0007\u0012\u0007" +
               "\u0013\u0007\u0014\u0208\u0015\u0002\u0016\u0007\u0017\u0007\u0019\u0007\u001a\u0208" +
-              "\u001e\u1009\u0000)\u0007*\u0007";
+              "\u001e\u1009\u0000)\u0007*\u0007+\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

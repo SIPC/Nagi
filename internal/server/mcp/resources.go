@@ -182,8 +182,14 @@ when a configuration breaks them: fix it, or tell the user why it stays.
 
 - Changes are drafts until deploy. Pass expected_revision (update_container) and expected_revisions (deploy) from
   get_container, so a change made by someone else in between is refused.
-- Configure a health check (image form: health_command; compose: healthcheck) and deploy with wait_healthy_seconds.
-  Without a health check, a passed result only means the containers are running.
+- Configure a health check (compose: healthcheck) and deploy with wait_healthy_seconds.
+  Without a health check, a passed result only means the containers are running. Image form: by default
+  (health_mode inherit) the image's own HEALTHCHECK is kept. health_command runs with /bin/sh -c (cmd-shell);
+  distroless and scratch images have no /bin/sh, so use health_mode cmd with health_args, e.g.
+  ["/app/healthcheck"], naming a program that exists in the image. disabled turns every check off. Optional
+  health_interval_seconds, health_timeout_seconds, health_retries and health_start_period_seconds tune any mode but
+  disabled. A service's health_check.failure "probe" means the probe itself cannot run (fix the configuration);
+  "app" means the application answered unhealthy. Neither Nagi nor Docker restarts a container for being unhealthy.
 - Read the warnings of every deploy result: ports that were or were not imported, anonymous volumes, a failed
   predeploy snapshot.
 - depends_on only orders containers deployed together; after a node restart or across nodes there is no order, so

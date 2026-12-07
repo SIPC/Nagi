@@ -313,10 +313,36 @@ message ImageForm {
   uint32 memory_mb = 7;
   // CPU 上限（核数，可以是小数，例如 0.5），0 表示不限制。
   double cpus = 8;
-  // 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+  // 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+  // 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
   string health_command = 9;
-  // 健康检查间隔（秒），0 表示默认 30 秒。
+  // 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
   uint32 health_interval_seconds = 10;
+  // 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+  // 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+  HealthMode health_mode = 11;
+  // CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+  repeated string health_args = 12;
+  // 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+  uint32 health_timeout_seconds = 13;
+  // 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+  uint32 health_retries = 14;
+  // 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+  uint32 health_start_period_seconds = 15;
+}
+
+// HealthMode 是镜像表单的健康检查方式。
+enum HealthMode {
+  // 旧配置：按 health_command 判断（见 ImageForm.health_mode）。
+  HEALTH_MODE_UNSPECIFIED = 0;
+  // 沿用镜像自带的 HEALTHCHECK（镜像没有时不检查），可以只改时间参数。
+  HEALTH_MODE_INHERIT = 1;
+  // 按参数数组直接执行程序（Docker 的 CMD），不依赖 /bin/sh，适合 Distroless、Scratch 镜像。
+  HEALTH_MODE_CMD = 2;
+  // 用 /bin/sh -c 执行命令（Docker 的 CMD-SHELL），镜像里要有 /bin/sh。
+  HEALTH_MODE_CMD_SHELL = 3;
+  // 关闭健康检查，镜像自带的也不执行。
+  HEALTH_MODE_DISABLED = 4;
 }
 
 message PortMapping {
@@ -343,6 +369,29 @@ message ServiceStatus {
   repeated uint32 ports = 8;
   // 容器声明的 UDP 端口。
   repeated uint32 udp_ports = 9;
+  // 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+  HealthCheckStatus health_check = 10;
+}
+
+// HealthCheckStatus 是 Docker 里实际生效的健康检查（镜像自带的和配置合并以后），时间参数已按 Docker 的默认值补全。
+message HealthCheckStatus {
+  // Docker 的 test，例如 ["CMD", "/app/probe"]、["CMD-SHELL", "curl -f localhost"]。
+  repeated string test = 1;
+  uint32 interval_seconds = 2;
+  uint32 timeout_seconds = 3;
+  uint32 retries = 4;
+  uint32 start_period_seconds = 5;
+  // 连续失败的次数。
+  int32 failing_streak = 6;
+  // 最近一次检查结束的时间，还没检查过时为空。
+  google.protobuf.Timestamp last_checked = 7;
+  // 最近一次检查的退出码；-1 表示检查没能运行或超时。
+  int32 last_exit_code = 8;
+  // 最近一次检查的输出（最多末尾 512 字节）。
+  string last_output = 9;
+  // 最近一次检查失败的原因：probe（探针没能执行：程序或 /bin/sh 不存在、没有执行权限，是配置问题）、
+  // timeout（超时）、app（探针执行了，返回非 0）。成功时为空。
+  string failure = 10;
 }
 
 message ProjectStatus {
@@ -523,6 +572,8 @@ message NodeInfo {
   bool async_backup_sync = 41;
   // 节点支持网络连接视图（AgentService.StreamConnections，见 docs/agent.md#网络连接）。旧版本的节点不报。
   bool connections = 42;
+  // 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+  bool health_modes = 43;
 }
 
 // DirectDownload 是节点直连下载的状态：浏览器直接从节点下载文件，不经面板和 mesh。

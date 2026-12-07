@@ -71,6 +71,67 @@ func (Stateful) EnumDescriptor() ([]byte, []int) {
 	return file_nagi_v1_common_proto_rawDescGZIP(), []int{0}
 }
 
+// HealthMode 是镜像表单的健康检查方式。
+type HealthMode int32
+
+const (
+	// 旧配置：按 health_command 判断（见 ImageForm.health_mode）。
+	HealthMode_HEALTH_MODE_UNSPECIFIED HealthMode = 0
+	// 沿用镜像自带的 HEALTHCHECK（镜像没有时不检查），可以只改时间参数。
+	HealthMode_HEALTH_MODE_INHERIT HealthMode = 1
+	// 按参数数组直接执行程序（Docker 的 CMD），不依赖 /bin/sh，适合 Distroless、Scratch 镜像。
+	HealthMode_HEALTH_MODE_CMD HealthMode = 2
+	// 用 /bin/sh -c 执行命令（Docker 的 CMD-SHELL），镜像里要有 /bin/sh。
+	HealthMode_HEALTH_MODE_CMD_SHELL HealthMode = 3
+	// 关闭健康检查，镜像自带的也不执行。
+	HealthMode_HEALTH_MODE_DISABLED HealthMode = 4
+)
+
+// Enum value maps for HealthMode.
+var (
+	HealthMode_name = map[int32]string{
+		0: "HEALTH_MODE_UNSPECIFIED",
+		1: "HEALTH_MODE_INHERIT",
+		2: "HEALTH_MODE_CMD",
+		3: "HEALTH_MODE_CMD_SHELL",
+		4: "HEALTH_MODE_DISABLED",
+	}
+	HealthMode_value = map[string]int32{
+		"HEALTH_MODE_UNSPECIFIED": 0,
+		"HEALTH_MODE_INHERIT":     1,
+		"HEALTH_MODE_CMD":         2,
+		"HEALTH_MODE_CMD_SHELL":   3,
+		"HEALTH_MODE_DISABLED":    4,
+	}
+)
+
+func (x HealthMode) Enum() *HealthMode {
+	p := new(HealthMode)
+	*p = x
+	return p
+}
+
+func (x HealthMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HealthMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_nagi_v1_common_proto_enumTypes[1].Descriptor()
+}
+
+func (HealthMode) Type() protoreflect.EnumType {
+	return &file_nagi_v1_common_proto_enumTypes[1]
+}
+
+func (x HealthMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HealthMode.Descriptor instead.
+func (HealthMode) EnumDescriptor() ([]byte, []int) {
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{1}
+}
+
 // Project 是面板上的项目：一组一起工作的容器。项目不属于哪台机器，每个容器各自指定节点运行。
 // 项目和容器的配置、版本记录、部署记录以面板为准（见 docs/panel.md#项目数据）。
 type Project struct {
@@ -1730,12 +1791,24 @@ type ImageForm struct {
 	MemoryMb uint32 `protobuf:"varint,7,opt,name=memory_mb,json=memoryMb,proto3" json:"memory_mb,omitempty"`
 	// CPU 上限（核数，可以是小数，例如 0.5），0 表示不限制。
 	Cpus float64 `protobuf:"fixed64,8,opt,name=cpus,proto3" json:"cpus,omitempty"`
-	// 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+	// 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+	// 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
 	HealthCommand string `protobuf:"bytes,9,opt,name=health_command,json=healthCommand,proto3" json:"health_command,omitempty"`
-	// 健康检查间隔（秒），0 表示默认 30 秒。
+	// 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
 	HealthIntervalSeconds uint32 `protobuf:"varint,10,opt,name=health_interval_seconds,json=healthIntervalSeconds,proto3" json:"health_interval_seconds,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+	// 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+	HealthMode HealthMode `protobuf:"varint,11,opt,name=health_mode,json=healthMode,proto3,enum=nagi.v1.HealthMode" json:"health_mode,omitempty"`
+	// CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+	HealthArgs []string `protobuf:"bytes,12,rep,name=health_args,json=healthArgs,proto3" json:"health_args,omitempty"`
+	// 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+	HealthTimeoutSeconds uint32 `protobuf:"varint,13,opt,name=health_timeout_seconds,json=healthTimeoutSeconds,proto3" json:"health_timeout_seconds,omitempty"`
+	// 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+	HealthRetries uint32 `protobuf:"varint,14,opt,name=health_retries,json=healthRetries,proto3" json:"health_retries,omitempty"`
+	// 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+	HealthStartPeriodSeconds uint32 `protobuf:"varint,15,opt,name=health_start_period_seconds,json=healthStartPeriodSeconds,proto3" json:"health_start_period_seconds,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *ImageForm) Reset() {
@@ -1838,6 +1911,41 @@ func (x *ImageForm) GetHealthIntervalSeconds() uint32 {
 	return 0
 }
 
+func (x *ImageForm) GetHealthMode() HealthMode {
+	if x != nil {
+		return x.HealthMode
+	}
+	return HealthMode_HEALTH_MODE_UNSPECIFIED
+}
+
+func (x *ImageForm) GetHealthArgs() []string {
+	if x != nil {
+		return x.HealthArgs
+	}
+	return nil
+}
+
+func (x *ImageForm) GetHealthTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.HealthTimeoutSeconds
+	}
+	return 0
+}
+
+func (x *ImageForm) GetHealthRetries() uint32 {
+	if x != nil {
+		return x.HealthRetries
+	}
+	return 0
+}
+
+func (x *ImageForm) GetHealthStartPeriodSeconds() uint32 {
+	if x != nil {
+		return x.HealthStartPeriodSeconds
+	}
+	return 0
+}
+
 type PortMapping struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 节点上对外的端口。
@@ -1916,7 +2024,9 @@ type ServiceStatus struct {
 	// 容器声明的 TCP 端口（镜像的 EXPOSE、compose 的 ports、expose），别的节点上的容器经代理访问时用。
 	Ports []uint32 `protobuf:"varint,8,rep,packed,name=ports,proto3" json:"ports,omitempty"`
 	// 容器声明的 UDP 端口。
-	UdpPorts      []uint32 `protobuf:"varint,9,rep,packed,name=udp_ports,json=udpPorts,proto3" json:"udp_ports,omitempty"`
+	UdpPorts []uint32 `protobuf:"varint,9,rep,packed,name=udp_ports,json=udpPorts,proto3" json:"udp_ports,omitempty"`
+	// 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+	HealthCheck   *HealthCheckStatus `protobuf:"bytes,10,opt,name=health_check,json=healthCheck,proto3" json:"health_check,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2014,6 +2124,137 @@ func (x *ServiceStatus) GetUdpPorts() []uint32 {
 	return nil
 }
 
+func (x *ServiceStatus) GetHealthCheck() *HealthCheckStatus {
+	if x != nil {
+		return x.HealthCheck
+	}
+	return nil
+}
+
+// HealthCheckStatus 是 Docker 里实际生效的健康检查（镜像自带的和配置合并以后），时间参数已按 Docker 的默认值补全。
+type HealthCheckStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Docker 的 test，例如 ["CMD", "/app/probe"]、["CMD-SHELL", "curl -f localhost"]。
+	Test               []string `protobuf:"bytes,1,rep,name=test,proto3" json:"test,omitempty"`
+	IntervalSeconds    uint32   `protobuf:"varint,2,opt,name=interval_seconds,json=intervalSeconds,proto3" json:"interval_seconds,omitempty"`
+	TimeoutSeconds     uint32   `protobuf:"varint,3,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	Retries            uint32   `protobuf:"varint,4,opt,name=retries,proto3" json:"retries,omitempty"`
+	StartPeriodSeconds uint32   `protobuf:"varint,5,opt,name=start_period_seconds,json=startPeriodSeconds,proto3" json:"start_period_seconds,omitempty"`
+	// 连续失败的次数。
+	FailingStreak int32 `protobuf:"varint,6,opt,name=failing_streak,json=failingStreak,proto3" json:"failing_streak,omitempty"`
+	// 最近一次检查结束的时间，还没检查过时为空。
+	LastChecked *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=last_checked,json=lastChecked,proto3" json:"last_checked,omitempty"`
+	// 最近一次检查的退出码；-1 表示检查没能运行或超时。
+	LastExitCode int32 `protobuf:"varint,8,opt,name=last_exit_code,json=lastExitCode,proto3" json:"last_exit_code,omitempty"`
+	// 最近一次检查的输出（最多末尾 512 字节）。
+	LastOutput string `protobuf:"bytes,9,opt,name=last_output,json=lastOutput,proto3" json:"last_output,omitempty"`
+	// 最近一次检查失败的原因：probe（探针没能执行：程序或 /bin/sh 不存在、没有执行权限，是配置问题）、
+	// timeout（超时）、app（探针执行了，返回非 0）。成功时为空。
+	Failure       string `protobuf:"bytes,10,opt,name=failure,proto3" json:"failure,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HealthCheckStatus) Reset() {
+	*x = HealthCheckStatus{}
+	mi := &file_nagi_v1_common_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HealthCheckStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HealthCheckStatus) ProtoMessage() {}
+
+func (x *HealthCheckStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_nagi_v1_common_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HealthCheckStatus.ProtoReflect.Descriptor instead.
+func (*HealthCheckStatus) Descriptor() ([]byte, []int) {
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *HealthCheckStatus) GetTest() []string {
+	if x != nil {
+		return x.Test
+	}
+	return nil
+}
+
+func (x *HealthCheckStatus) GetIntervalSeconds() uint32 {
+	if x != nil {
+		return x.IntervalSeconds
+	}
+	return 0
+}
+
+func (x *HealthCheckStatus) GetTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
+func (x *HealthCheckStatus) GetRetries() uint32 {
+	if x != nil {
+		return x.Retries
+	}
+	return 0
+}
+
+func (x *HealthCheckStatus) GetStartPeriodSeconds() uint32 {
+	if x != nil {
+		return x.StartPeriodSeconds
+	}
+	return 0
+}
+
+func (x *HealthCheckStatus) GetFailingStreak() int32 {
+	if x != nil {
+		return x.FailingStreak
+	}
+	return 0
+}
+
+func (x *HealthCheckStatus) GetLastChecked() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastChecked
+	}
+	return nil
+}
+
+func (x *HealthCheckStatus) GetLastExitCode() int32 {
+	if x != nil {
+		return x.LastExitCode
+	}
+	return 0
+}
+
+func (x *HealthCheckStatus) GetLastOutput() string {
+	if x != nil {
+		return x.LastOutput
+	}
+	return ""
+}
+
+func (x *HealthCheckStatus) GetFailure() string {
+	if x != nil {
+		return x.Failure
+	}
+	return ""
+}
+
 type ProjectStatus struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Services []*ServiceStatus       `protobuf:"bytes,1,rep,name=services,proto3" json:"services,omitempty"`
@@ -2026,7 +2267,7 @@ type ProjectStatus struct {
 
 func (x *ProjectStatus) Reset() {
 	*x = ProjectStatus{}
-	mi := &file_nagi_v1_common_proto_msgTypes[19]
+	mi := &file_nagi_v1_common_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2038,7 +2279,7 @@ func (x *ProjectStatus) String() string {
 func (*ProjectStatus) ProtoMessage() {}
 
 func (x *ProjectStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[19]
+	mi := &file_nagi_v1_common_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2051,7 +2292,7 @@ func (x *ProjectStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectStatus.ProtoReflect.Descriptor instead.
 func (*ProjectStatus) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{19}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ProjectStatus) GetServices() []*ServiceStatus {
@@ -2089,7 +2330,7 @@ type ImageUpdate struct {
 
 func (x *ImageUpdate) Reset() {
 	*x = ImageUpdate{}
-	mi := &file_nagi_v1_common_proto_msgTypes[20]
+	mi := &file_nagi_v1_common_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2101,7 +2342,7 @@ func (x *ImageUpdate) String() string {
 func (*ImageUpdate) ProtoMessage() {}
 
 func (x *ImageUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[20]
+	mi := &file_nagi_v1_common_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2114,7 +2355,7 @@ func (x *ImageUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageUpdate.ProtoReflect.Descriptor instead.
 func (*ImageUpdate) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{20}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ImageUpdate) GetService() string {
@@ -2162,7 +2403,7 @@ type ProjectSummary struct {
 
 func (x *ProjectSummary) Reset() {
 	*x = ProjectSummary{}
-	mi := &file_nagi_v1_common_proto_msgTypes[21]
+	mi := &file_nagi_v1_common_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2174,7 +2415,7 @@ func (x *ProjectSummary) String() string {
 func (*ProjectSummary) ProtoMessage() {}
 
 func (x *ProjectSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[21]
+	mi := &file_nagi_v1_common_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2187,7 +2428,7 @@ func (x *ProjectSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectSummary.ProtoReflect.Descriptor instead.
 func (*ProjectSummary) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{21}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ProjectSummary) GetProject() *Project {
@@ -2265,7 +2506,7 @@ type ContainerSpec struct {
 
 func (x *ContainerSpec) Reset() {
 	*x = ContainerSpec{}
-	mi := &file_nagi_v1_common_proto_msgTypes[22]
+	mi := &file_nagi_v1_common_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2277,7 +2518,7 @@ func (x *ContainerSpec) String() string {
 func (*ContainerSpec) ProtoMessage() {}
 
 func (x *ContainerSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[22]
+	mi := &file_nagi_v1_common_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2290,7 +2531,7 @@ func (x *ContainerSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerSpec.ProtoReflect.Descriptor instead.
 func (*ContainerSpec) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{22}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ContainerSpec) GetProjectId() string {
@@ -2509,7 +2750,7 @@ type BackupTarget struct {
 
 func (x *BackupTarget) Reset() {
 	*x = BackupTarget{}
-	mi := &file_nagi_v1_common_proto_msgTypes[23]
+	mi := &file_nagi_v1_common_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2521,7 +2762,7 @@ func (x *BackupTarget) String() string {
 func (*BackupTarget) ProtoMessage() {}
 
 func (x *BackupTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[23]
+	mi := &file_nagi_v1_common_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2534,7 +2775,7 @@ func (x *BackupTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupTarget.ProtoReflect.Descriptor instead.
 func (*BackupTarget) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{23}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *BackupTarget) GetNodeId() string {
@@ -2584,7 +2825,7 @@ type ContainerStatus struct {
 
 func (x *ContainerStatus) Reset() {
 	*x = ContainerStatus{}
-	mi := &file_nagi_v1_common_proto_msgTypes[24]
+	mi := &file_nagi_v1_common_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2596,7 +2837,7 @@ func (x *ContainerStatus) String() string {
 func (*ContainerStatus) ProtoMessage() {}
 
 func (x *ContainerStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[24]
+	mi := &file_nagi_v1_common_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2609,7 +2850,7 @@ func (x *ContainerStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerStatus.ProtoReflect.Descriptor instead.
 func (*ContainerStatus) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{24}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ContainerStatus) GetProjectId() string {
@@ -2708,7 +2949,7 @@ type NodeUsage struct {
 
 func (x *NodeUsage) Reset() {
 	*x = NodeUsage{}
-	mi := &file_nagi_v1_common_proto_msgTypes[25]
+	mi := &file_nagi_v1_common_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2720,7 +2961,7 @@ func (x *NodeUsage) String() string {
 func (*NodeUsage) ProtoMessage() {}
 
 func (x *NodeUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[25]
+	mi := &file_nagi_v1_common_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2733,7 +2974,7 @@ func (x *NodeUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeUsage.ProtoReflect.Descriptor instead.
 func (*NodeUsage) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{25}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *NodeUsage) GetCpu() float64 {
@@ -2791,7 +3032,7 @@ type DiskUsage struct {
 
 func (x *DiskUsage) Reset() {
 	*x = DiskUsage{}
-	mi := &file_nagi_v1_common_proto_msgTypes[26]
+	mi := &file_nagi_v1_common_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2803,7 +3044,7 @@ func (x *DiskUsage) String() string {
 func (*DiskUsage) ProtoMessage() {}
 
 func (x *DiskUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[26]
+	mi := &file_nagi_v1_common_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2816,7 +3057,7 @@ func (x *DiskUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskUsage.ProtoReflect.Descriptor instead.
 func (*DiskUsage) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{26}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DiskUsage) GetMount() string {
@@ -2890,14 +3131,16 @@ type NodeInfo struct {
 	// 节点支持后台同步备份节点（SyncBackupRequest.async、cancel）并上报同步进度（BackupStatus.bytes_total 等）。旧版本的节点不报。
 	AsyncBackupSync bool `protobuf:"varint,41,opt,name=async_backup_sync,json=asyncBackupSync,proto3" json:"async_backup_sync,omitempty"`
 	// 节点支持网络连接视图（AgentService.StreamConnections，见 docs/agent.md#网络连接）。旧版本的节点不报。
-	Connections   bool `protobuf:"varint,42,opt,name=connections,proto3" json:"connections,omitempty"`
+	Connections bool `protobuf:"varint,42,opt,name=connections,proto3" json:"connections,omitempty"`
+	// 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+	HealthModes   bool `protobuf:"varint,43,opt,name=health_modes,json=healthModes,proto3" json:"health_modes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeInfo) Reset() {
 	*x = NodeInfo{}
-	mi := &file_nagi_v1_common_proto_msgTypes[27]
+	mi := &file_nagi_v1_common_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2909,7 +3152,7 @@ func (x *NodeInfo) String() string {
 func (*NodeInfo) ProtoMessage() {}
 
 func (x *NodeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[27]
+	mi := &file_nagi_v1_common_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2922,7 +3165,7 @@ func (x *NodeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeInfo.ProtoReflect.Descriptor instead.
 func (*NodeInfo) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{27}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *NodeInfo) GetHostname() string {
@@ -3121,6 +3364,13 @@ func (x *NodeInfo) GetConnections() bool {
 	return false
 }
 
+func (x *NodeInfo) GetHealthModes() bool {
+	if x != nil {
+		return x.HealthModes
+	}
+	return false
+}
+
 // DirectDownload 是节点直连下载的状态：浏览器直接从节点下载文件，不经面板和 mesh。
 type DirectDownload struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3148,7 +3398,7 @@ type DirectDownload struct {
 
 func (x *DirectDownload) Reset() {
 	*x = DirectDownload{}
-	mi := &file_nagi_v1_common_proto_msgTypes[28]
+	mi := &file_nagi_v1_common_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3160,7 +3410,7 @@ func (x *DirectDownload) String() string {
 func (*DirectDownload) ProtoMessage() {}
 
 func (x *DirectDownload) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[28]
+	mi := &file_nagi_v1_common_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3173,7 +3423,7 @@ func (x *DirectDownload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DirectDownload.ProtoReflect.Descriptor instead.
 func (*DirectDownload) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{28}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *DirectDownload) GetSupported() bool {
@@ -3255,7 +3505,7 @@ type DomainCert struct {
 
 func (x *DomainCert) Reset() {
 	*x = DomainCert{}
-	mi := &file_nagi_v1_common_proto_msgTypes[29]
+	mi := &file_nagi_v1_common_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3267,7 +3517,7 @@ func (x *DomainCert) String() string {
 func (*DomainCert) ProtoMessage() {}
 
 func (x *DomainCert) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[29]
+	mi := &file_nagi_v1_common_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3280,7 +3530,7 @@ func (x *DomainCert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DomainCert.ProtoReflect.Descriptor instead.
 func (*DomainCert) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{29}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *DomainCert) GetDomain() string {
@@ -3325,7 +3575,7 @@ type LogLine struct {
 
 func (x *LogLine) Reset() {
 	*x = LogLine{}
-	mi := &file_nagi_v1_common_proto_msgTypes[30]
+	mi := &file_nagi_v1_common_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3337,7 +3587,7 @@ func (x *LogLine) String() string {
 func (*LogLine) ProtoMessage() {}
 
 func (x *LogLine) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[30]
+	mi := &file_nagi_v1_common_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3350,7 +3600,7 @@ func (x *LogLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogLine.ProtoReflect.Descriptor instead.
 func (*LogLine) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{30}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *LogLine) GetService() string {
@@ -3401,7 +3651,7 @@ type DeployEvent struct {
 
 func (x *DeployEvent) Reset() {
 	*x = DeployEvent{}
-	mi := &file_nagi_v1_common_proto_msgTypes[31]
+	mi := &file_nagi_v1_common_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3413,7 +3663,7 @@ func (x *DeployEvent) String() string {
 func (*DeployEvent) ProtoMessage() {}
 
 func (x *DeployEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[31]
+	mi := &file_nagi_v1_common_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3426,7 +3676,7 @@ func (x *DeployEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployEvent.ProtoReflect.Descriptor instead.
 func (*DeployEvent) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{31}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DeployEvent) GetEvent() isDeployEvent_Event {
@@ -3488,7 +3738,7 @@ type DeployResult struct {
 
 func (x *DeployResult) Reset() {
 	*x = DeployResult{}
-	mi := &file_nagi_v1_common_proto_msgTypes[32]
+	mi := &file_nagi_v1_common_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3500,7 +3750,7 @@ func (x *DeployResult) String() string {
 func (*DeployResult) ProtoMessage() {}
 
 func (x *DeployResult) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[32]
+	mi := &file_nagi_v1_common_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3513,7 +3763,7 @@ func (x *DeployResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeployResult.ProtoReflect.Descriptor instead.
 func (*DeployResult) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{32}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *DeployResult) GetSuccess() bool {
@@ -3577,7 +3827,7 @@ type MetricSeries struct {
 
 func (x *MetricSeries) Reset() {
 	*x = MetricSeries{}
-	mi := &file_nagi_v1_common_proto_msgTypes[33]
+	mi := &file_nagi_v1_common_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3589,7 +3839,7 @@ func (x *MetricSeries) String() string {
 func (*MetricSeries) ProtoMessage() {}
 
 func (x *MetricSeries) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[33]
+	mi := &file_nagi_v1_common_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3602,7 +3852,7 @@ func (x *MetricSeries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricSeries.ProtoReflect.Descriptor instead.
 func (*MetricSeries) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{33}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *MetricSeries) GetName() string {
@@ -3647,7 +3897,7 @@ type AlertChannel struct {
 
 func (x *AlertChannel) Reset() {
 	*x = AlertChannel{}
-	mi := &file_nagi_v1_common_proto_msgTypes[34]
+	mi := &file_nagi_v1_common_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3659,7 +3909,7 @@ func (x *AlertChannel) String() string {
 func (*AlertChannel) ProtoMessage() {}
 
 func (x *AlertChannel) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[34]
+	mi := &file_nagi_v1_common_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3672,7 +3922,7 @@ func (x *AlertChannel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlertChannel.ProtoReflect.Descriptor instead.
 func (*AlertChannel) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{34}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AlertChannel) GetId() string {
@@ -3750,7 +4000,7 @@ type AlertRules struct {
 
 func (x *AlertRules) Reset() {
 	*x = AlertRules{}
-	mi := &file_nagi_v1_common_proto_msgTypes[35]
+	mi := &file_nagi_v1_common_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3762,7 +4012,7 @@ func (x *AlertRules) String() string {
 func (*AlertRules) ProtoMessage() {}
 
 func (x *AlertRules) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[35]
+	mi := &file_nagi_v1_common_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3775,7 +4025,7 @@ func (x *AlertRules) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlertRules.ProtoReflect.Descriptor instead.
 func (*AlertRules) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{35}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AlertRules) GetDiskPercent() uint32 {
@@ -3856,7 +4106,7 @@ type AlertConfig struct {
 
 func (x *AlertConfig) Reset() {
 	*x = AlertConfig{}
-	mi := &file_nagi_v1_common_proto_msgTypes[36]
+	mi := &file_nagi_v1_common_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3868,7 +4118,7 @@ func (x *AlertConfig) String() string {
 func (*AlertConfig) ProtoMessage() {}
 
 func (x *AlertConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[36]
+	mi := &file_nagi_v1_common_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3881,7 +4131,7 @@ func (x *AlertConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlertConfig.ProtoReflect.Descriptor instead.
 func (*AlertConfig) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{36}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AlertConfig) GetChannels() []*AlertChannel {
@@ -3936,7 +4186,7 @@ type AlertRule struct {
 
 func (x *AlertRule) Reset() {
 	*x = AlertRule{}
-	mi := &file_nagi_v1_common_proto_msgTypes[37]
+	mi := &file_nagi_v1_common_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3948,7 +4198,7 @@ func (x *AlertRule) String() string {
 func (*AlertRule) ProtoMessage() {}
 
 func (x *AlertRule) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[37]
+	mi := &file_nagi_v1_common_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3961,7 +4211,7 @@ func (x *AlertRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlertRule.ProtoReflect.Descriptor instead.
 func (*AlertRule) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{37}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AlertRule) GetEnabled() bool {
@@ -4039,7 +4289,7 @@ type AlertPolicy struct {
 
 func (x *AlertPolicy) Reset() {
 	*x = AlertPolicy{}
-	mi := &file_nagi_v1_common_proto_msgTypes[38]
+	mi := &file_nagi_v1_common_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4051,7 +4301,7 @@ func (x *AlertPolicy) String() string {
 func (*AlertPolicy) ProtoMessage() {}
 
 func (x *AlertPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[38]
+	mi := &file_nagi_v1_common_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4064,7 +4314,7 @@ func (x *AlertPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlertPolicy.ProtoReflect.Descriptor instead.
 func (*AlertPolicy) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{38}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AlertPolicy) GetRules() map[string]*AlertRule {
@@ -4127,7 +4377,7 @@ type AlertOverride struct {
 
 func (x *AlertOverride) Reset() {
 	*x = AlertOverride{}
-	mi := &file_nagi_v1_common_proto_msgTypes[39]
+	mi := &file_nagi_v1_common_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4139,7 +4389,7 @@ func (x *AlertOverride) String() string {
 func (*AlertOverride) ProtoMessage() {}
 
 func (x *AlertOverride) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[39]
+	mi := &file_nagi_v1_common_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4152,7 +4402,7 @@ func (x *AlertOverride) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlertOverride.ProtoReflect.Descriptor instead.
 func (*AlertOverride) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{39}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AlertOverride) GetScope() string {
@@ -4219,7 +4469,7 @@ type EffectiveAlertRules struct {
 
 func (x *EffectiveAlertRules) Reset() {
 	*x = EffectiveAlertRules{}
-	mi := &file_nagi_v1_common_proto_msgTypes[40]
+	mi := &file_nagi_v1_common_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4231,7 +4481,7 @@ func (x *EffectiveAlertRules) String() string {
 func (*EffectiveAlertRules) ProtoMessage() {}
 
 func (x *EffectiveAlertRules) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[40]
+	mi := &file_nagi_v1_common_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4244,7 +4494,7 @@ func (x *EffectiveAlertRules) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EffectiveAlertRules.ProtoReflect.Descriptor instead.
 func (*EffectiveAlertRules) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{40}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *EffectiveAlertRules) GetRules() map[string]*AlertRule {
@@ -4328,7 +4578,7 @@ type Alert struct {
 
 func (x *Alert) Reset() {
 	*x = Alert{}
-	mi := &file_nagi_v1_common_proto_msgTypes[41]
+	mi := &file_nagi_v1_common_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4340,7 +4590,7 @@ func (x *Alert) String() string {
 func (*Alert) ProtoMessage() {}
 
 func (x *Alert) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[41]
+	mi := &file_nagi_v1_common_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4353,7 +4603,7 @@ func (x *Alert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Alert.ProtoReflect.Descriptor instead.
 func (*Alert) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{41}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Alert) GetKey() string {
@@ -4543,7 +4793,7 @@ type TrustedPanel struct {
 
 func (x *TrustedPanel) Reset() {
 	*x = TrustedPanel{}
-	mi := &file_nagi_v1_common_proto_msgTypes[42]
+	mi := &file_nagi_v1_common_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4555,7 +4805,7 @@ func (x *TrustedPanel) String() string {
 func (*TrustedPanel) ProtoMessage() {}
 
 func (x *TrustedPanel) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[42]
+	mi := &file_nagi_v1_common_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4568,7 +4818,7 @@ func (x *TrustedPanel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrustedPanel.ProtoReflect.Descriptor instead.
 func (*TrustedPanel) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{42}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *TrustedPanel) GetAddress() string {
@@ -4637,7 +4887,7 @@ type MeshPeer struct {
 
 func (x *MeshPeer) Reset() {
 	*x = MeshPeer{}
-	mi := &file_nagi_v1_common_proto_msgTypes[43]
+	mi := &file_nagi_v1_common_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4649,7 +4899,7 @@ func (x *MeshPeer) String() string {
 func (*MeshPeer) ProtoMessage() {}
 
 func (x *MeshPeer) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[43]
+	mi := &file_nagi_v1_common_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4662,7 +4912,7 @@ func (x *MeshPeer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshPeer.ProtoReflect.Descriptor instead.
 func (*MeshPeer) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{43}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *MeshPeer) GetPublicKey() []byte {
@@ -4767,7 +5017,7 @@ type MeshPeerStatus struct {
 
 func (x *MeshPeerStatus) Reset() {
 	*x = MeshPeerStatus{}
-	mi := &file_nagi_v1_common_proto_msgTypes[44]
+	mi := &file_nagi_v1_common_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4779,7 +5029,7 @@ func (x *MeshPeerStatus) String() string {
 func (*MeshPeerStatus) ProtoMessage() {}
 
 func (x *MeshPeerStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[44]
+	mi := &file_nagi_v1_common_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4792,7 +5042,7 @@ func (x *MeshPeerStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshPeerStatus.ProtoReflect.Descriptor instead.
 func (*MeshPeerStatus) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{44}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *MeshPeerStatus) GetPublicKey() []byte {
@@ -4972,7 +5222,7 @@ type MeshStatus struct {
 
 func (x *MeshStatus) Reset() {
 	*x = MeshStatus{}
-	mi := &file_nagi_v1_common_proto_msgTypes[45]
+	mi := &file_nagi_v1_common_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4984,7 +5234,7 @@ func (x *MeshStatus) String() string {
 func (*MeshStatus) ProtoMessage() {}
 
 func (x *MeshStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[45]
+	mi := &file_nagi_v1_common_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4997,7 +5247,7 @@ func (x *MeshStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshStatus.ProtoReflect.Descriptor instead.
 func (*MeshStatus) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{45}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *MeshStatus) GetPublicKey() []byte {
@@ -5081,7 +5331,7 @@ type MeshPingRequest struct {
 
 func (x *MeshPingRequest) Reset() {
 	*x = MeshPingRequest{}
-	mi := &file_nagi_v1_common_proto_msgTypes[46]
+	mi := &file_nagi_v1_common_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5093,7 +5343,7 @@ func (x *MeshPingRequest) String() string {
 func (*MeshPingRequest) ProtoMessage() {}
 
 func (x *MeshPingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[46]
+	mi := &file_nagi_v1_common_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5106,7 +5356,7 @@ func (x *MeshPingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshPingRequest.ProtoReflect.Descriptor instead.
 func (*MeshPingRequest) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{46}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *MeshPingRequest) GetPublicKey() []byte {
@@ -5132,7 +5382,7 @@ type MeshPingResponse struct {
 
 func (x *MeshPingResponse) Reset() {
 	*x = MeshPingResponse{}
-	mi := &file_nagi_v1_common_proto_msgTypes[47]
+	mi := &file_nagi_v1_common_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5144,7 +5394,7 @@ func (x *MeshPingResponse) String() string {
 func (*MeshPingResponse) ProtoMessage() {}
 
 func (x *MeshPingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[47]
+	mi := &file_nagi_v1_common_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5157,7 +5407,7 @@ func (x *MeshPingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshPingResponse.ProtoReflect.Descriptor instead.
 func (*MeshPingResponse) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{47}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *MeshPingResponse) GetRttMs() float64 {
@@ -5189,7 +5439,7 @@ type MeshSpeedResponse struct {
 
 func (x *MeshSpeedResponse) Reset() {
 	*x = MeshSpeedResponse{}
-	mi := &file_nagi_v1_common_proto_msgTypes[48]
+	mi := &file_nagi_v1_common_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5201,7 +5451,7 @@ func (x *MeshSpeedResponse) String() string {
 func (*MeshSpeedResponse) ProtoMessage() {}
 
 func (x *MeshSpeedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[48]
+	mi := &file_nagi_v1_common_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5214,7 +5464,7 @@ func (x *MeshSpeedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshSpeedResponse.ProtoReflect.Descriptor instead.
 func (*MeshSpeedResponse) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{48}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *MeshSpeedResponse) GetUpload() float64 {
@@ -5295,7 +5545,7 @@ type MeshOptions struct {
 
 func (x *MeshOptions) Reset() {
 	*x = MeshOptions{}
-	mi := &file_nagi_v1_common_proto_msgTypes[49]
+	mi := &file_nagi_v1_common_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5307,7 +5557,7 @@ func (x *MeshOptions) String() string {
 func (*MeshOptions) ProtoMessage() {}
 
 func (x *MeshOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[49]
+	mi := &file_nagi_v1_common_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5320,7 +5570,7 @@ func (x *MeshOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshOptions.ProtoReflect.Descriptor instead.
 func (*MeshOptions) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{49}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *MeshOptions) GetQuicOff() bool {
@@ -5395,7 +5645,7 @@ type BackupStatus struct {
 
 func (x *BackupStatus) Reset() {
 	*x = BackupStatus{}
-	mi := &file_nagi_v1_common_proto_msgTypes[50]
+	mi := &file_nagi_v1_common_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5407,7 +5657,7 @@ func (x *BackupStatus) String() string {
 func (*BackupStatus) ProtoMessage() {}
 
 func (x *BackupStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[50]
+	mi := &file_nagi_v1_common_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5420,7 +5670,7 @@ func (x *BackupStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupStatus.ProtoReflect.Descriptor instead.
 func (*BackupStatus) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{50}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *BackupStatus) GetTargetNodeId() string {
@@ -5527,7 +5777,7 @@ type Replica struct {
 
 func (x *Replica) Reset() {
 	*x = Replica{}
-	mi := &file_nagi_v1_common_proto_msgTypes[51]
+	mi := &file_nagi_v1_common_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5539,7 +5789,7 @@ func (x *Replica) String() string {
 func (*Replica) ProtoMessage() {}
 
 func (x *Replica) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[51]
+	mi := &file_nagi_v1_common_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5552,7 +5802,7 @@ func (x *Replica) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Replica.ProtoReflect.Descriptor instead.
 func (*Replica) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{51}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *Replica) GetProjectId() string {
@@ -5634,7 +5884,7 @@ type FailoverParticipant struct {
 
 func (x *FailoverParticipant) Reset() {
 	*x = FailoverParticipant{}
-	mi := &file_nagi_v1_common_proto_msgTypes[52]
+	mi := &file_nagi_v1_common_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5646,7 +5896,7 @@ func (x *FailoverParticipant) String() string {
 func (*FailoverParticipant) ProtoMessage() {}
 
 func (x *FailoverParticipant) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[52]
+	mi := &file_nagi_v1_common_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5659,7 +5909,7 @@ func (x *FailoverParticipant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FailoverParticipant.ProtoReflect.Descriptor instead.
 func (*FailoverParticipant) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{52}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *FailoverParticipant) GetKey() []byte {
@@ -5715,7 +5965,7 @@ type FailoverConfig struct {
 
 func (x *FailoverConfig) Reset() {
 	*x = FailoverConfig{}
-	mi := &file_nagi_v1_common_proto_msgTypes[53]
+	mi := &file_nagi_v1_common_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5727,7 +5977,7 @@ func (x *FailoverConfig) String() string {
 func (*FailoverConfig) ProtoMessage() {}
 
 func (x *FailoverConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[53]
+	mi := &file_nagi_v1_common_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5740,7 +5990,7 @@ func (x *FailoverConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FailoverConfig.ProtoReflect.Descriptor instead.
 func (*FailoverConfig) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{53}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *FailoverConfig) GetProjectId() string {
@@ -5845,7 +6095,7 @@ type FailoverStatus struct {
 
 func (x *FailoverStatus) Reset() {
 	*x = FailoverStatus{}
-	mi := &file_nagi_v1_common_proto_msgTypes[54]
+	mi := &file_nagi_v1_common_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5857,7 +6107,7 @@ func (x *FailoverStatus) String() string {
 func (*FailoverStatus) ProtoMessage() {}
 
 func (x *FailoverStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[54]
+	mi := &file_nagi_v1_common_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5870,7 +6120,7 @@ func (x *FailoverStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FailoverStatus.ProtoReflect.Descriptor instead.
 func (*FailoverStatus) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{54}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *FailoverStatus) GetConfig() *FailoverConfig {
@@ -5989,7 +6239,7 @@ type LinkPlan struct {
 
 func (x *LinkPlan) Reset() {
 	*x = LinkPlan{}
-	mi := &file_nagi_v1_common_proto_msgTypes[55]
+	mi := &file_nagi_v1_common_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6001,7 +6251,7 @@ func (x *LinkPlan) String() string {
 func (*LinkPlan) ProtoMessage() {}
 
 func (x *LinkPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[55]
+	mi := &file_nagi_v1_common_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6014,7 +6264,7 @@ func (x *LinkPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkPlan.ProtoReflect.Descriptor instead.
 func (*LinkPlan) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{55}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *LinkPlan) GetProxies() []*LinkProxy {
@@ -6083,7 +6333,7 @@ type LinkEntry struct {
 
 func (x *LinkEntry) Reset() {
 	*x = LinkEntry{}
-	mi := &file_nagi_v1_common_proto_msgTypes[56]
+	mi := &file_nagi_v1_common_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6095,7 +6345,7 @@ func (x *LinkEntry) String() string {
 func (*LinkEntry) ProtoMessage() {}
 
 func (x *LinkEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[56]
+	mi := &file_nagi_v1_common_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6108,7 +6358,7 @@ func (x *LinkEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkEntry.ProtoReflect.Descriptor instead.
 func (*LinkEntry) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{56}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *LinkEntry) GetProjectId() string {
@@ -6224,7 +6474,7 @@ type LinkEntryAllow struct {
 
 func (x *LinkEntryAllow) Reset() {
 	*x = LinkEntryAllow{}
-	mi := &file_nagi_v1_common_proto_msgTypes[57]
+	mi := &file_nagi_v1_common_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6236,7 +6486,7 @@ func (x *LinkEntryAllow) String() string {
 func (*LinkEntryAllow) ProtoMessage() {}
 
 func (x *LinkEntryAllow) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[57]
+	mi := &file_nagi_v1_common_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6249,7 +6499,7 @@ func (x *LinkEntryAllow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkEntryAllow.ProtoReflect.Descriptor instead.
 func (*LinkEntryAllow) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{57}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *LinkEntryAllow) GetProjectId() string {
@@ -6307,7 +6557,7 @@ type LinkProxy struct {
 
 func (x *LinkProxy) Reset() {
 	*x = LinkProxy{}
-	mi := &file_nagi_v1_common_proto_msgTypes[58]
+	mi := &file_nagi_v1_common_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6319,7 +6569,7 @@ func (x *LinkProxy) String() string {
 func (*LinkProxy) ProtoMessage() {}
 
 func (x *LinkProxy) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[58]
+	mi := &file_nagi_v1_common_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6332,7 +6582,7 @@ func (x *LinkProxy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkProxy.ProtoReflect.Descriptor instead.
 func (*LinkProxy) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{58}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *LinkProxy) GetProjectId() string {
@@ -6395,7 +6645,7 @@ type LinkNode struct {
 
 func (x *LinkNode) Reset() {
 	*x = LinkNode{}
-	mi := &file_nagi_v1_common_proto_msgTypes[59]
+	mi := &file_nagi_v1_common_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6407,7 +6657,7 @@ func (x *LinkNode) String() string {
 func (*LinkNode) ProtoMessage() {}
 
 func (x *LinkNode) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[59]
+	mi := &file_nagi_v1_common_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6420,7 +6670,7 @@ func (x *LinkNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkNode.ProtoReflect.Descriptor instead.
 func (*LinkNode) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{59}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *LinkNode) GetKey() []byte {
@@ -6449,7 +6699,7 @@ type LinkAllow struct {
 
 func (x *LinkAllow) Reset() {
 	*x = LinkAllow{}
-	mi := &file_nagi_v1_common_proto_msgTypes[60]
+	mi := &file_nagi_v1_common_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6461,7 +6711,7 @@ func (x *LinkAllow) String() string {
 func (*LinkAllow) ProtoMessage() {}
 
 func (x *LinkAllow) ProtoReflect() protoreflect.Message {
-	mi := &file_nagi_v1_common_proto_msgTypes[60]
+	mi := &file_nagi_v1_common_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6474,7 +6724,7 @@ func (x *LinkAllow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkAllow.ProtoReflect.Descriptor instead.
 func (*LinkAllow) Descriptor() ([]byte, []int) {
-	return file_nagi_v1_common_proto_rawDescGZIP(), []int{60}
+	return file_nagi_v1_common_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *LinkAllow) GetProjectId() string {
@@ -6680,7 +6930,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x16\n" +
 	"\x06secret\x18\x03 \x01(\bR\x06secret\".\n" +
 	"\aEnvList\x12#\n" +
-	"\x04vars\x18\x01 \x03(\v2\x0f.nagi.v1.EnvVarR\x04vars\"\xce\x02\n" +
+	"\x04vars\x18\x01 \x03(\v2\x0f.nagi.v1.EnvVarR\x04vars\"\xc1\x04\n" +
 	"\tImageForm\x12\x14\n" +
 	"\x05image\x18\x01 \x01(\tR\x05image\x12\x18\n" +
 	"\acommand\x18\x02 \x01(\tR\acommand\x12*\n" +
@@ -6692,11 +6942,18 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x04cpus\x18\b \x01(\x01R\x04cpus\x12%\n" +
 	"\x0ehealth_command\x18\t \x01(\tR\rhealthCommand\x126\n" +
 	"\x17health_interval_seconds\x18\n" +
-	" \x01(\rR\x15healthIntervalSeconds\"_\n" +
+	" \x01(\rR\x15healthIntervalSeconds\x124\n" +
+	"\vhealth_mode\x18\v \x01(\x0e2\x13.nagi.v1.HealthModeR\n" +
+	"healthMode\x12\x1f\n" +
+	"\vhealth_args\x18\f \x03(\tR\n" +
+	"healthArgs\x124\n" +
+	"\x16health_timeout_seconds\x18\r \x01(\rR\x14healthTimeoutSeconds\x12%\n" +
+	"\x0ehealth_retries\x18\x0e \x01(\rR\rhealthRetries\x12=\n" +
+	"\x1bhealth_start_period_seconds\x18\x0f \x01(\rR\x18healthStartPeriodSeconds\"_\n" +
 	"\vPortMapping\x12\x1c\n" +
 	"\tpublished\x18\x01 \x01(\rR\tpublished\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\rR\x06target\x12\x1a\n" +
-	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"\xf3\x01\n" +
+	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"\xb2\x02\n" +
 	"\rServiceStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fcontainer_id\x18\x02 \x01(\tR\vcontainerId\x12\x14\n" +
@@ -6706,7 +6963,22 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x06health\x18\x06 \x01(\tR\x06health\x12\x1c\n" +
 	"\tcontainer\x18\a \x01(\tR\tcontainer\x12\x14\n" +
 	"\x05ports\x18\b \x03(\rR\x05ports\x12\x1b\n" +
-	"\tudp_ports\x18\t \x03(\rR\budpPorts\"\xc6\x01\n" +
+	"\tudp_ports\x18\t \x03(\rR\budpPorts\x12=\n" +
+	"\fhealth_check\x18\n" +
+	" \x01(\v2\x1a.nagi.v1.HealthCheckStatusR\vhealthCheck\"\x8e\x03\n" +
+	"\x11HealthCheckStatus\x12\x12\n" +
+	"\x04test\x18\x01 \x03(\tR\x04test\x12)\n" +
+	"\x10interval_seconds\x18\x02 \x01(\rR\x0fintervalSeconds\x12'\n" +
+	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\x12\x18\n" +
+	"\aretries\x18\x04 \x01(\rR\aretries\x120\n" +
+	"\x14start_period_seconds\x18\x05 \x01(\rR\x12startPeriodSeconds\x12%\n" +
+	"\x0efailing_streak\x18\x06 \x01(\x05R\rfailingStreak\x12=\n" +
+	"\flast_checked\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\vlastChecked\x12$\n" +
+	"\x0elast_exit_code\x18\b \x01(\x05R\flastExitCode\x12\x1f\n" +
+	"\vlast_output\x18\t \x01(\tR\n" +
+	"lastOutput\x12\x18\n" +
+	"\afailure\x18\n" +
+	" \x01(\tR\afailure\"\xc6\x01\n" +
 	"\rProjectStatus\x122\n" +
 	"\bservices\x18\x01 \x03(\v2\x16.nagi.v1.ServiceStatusR\bservices\x129\n" +
 	"\rimage_updates\x18\x02 \x03(\v2\x14.nagi.v1.ImageUpdateR\fimageUpdates\x12F\n" +
@@ -6795,7 +7067,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\vtotal_bytes\x18\x02 \x01(\x04R\n" +
 	"totalBytes\x12\x1d\n" +
 	"\n" +
-	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xcf\a\n" +
+	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xf2\a\n" +
 	"\bNodeInfo\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
@@ -6829,7 +7101,8 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"replicaDir\x12@\n" +
 	"\x0fdirect_download\x18\x1e \x01(\v2\x17.nagi.v1.DirectDownloadR\x0edirectDownload\x12*\n" +
 	"\x11async_backup_sync\x18) \x01(\bR\x0fasyncBackupSync\x12 \n" +
-	"\vconnections\x18* \x01(\bR\vconnections\"\x88\x02\n" +
+	"\vconnections\x18* \x01(\bR\vconnections\x12!\n" +
+	"\fhealth_modes\x18+ \x01(\bR\vhealthModes\"\x88\x02\n" +
 	"\x0eDirectDownload\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x10\n" +
 	"\x03off\x18\x02 \x01(\bR\x03off\x12\x18\n" +
@@ -7206,7 +7479,14 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\bStateful\x12\x11\n" +
 	"\rSTATEFUL_AUTO\x10\x00\x12\x10\n" +
 	"\fSTATEFUL_YES\x10\x01\x12\x0f\n" +
-	"\vSTATEFUL_NO\x10\x02BN\n" +
+	"\vSTATEFUL_NO\x10\x02*\x8c\x01\n" +
+	"\n" +
+	"HealthMode\x12\x1b\n" +
+	"\x17HEALTH_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13HEALTH_MODE_INHERIT\x10\x01\x12\x13\n" +
+	"\x0fHEALTH_MODE_CMD\x10\x02\x12\x19\n" +
+	"\x15HEALTH_MODE_CMD_SHELL\x10\x03\x12\x18\n" +
+	"\x14HEALTH_MODE_DISABLED\x10\x04BN\n" +
 	"\x16ink.sipc.nagi.proto.v1P\x01Z2github.com/SIPC/nagi/internal/proto/nagi/v1;nagiv1b\x06proto3"
 
 var (
@@ -7221,193 +7501,198 @@ func file_nagi_v1_common_proto_rawDescGZIP() []byte {
 	return file_nagi_v1_common_proto_rawDescData
 }
 
-var file_nagi_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_nagi_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
+var file_nagi_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_nagi_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
 var file_nagi_v1_common_proto_goTypes = []any{
 	(Stateful)(0),                 // 0: nagi.v1.Stateful
-	(*Project)(nil),               // 1: nagi.v1.Project
-	(*LinkedProject)(nil),         // 2: nagi.v1.LinkedProject
-	(*ProjectSettings)(nil),       // 3: nagi.v1.ProjectSettings
-	(*Egress)(nil),                // 4: nagi.v1.Egress
-	(*ProjectEgress)(nil),         // 5: nagi.v1.ProjectEgress
-	(*SnapshotSchedule)(nil),      // 6: nagi.v1.SnapshotSchedule
-	(*Container)(nil),             // 7: nagi.v1.Container
-	(*PendingHA)(nil),             // 8: nagi.v1.PendingHA
-	(*ContainerConfig)(nil),       // 9: nagi.v1.ContainerConfig
-	(*Version)(nil),               // 10: nagi.v1.Version
-	(*Deployment)(nil),            // 11: nagi.v1.Deployment
-	(*Snapshot)(nil),              // 12: nagi.v1.Snapshot
-	(*Source)(nil),                // 13: nagi.v1.Source
-	(*Exposure)(nil),              // 14: nagi.v1.Exposure
-	(*EnvVar)(nil),                // 15: nagi.v1.EnvVar
-	(*EnvList)(nil),               // 16: nagi.v1.EnvList
-	(*ImageForm)(nil),             // 17: nagi.v1.ImageForm
-	(*PortMapping)(nil),           // 18: nagi.v1.PortMapping
-	(*ServiceStatus)(nil),         // 19: nagi.v1.ServiceStatus
-	(*ProjectStatus)(nil),         // 20: nagi.v1.ProjectStatus
-	(*ImageUpdate)(nil),           // 21: nagi.v1.ImageUpdate
-	(*ProjectSummary)(nil),        // 22: nagi.v1.ProjectSummary
-	(*ContainerSpec)(nil),         // 23: nagi.v1.ContainerSpec
-	(*BackupTarget)(nil),          // 24: nagi.v1.BackupTarget
-	(*ContainerStatus)(nil),       // 25: nagi.v1.ContainerStatus
-	(*NodeUsage)(nil),             // 26: nagi.v1.NodeUsage
-	(*DiskUsage)(nil),             // 27: nagi.v1.DiskUsage
-	(*NodeInfo)(nil),              // 28: nagi.v1.NodeInfo
-	(*DirectDownload)(nil),        // 29: nagi.v1.DirectDownload
-	(*DomainCert)(nil),            // 30: nagi.v1.DomainCert
-	(*LogLine)(nil),               // 31: nagi.v1.LogLine
-	(*DeployEvent)(nil),           // 32: nagi.v1.DeployEvent
-	(*DeployResult)(nil),          // 33: nagi.v1.DeployResult
-	(*MetricSeries)(nil),          // 34: nagi.v1.MetricSeries
-	(*AlertChannel)(nil),          // 35: nagi.v1.AlertChannel
-	(*AlertRules)(nil),            // 36: nagi.v1.AlertRules
-	(*AlertConfig)(nil),           // 37: nagi.v1.AlertConfig
-	(*AlertRule)(nil),             // 38: nagi.v1.AlertRule
-	(*AlertPolicy)(nil),           // 39: nagi.v1.AlertPolicy
-	(*AlertOverride)(nil),         // 40: nagi.v1.AlertOverride
-	(*EffectiveAlertRules)(nil),   // 41: nagi.v1.EffectiveAlertRules
-	(*Alert)(nil),                 // 42: nagi.v1.Alert
-	(*TrustedPanel)(nil),          // 43: nagi.v1.TrustedPanel
-	(*MeshPeer)(nil),              // 44: nagi.v1.MeshPeer
-	(*MeshPeerStatus)(nil),        // 45: nagi.v1.MeshPeerStatus
-	(*MeshStatus)(nil),            // 46: nagi.v1.MeshStatus
-	(*MeshPingRequest)(nil),       // 47: nagi.v1.MeshPingRequest
-	(*MeshPingResponse)(nil),      // 48: nagi.v1.MeshPingResponse
-	(*MeshSpeedResponse)(nil),     // 49: nagi.v1.MeshSpeedResponse
-	(*MeshOptions)(nil),           // 50: nagi.v1.MeshOptions
-	(*BackupStatus)(nil),          // 51: nagi.v1.BackupStatus
-	(*Replica)(nil),               // 52: nagi.v1.Replica
-	(*FailoverParticipant)(nil),   // 53: nagi.v1.FailoverParticipant
-	(*FailoverConfig)(nil),        // 54: nagi.v1.FailoverConfig
-	(*FailoverStatus)(nil),        // 55: nagi.v1.FailoverStatus
-	(*LinkPlan)(nil),              // 56: nagi.v1.LinkPlan
-	(*LinkEntry)(nil),             // 57: nagi.v1.LinkEntry
-	(*LinkEntryAllow)(nil),        // 58: nagi.v1.LinkEntryAllow
-	(*LinkProxy)(nil),             // 59: nagi.v1.LinkProxy
-	(*LinkNode)(nil),              // 60: nagi.v1.LinkNode
-	(*LinkAllow)(nil),             // 61: nagi.v1.LinkAllow
-	nil,                           // 62: nagi.v1.Container.BackupReplicaDirsEntry
-	nil,                           // 63: nagi.v1.ContainerConfig.ServiceEnvEntry
-	nil,                           // 64: nagi.v1.Version.ImagesEntry
-	nil,                           // 65: nagi.v1.Deployment.VersionsEntry
-	nil,                           // 66: nagi.v1.ContainerSpec.ImagesEntry
-	nil,                           // 67: nagi.v1.ContainerSpec.RouteAlertRulesEntry
-	nil,                           // 68: nagi.v1.DeployResult.ImagesEntry
-	nil,                           // 69: nagi.v1.AlertRules.EnabledEntry
-	nil,                           // 70: nagi.v1.AlertPolicy.RulesEntry
-	nil,                           // 71: nagi.v1.AlertPolicy.NotificationsEntry
-	nil,                           // 72: nagi.v1.AlertOverride.RulesEntry
-	nil,                           // 73: nagi.v1.EffectiveAlertRules.RulesEntry
-	nil,                           // 74: nagi.v1.EffectiveAlertRules.NotificationsEntry
-	(*timestamppb.Timestamp)(nil), // 75: google.protobuf.Timestamp
+	(HealthMode)(0),               // 1: nagi.v1.HealthMode
+	(*Project)(nil),               // 2: nagi.v1.Project
+	(*LinkedProject)(nil),         // 3: nagi.v1.LinkedProject
+	(*ProjectSettings)(nil),       // 4: nagi.v1.ProjectSettings
+	(*Egress)(nil),                // 5: nagi.v1.Egress
+	(*ProjectEgress)(nil),         // 6: nagi.v1.ProjectEgress
+	(*SnapshotSchedule)(nil),      // 7: nagi.v1.SnapshotSchedule
+	(*Container)(nil),             // 8: nagi.v1.Container
+	(*PendingHA)(nil),             // 9: nagi.v1.PendingHA
+	(*ContainerConfig)(nil),       // 10: nagi.v1.ContainerConfig
+	(*Version)(nil),               // 11: nagi.v1.Version
+	(*Deployment)(nil),            // 12: nagi.v1.Deployment
+	(*Snapshot)(nil),              // 13: nagi.v1.Snapshot
+	(*Source)(nil),                // 14: nagi.v1.Source
+	(*Exposure)(nil),              // 15: nagi.v1.Exposure
+	(*EnvVar)(nil),                // 16: nagi.v1.EnvVar
+	(*EnvList)(nil),               // 17: nagi.v1.EnvList
+	(*ImageForm)(nil),             // 18: nagi.v1.ImageForm
+	(*PortMapping)(nil),           // 19: nagi.v1.PortMapping
+	(*ServiceStatus)(nil),         // 20: nagi.v1.ServiceStatus
+	(*HealthCheckStatus)(nil),     // 21: nagi.v1.HealthCheckStatus
+	(*ProjectStatus)(nil),         // 22: nagi.v1.ProjectStatus
+	(*ImageUpdate)(nil),           // 23: nagi.v1.ImageUpdate
+	(*ProjectSummary)(nil),        // 24: nagi.v1.ProjectSummary
+	(*ContainerSpec)(nil),         // 25: nagi.v1.ContainerSpec
+	(*BackupTarget)(nil),          // 26: nagi.v1.BackupTarget
+	(*ContainerStatus)(nil),       // 27: nagi.v1.ContainerStatus
+	(*NodeUsage)(nil),             // 28: nagi.v1.NodeUsage
+	(*DiskUsage)(nil),             // 29: nagi.v1.DiskUsage
+	(*NodeInfo)(nil),              // 30: nagi.v1.NodeInfo
+	(*DirectDownload)(nil),        // 31: nagi.v1.DirectDownload
+	(*DomainCert)(nil),            // 32: nagi.v1.DomainCert
+	(*LogLine)(nil),               // 33: nagi.v1.LogLine
+	(*DeployEvent)(nil),           // 34: nagi.v1.DeployEvent
+	(*DeployResult)(nil),          // 35: nagi.v1.DeployResult
+	(*MetricSeries)(nil),          // 36: nagi.v1.MetricSeries
+	(*AlertChannel)(nil),          // 37: nagi.v1.AlertChannel
+	(*AlertRules)(nil),            // 38: nagi.v1.AlertRules
+	(*AlertConfig)(nil),           // 39: nagi.v1.AlertConfig
+	(*AlertRule)(nil),             // 40: nagi.v1.AlertRule
+	(*AlertPolicy)(nil),           // 41: nagi.v1.AlertPolicy
+	(*AlertOverride)(nil),         // 42: nagi.v1.AlertOverride
+	(*EffectiveAlertRules)(nil),   // 43: nagi.v1.EffectiveAlertRules
+	(*Alert)(nil),                 // 44: nagi.v1.Alert
+	(*TrustedPanel)(nil),          // 45: nagi.v1.TrustedPanel
+	(*MeshPeer)(nil),              // 46: nagi.v1.MeshPeer
+	(*MeshPeerStatus)(nil),        // 47: nagi.v1.MeshPeerStatus
+	(*MeshStatus)(nil),            // 48: nagi.v1.MeshStatus
+	(*MeshPingRequest)(nil),       // 49: nagi.v1.MeshPingRequest
+	(*MeshPingResponse)(nil),      // 50: nagi.v1.MeshPingResponse
+	(*MeshSpeedResponse)(nil),     // 51: nagi.v1.MeshSpeedResponse
+	(*MeshOptions)(nil),           // 52: nagi.v1.MeshOptions
+	(*BackupStatus)(nil),          // 53: nagi.v1.BackupStatus
+	(*Replica)(nil),               // 54: nagi.v1.Replica
+	(*FailoverParticipant)(nil),   // 55: nagi.v1.FailoverParticipant
+	(*FailoverConfig)(nil),        // 56: nagi.v1.FailoverConfig
+	(*FailoverStatus)(nil),        // 57: nagi.v1.FailoverStatus
+	(*LinkPlan)(nil),              // 58: nagi.v1.LinkPlan
+	(*LinkEntry)(nil),             // 59: nagi.v1.LinkEntry
+	(*LinkEntryAllow)(nil),        // 60: nagi.v1.LinkEntryAllow
+	(*LinkProxy)(nil),             // 61: nagi.v1.LinkProxy
+	(*LinkNode)(nil),              // 62: nagi.v1.LinkNode
+	(*LinkAllow)(nil),             // 63: nagi.v1.LinkAllow
+	nil,                           // 64: nagi.v1.Container.BackupReplicaDirsEntry
+	nil,                           // 65: nagi.v1.ContainerConfig.ServiceEnvEntry
+	nil,                           // 66: nagi.v1.Version.ImagesEntry
+	nil,                           // 67: nagi.v1.Deployment.VersionsEntry
+	nil,                           // 68: nagi.v1.ContainerSpec.ImagesEntry
+	nil,                           // 69: nagi.v1.ContainerSpec.RouteAlertRulesEntry
+	nil,                           // 70: nagi.v1.DeployResult.ImagesEntry
+	nil,                           // 71: nagi.v1.AlertRules.EnabledEntry
+	nil,                           // 72: nagi.v1.AlertPolicy.RulesEntry
+	nil,                           // 73: nagi.v1.AlertPolicy.NotificationsEntry
+	nil,                           // 74: nagi.v1.AlertOverride.RulesEntry
+	nil,                           // 75: nagi.v1.EffectiveAlertRules.RulesEntry
+	nil,                           // 76: nagi.v1.EffectiveAlertRules.NotificationsEntry
+	(*timestamppb.Timestamp)(nil), // 77: google.protobuf.Timestamp
 }
 var file_nagi_v1_common_proto_depIdxs = []int32{
-	75,  // 0: nagi.v1.Project.created_at:type_name -> google.protobuf.Timestamp
-	14,  // 1: nagi.v1.Project.routes:type_name -> nagi.v1.Exposure
-	7,   // 2: nagi.v1.Project.containers:type_name -> nagi.v1.Container
-	3,   // 3: nagi.v1.Project.settings:type_name -> nagi.v1.ProjectSettings
-	15,  // 4: nagi.v1.Project.shared_env_draft:type_name -> nagi.v1.EnvVar
-	2,   // 5: nagi.v1.Project.links:type_name -> nagi.v1.LinkedProject
-	75,  // 6: nagi.v1.Project.rebuilt_at:type_name -> google.protobuf.Timestamp
-	15,  // 7: nagi.v1.ProjectSettings.shared_env:type_name -> nagi.v1.EnvVar
-	36,  // 8: nagi.v1.ProjectSettings.alert_rules:type_name -> nagi.v1.AlertRules
-	6,   // 9: nagi.v1.ProjectSettings.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
-	4,   // 10: nagi.v1.ProjectSettings.egress:type_name -> nagi.v1.Egress
-	4,   // 11: nagi.v1.ProjectEgress.egress:type_name -> nagi.v1.Egress
-	75,  // 12: nagi.v1.Container.created_at:type_name -> google.protobuf.Timestamp
-	9,   // 13: nagi.v1.Container.config:type_name -> nagi.v1.ContainerConfig
-	9,   // 14: nagi.v1.Container.draft:type_name -> nagi.v1.ContainerConfig
-	51,  // 15: nagi.v1.Container.backup:type_name -> nagi.v1.BackupStatus
-	54,  // 16: nagi.v1.Container.failover:type_name -> nagi.v1.FailoverConfig
-	55,  // 17: nagi.v1.Container.failover_holder:type_name -> nagi.v1.FailoverStatus
-	55,  // 18: nagi.v1.Container.failover_standby:type_name -> nagi.v1.FailoverStatus
-	36,  // 19: nagi.v1.Container.alert_rules:type_name -> nagi.v1.AlertRules
-	6,   // 20: nagi.v1.Container.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
-	8,   // 21: nagi.v1.Container.pending_ha:type_name -> nagi.v1.PendingHA
-	51,  // 22: nagi.v1.Container.backups:type_name -> nagi.v1.BackupStatus
-	62,  // 23: nagi.v1.Container.backup_replica_dirs:type_name -> nagi.v1.Container.BackupReplicaDirsEntry
-	54,  // 24: nagi.v1.PendingHA.failover:type_name -> nagi.v1.FailoverConfig
-	15,  // 25: nagi.v1.ContainerConfig.env:type_name -> nagi.v1.EnvVar
-	63,  // 26: nagi.v1.ContainerConfig.service_env:type_name -> nagi.v1.ContainerConfig.ServiceEnvEntry
-	17,  // 27: nagi.v1.ContainerConfig.form:type_name -> nagi.v1.ImageForm
-	13,  // 28: nagi.v1.ContainerConfig.source:type_name -> nagi.v1.Source
+	77,  // 0: nagi.v1.Project.created_at:type_name -> google.protobuf.Timestamp
+	15,  // 1: nagi.v1.Project.routes:type_name -> nagi.v1.Exposure
+	8,   // 2: nagi.v1.Project.containers:type_name -> nagi.v1.Container
+	4,   // 3: nagi.v1.Project.settings:type_name -> nagi.v1.ProjectSettings
+	16,  // 4: nagi.v1.Project.shared_env_draft:type_name -> nagi.v1.EnvVar
+	3,   // 5: nagi.v1.Project.links:type_name -> nagi.v1.LinkedProject
+	77,  // 6: nagi.v1.Project.rebuilt_at:type_name -> google.protobuf.Timestamp
+	16,  // 7: nagi.v1.ProjectSettings.shared_env:type_name -> nagi.v1.EnvVar
+	38,  // 8: nagi.v1.ProjectSettings.alert_rules:type_name -> nagi.v1.AlertRules
+	7,   // 9: nagi.v1.ProjectSettings.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
+	5,   // 10: nagi.v1.ProjectSettings.egress:type_name -> nagi.v1.Egress
+	5,   // 11: nagi.v1.ProjectEgress.egress:type_name -> nagi.v1.Egress
+	77,  // 12: nagi.v1.Container.created_at:type_name -> google.protobuf.Timestamp
+	10,  // 13: nagi.v1.Container.config:type_name -> nagi.v1.ContainerConfig
+	10,  // 14: nagi.v1.Container.draft:type_name -> nagi.v1.ContainerConfig
+	53,  // 15: nagi.v1.Container.backup:type_name -> nagi.v1.BackupStatus
+	56,  // 16: nagi.v1.Container.failover:type_name -> nagi.v1.FailoverConfig
+	57,  // 17: nagi.v1.Container.failover_holder:type_name -> nagi.v1.FailoverStatus
+	57,  // 18: nagi.v1.Container.failover_standby:type_name -> nagi.v1.FailoverStatus
+	38,  // 19: nagi.v1.Container.alert_rules:type_name -> nagi.v1.AlertRules
+	7,   // 20: nagi.v1.Container.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
+	9,   // 21: nagi.v1.Container.pending_ha:type_name -> nagi.v1.PendingHA
+	53,  // 22: nagi.v1.Container.backups:type_name -> nagi.v1.BackupStatus
+	64,  // 23: nagi.v1.Container.backup_replica_dirs:type_name -> nagi.v1.Container.BackupReplicaDirsEntry
+	56,  // 24: nagi.v1.PendingHA.failover:type_name -> nagi.v1.FailoverConfig
+	16,  // 25: nagi.v1.ContainerConfig.env:type_name -> nagi.v1.EnvVar
+	65,  // 26: nagi.v1.ContainerConfig.service_env:type_name -> nagi.v1.ContainerConfig.ServiceEnvEntry
+	18,  // 27: nagi.v1.ContainerConfig.form:type_name -> nagi.v1.ImageForm
+	14,  // 28: nagi.v1.ContainerConfig.source:type_name -> nagi.v1.Source
 	0,   // 29: nagi.v1.ContainerConfig.stateful:type_name -> nagi.v1.Stateful
-	75,  // 30: nagi.v1.Version.created_at:type_name -> google.protobuf.Timestamp
-	75,  // 31: nagi.v1.Version.deployed_at:type_name -> google.protobuf.Timestamp
-	64,  // 32: nagi.v1.Version.images:type_name -> nagi.v1.Version.ImagesEntry
-	75,  // 33: nagi.v1.Deployment.time:type_name -> google.protobuf.Timestamp
-	65,  // 34: nagi.v1.Deployment.versions:type_name -> nagi.v1.Deployment.VersionsEntry
-	75,  // 35: nagi.v1.Snapshot.time:type_name -> google.protobuf.Timestamp
-	15,  // 36: nagi.v1.EnvList.vars:type_name -> nagi.v1.EnvVar
-	18,  // 37: nagi.v1.ImageForm.ports:type_name -> nagi.v1.PortMapping
-	15,  // 38: nagi.v1.ImageForm.env:type_name -> nagi.v1.EnvVar
-	19,  // 39: nagi.v1.ProjectStatus.services:type_name -> nagi.v1.ServiceStatus
-	21,  // 40: nagi.v1.ProjectStatus.image_updates:type_name -> nagi.v1.ImageUpdate
-	75,  // 41: nagi.v1.ProjectStatus.images_checked_at:type_name -> google.protobuf.Timestamp
-	1,   // 42: nagi.v1.ProjectSummary.project:type_name -> nagi.v1.Project
-	20,  // 43: nagi.v1.ProjectSummary.status:type_name -> nagi.v1.ProjectStatus
-	9,   // 44: nagi.v1.ContainerSpec.config:type_name -> nagi.v1.ContainerConfig
-	15,  // 45: nagi.v1.ContainerSpec.shared_env:type_name -> nagi.v1.EnvVar
-	66,  // 46: nagi.v1.ContainerSpec.images:type_name -> nagi.v1.ContainerSpec.ImagesEntry
-	14,  // 47: nagi.v1.ContainerSpec.routes:type_name -> nagi.v1.Exposure
-	24,  // 48: nagi.v1.ContainerSpec.backup:type_name -> nagi.v1.BackupTarget
-	36,  // 49: nagi.v1.ContainerSpec.alert_rules:type_name -> nagi.v1.AlertRules
-	6,   // 50: nagi.v1.ContainerSpec.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
-	6,   // 51: nagi.v1.ContainerSpec.project_snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
-	24,  // 52: nagi.v1.ContainerSpec.backups:type_name -> nagi.v1.BackupTarget
-	41,  // 53: nagi.v1.ContainerSpec.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
-	67,  // 54: nagi.v1.ContainerSpec.route_alert_rules:type_name -> nagi.v1.ContainerSpec.RouteAlertRulesEntry
-	19,  // 55: nagi.v1.ContainerStatus.services:type_name -> nagi.v1.ServiceStatus
-	21,  // 56: nagi.v1.ContainerStatus.image_updates:type_name -> nagi.v1.ImageUpdate
-	75,  // 57: nagi.v1.ContainerStatus.images_checked_at:type_name -> google.protobuf.Timestamp
-	51,  // 58: nagi.v1.ContainerStatus.backup:type_name -> nagi.v1.BackupStatus
-	51,  // 59: nagi.v1.ContainerStatus.backups:type_name -> nagi.v1.BackupStatus
-	27,  // 60: nagi.v1.NodeUsage.disks:type_name -> nagi.v1.DiskUsage
-	29,  // 61: nagi.v1.NodeInfo.direct_download:type_name -> nagi.v1.DirectDownload
-	75,  // 62: nagi.v1.DomainCert.not_after:type_name -> google.protobuf.Timestamp
-	75,  // 63: nagi.v1.LogLine.time:type_name -> google.protobuf.Timestamp
-	33,  // 64: nagi.v1.DeployEvent.result:type_name -> nagi.v1.DeployResult
-	68,  // 65: nagi.v1.DeployResult.images:type_name -> nagi.v1.DeployResult.ImagesEntry
-	69,  // 66: nagi.v1.AlertRules.enabled:type_name -> nagi.v1.AlertRules.EnabledEntry
-	35,  // 67: nagi.v1.AlertConfig.channels:type_name -> nagi.v1.AlertChannel
-	36,  // 68: nagi.v1.AlertConfig.rules:type_name -> nagi.v1.AlertRules
-	41,  // 69: nagi.v1.AlertConfig.effective:type_name -> nagi.v1.EffectiveAlertRules
-	70,  // 70: nagi.v1.AlertPolicy.rules:type_name -> nagi.v1.AlertPolicy.RulesEntry
-	71,  // 71: nagi.v1.AlertPolicy.notifications:type_name -> nagi.v1.AlertPolicy.NotificationsEntry
-	72,  // 72: nagi.v1.AlertOverride.rules:type_name -> nagi.v1.AlertOverride.RulesEntry
-	73,  // 73: nagi.v1.EffectiveAlertRules.rules:type_name -> nagi.v1.EffectiveAlertRules.RulesEntry
-	74,  // 74: nagi.v1.EffectiveAlertRules.notifications:type_name -> nagi.v1.EffectiveAlertRules.NotificationsEntry
-	75,  // 75: nagi.v1.Alert.time:type_name -> google.protobuf.Timestamp
-	75,  // 76: nagi.v1.Alert.since:type_name -> google.protobuf.Timestamp
-	75,  // 77: nagi.v1.MeshPeerStatus.last_handshake:type_name -> google.protobuf.Timestamp
-	45,  // 78: nagi.v1.MeshStatus.peers:type_name -> nagi.v1.MeshPeerStatus
-	75,  // 79: nagi.v1.BackupStatus.last_sync:type_name -> google.protobuf.Timestamp
-	75,  // 80: nagi.v1.BackupStatus.started_at:type_name -> google.protobuf.Timestamp
-	75,  // 81: nagi.v1.Replica.last_sync:type_name -> google.protobuf.Timestamp
-	53,  // 82: nagi.v1.FailoverConfig.a:type_name -> nagi.v1.FailoverParticipant
-	53,  // 83: nagi.v1.FailoverConfig.b:type_name -> nagi.v1.FailoverParticipant
-	53,  // 84: nagi.v1.FailoverConfig.witness:type_name -> nagi.v1.FailoverParticipant
-	54,  // 85: nagi.v1.FailoverStatus.config:type_name -> nagi.v1.FailoverConfig
-	75,  // 86: nagi.v1.FailoverStatus.last_sync:type_name -> google.protobuf.Timestamp
-	59,  // 87: nagi.v1.LinkPlan.proxies:type_name -> nagi.v1.LinkProxy
-	61,  // 88: nagi.v1.LinkPlan.allows:type_name -> nagi.v1.LinkAllow
-	57,  // 89: nagi.v1.LinkPlan.entries:type_name -> nagi.v1.LinkEntry
-	58,  // 90: nagi.v1.LinkPlan.entry_allows:type_name -> nagi.v1.LinkEntryAllow
-	5,   // 91: nagi.v1.LinkPlan.egress:type_name -> nagi.v1.ProjectEgress
-	60,  // 92: nagi.v1.LinkEntry.nodes:type_name -> nagi.v1.LinkNode
-	36,  // 93: nagi.v1.LinkEntry.alert_rules:type_name -> nagi.v1.AlertRules
-	41,  // 94: nagi.v1.LinkEntry.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
-	60,  // 95: nagi.v1.LinkProxy.nodes:type_name -> nagi.v1.LinkNode
-	16,  // 96: nagi.v1.ContainerConfig.ServiceEnvEntry.value:type_name -> nagi.v1.EnvList
-	41,  // 97: nagi.v1.ContainerSpec.RouteAlertRulesEntry.value:type_name -> nagi.v1.EffectiveAlertRules
-	38,  // 98: nagi.v1.AlertPolicy.RulesEntry.value:type_name -> nagi.v1.AlertRule
-	38,  // 99: nagi.v1.AlertOverride.RulesEntry.value:type_name -> nagi.v1.AlertRule
-	38,  // 100: nagi.v1.EffectiveAlertRules.RulesEntry.value:type_name -> nagi.v1.AlertRule
-	101, // [101:101] is the sub-list for method output_type
-	101, // [101:101] is the sub-list for method input_type
-	101, // [101:101] is the sub-list for extension type_name
-	101, // [101:101] is the sub-list for extension extendee
-	0,   // [0:101] is the sub-list for field type_name
+	77,  // 30: nagi.v1.Version.created_at:type_name -> google.protobuf.Timestamp
+	77,  // 31: nagi.v1.Version.deployed_at:type_name -> google.protobuf.Timestamp
+	66,  // 32: nagi.v1.Version.images:type_name -> nagi.v1.Version.ImagesEntry
+	77,  // 33: nagi.v1.Deployment.time:type_name -> google.protobuf.Timestamp
+	67,  // 34: nagi.v1.Deployment.versions:type_name -> nagi.v1.Deployment.VersionsEntry
+	77,  // 35: nagi.v1.Snapshot.time:type_name -> google.protobuf.Timestamp
+	16,  // 36: nagi.v1.EnvList.vars:type_name -> nagi.v1.EnvVar
+	19,  // 37: nagi.v1.ImageForm.ports:type_name -> nagi.v1.PortMapping
+	16,  // 38: nagi.v1.ImageForm.env:type_name -> nagi.v1.EnvVar
+	1,   // 39: nagi.v1.ImageForm.health_mode:type_name -> nagi.v1.HealthMode
+	21,  // 40: nagi.v1.ServiceStatus.health_check:type_name -> nagi.v1.HealthCheckStatus
+	77,  // 41: nagi.v1.HealthCheckStatus.last_checked:type_name -> google.protobuf.Timestamp
+	20,  // 42: nagi.v1.ProjectStatus.services:type_name -> nagi.v1.ServiceStatus
+	23,  // 43: nagi.v1.ProjectStatus.image_updates:type_name -> nagi.v1.ImageUpdate
+	77,  // 44: nagi.v1.ProjectStatus.images_checked_at:type_name -> google.protobuf.Timestamp
+	2,   // 45: nagi.v1.ProjectSummary.project:type_name -> nagi.v1.Project
+	22,  // 46: nagi.v1.ProjectSummary.status:type_name -> nagi.v1.ProjectStatus
+	10,  // 47: nagi.v1.ContainerSpec.config:type_name -> nagi.v1.ContainerConfig
+	16,  // 48: nagi.v1.ContainerSpec.shared_env:type_name -> nagi.v1.EnvVar
+	68,  // 49: nagi.v1.ContainerSpec.images:type_name -> nagi.v1.ContainerSpec.ImagesEntry
+	15,  // 50: nagi.v1.ContainerSpec.routes:type_name -> nagi.v1.Exposure
+	26,  // 51: nagi.v1.ContainerSpec.backup:type_name -> nagi.v1.BackupTarget
+	38,  // 52: nagi.v1.ContainerSpec.alert_rules:type_name -> nagi.v1.AlertRules
+	7,   // 53: nagi.v1.ContainerSpec.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
+	7,   // 54: nagi.v1.ContainerSpec.project_snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
+	26,  // 55: nagi.v1.ContainerSpec.backups:type_name -> nagi.v1.BackupTarget
+	43,  // 56: nagi.v1.ContainerSpec.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
+	69,  // 57: nagi.v1.ContainerSpec.route_alert_rules:type_name -> nagi.v1.ContainerSpec.RouteAlertRulesEntry
+	20,  // 58: nagi.v1.ContainerStatus.services:type_name -> nagi.v1.ServiceStatus
+	23,  // 59: nagi.v1.ContainerStatus.image_updates:type_name -> nagi.v1.ImageUpdate
+	77,  // 60: nagi.v1.ContainerStatus.images_checked_at:type_name -> google.protobuf.Timestamp
+	53,  // 61: nagi.v1.ContainerStatus.backup:type_name -> nagi.v1.BackupStatus
+	53,  // 62: nagi.v1.ContainerStatus.backups:type_name -> nagi.v1.BackupStatus
+	29,  // 63: nagi.v1.NodeUsage.disks:type_name -> nagi.v1.DiskUsage
+	31,  // 64: nagi.v1.NodeInfo.direct_download:type_name -> nagi.v1.DirectDownload
+	77,  // 65: nagi.v1.DomainCert.not_after:type_name -> google.protobuf.Timestamp
+	77,  // 66: nagi.v1.LogLine.time:type_name -> google.protobuf.Timestamp
+	35,  // 67: nagi.v1.DeployEvent.result:type_name -> nagi.v1.DeployResult
+	70,  // 68: nagi.v1.DeployResult.images:type_name -> nagi.v1.DeployResult.ImagesEntry
+	71,  // 69: nagi.v1.AlertRules.enabled:type_name -> nagi.v1.AlertRules.EnabledEntry
+	37,  // 70: nagi.v1.AlertConfig.channels:type_name -> nagi.v1.AlertChannel
+	38,  // 71: nagi.v1.AlertConfig.rules:type_name -> nagi.v1.AlertRules
+	43,  // 72: nagi.v1.AlertConfig.effective:type_name -> nagi.v1.EffectiveAlertRules
+	72,  // 73: nagi.v1.AlertPolicy.rules:type_name -> nagi.v1.AlertPolicy.RulesEntry
+	73,  // 74: nagi.v1.AlertPolicy.notifications:type_name -> nagi.v1.AlertPolicy.NotificationsEntry
+	74,  // 75: nagi.v1.AlertOverride.rules:type_name -> nagi.v1.AlertOverride.RulesEntry
+	75,  // 76: nagi.v1.EffectiveAlertRules.rules:type_name -> nagi.v1.EffectiveAlertRules.RulesEntry
+	76,  // 77: nagi.v1.EffectiveAlertRules.notifications:type_name -> nagi.v1.EffectiveAlertRules.NotificationsEntry
+	77,  // 78: nagi.v1.Alert.time:type_name -> google.protobuf.Timestamp
+	77,  // 79: nagi.v1.Alert.since:type_name -> google.protobuf.Timestamp
+	77,  // 80: nagi.v1.MeshPeerStatus.last_handshake:type_name -> google.protobuf.Timestamp
+	47,  // 81: nagi.v1.MeshStatus.peers:type_name -> nagi.v1.MeshPeerStatus
+	77,  // 82: nagi.v1.BackupStatus.last_sync:type_name -> google.protobuf.Timestamp
+	77,  // 83: nagi.v1.BackupStatus.started_at:type_name -> google.protobuf.Timestamp
+	77,  // 84: nagi.v1.Replica.last_sync:type_name -> google.protobuf.Timestamp
+	55,  // 85: nagi.v1.FailoverConfig.a:type_name -> nagi.v1.FailoverParticipant
+	55,  // 86: nagi.v1.FailoverConfig.b:type_name -> nagi.v1.FailoverParticipant
+	55,  // 87: nagi.v1.FailoverConfig.witness:type_name -> nagi.v1.FailoverParticipant
+	56,  // 88: nagi.v1.FailoverStatus.config:type_name -> nagi.v1.FailoverConfig
+	77,  // 89: nagi.v1.FailoverStatus.last_sync:type_name -> google.protobuf.Timestamp
+	61,  // 90: nagi.v1.LinkPlan.proxies:type_name -> nagi.v1.LinkProxy
+	63,  // 91: nagi.v1.LinkPlan.allows:type_name -> nagi.v1.LinkAllow
+	59,  // 92: nagi.v1.LinkPlan.entries:type_name -> nagi.v1.LinkEntry
+	60,  // 93: nagi.v1.LinkPlan.entry_allows:type_name -> nagi.v1.LinkEntryAllow
+	6,   // 94: nagi.v1.LinkPlan.egress:type_name -> nagi.v1.ProjectEgress
+	62,  // 95: nagi.v1.LinkEntry.nodes:type_name -> nagi.v1.LinkNode
+	38,  // 96: nagi.v1.LinkEntry.alert_rules:type_name -> nagi.v1.AlertRules
+	43,  // 97: nagi.v1.LinkEntry.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
+	62,  // 98: nagi.v1.LinkProxy.nodes:type_name -> nagi.v1.LinkNode
+	17,  // 99: nagi.v1.ContainerConfig.ServiceEnvEntry.value:type_name -> nagi.v1.EnvList
+	43,  // 100: nagi.v1.ContainerSpec.RouteAlertRulesEntry.value:type_name -> nagi.v1.EffectiveAlertRules
+	40,  // 101: nagi.v1.AlertPolicy.RulesEntry.value:type_name -> nagi.v1.AlertRule
+	40,  // 102: nagi.v1.AlertOverride.RulesEntry.value:type_name -> nagi.v1.AlertRule
+	40,  // 103: nagi.v1.EffectiveAlertRules.RulesEntry.value:type_name -> nagi.v1.AlertRule
+	104, // [104:104] is the sub-list for method output_type
+	104, // [104:104] is the sub-list for method input_type
+	104, // [104:104] is the sub-list for extension type_name
+	104, // [104:104] is the sub-list for extension extendee
+	0,   // [0:104] is the sub-list for field type_name
 }
 
 func init() { file_nagi_v1_common_proto_init() }
@@ -7415,21 +7700,21 @@ func file_nagi_v1_common_proto_init() {
 	if File_nagi_v1_common_proto != nil {
 		return
 	}
-	file_nagi_v1_common_proto_msgTypes[25].OneofWrappers = []any{}
-	file_nagi_v1_common_proto_msgTypes[31].OneofWrappers = []any{
+	file_nagi_v1_common_proto_msgTypes[26].OneofWrappers = []any{}
+	file_nagi_v1_common_proto_msgTypes[32].OneofWrappers = []any{
 		(*DeployEvent_Output)(nil),
 		(*DeployEvent_Result)(nil),
 	}
-	file_nagi_v1_common_proto_msgTypes[37].OneofWrappers = []any{}
-	file_nagi_v1_common_proto_msgTypes[41].OneofWrappers = []any{}
-	file_nagi_v1_common_proto_msgTypes[43].OneofWrappers = []any{}
+	file_nagi_v1_common_proto_msgTypes[38].OneofWrappers = []any{}
+	file_nagi_v1_common_proto_msgTypes[42].OneofWrappers = []any{}
+	file_nagi_v1_common_proto_msgTypes[44].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nagi_v1_common_proto_rawDesc), len(file_nagi_v1_common_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   74,
+			NumEnums:      2,
+			NumMessages:   75,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

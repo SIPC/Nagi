@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { ChevronRight } from "lucide-react";
-import { Collapse, Field, FormRow, Input, oneLineTextarea, Segmented, Textarea } from "@/components/ui";
+import { Collapse, Field, FormRow, Input, oneLineTextarea, Segmented, Select, Textarea } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { checkEnv, checkPorts, envToText, lines, portsToText, textToEnv, textToPorts } from "@/lib/config";
 import { t } from "@/i18n";
+import { argsToText, parseArgs } from "@/lib/args";
+import { HealthMode } from "@/gen/nagi/v1/common_pb";
 import type { ImageForm, ImageFormSchema, ContainerConfigSchema } from "@/gen/nagi/v1/common_pb";
 import { EnvEditor } from "@/components/env-editor";
 
@@ -20,6 +22,42 @@ const exampleCompose = `services:
 
 export type ContainerConfigInit = MessageInitShape<typeof ContainerConfigSchema>;
 export type ImageFormInit = MessageInitShape<typeof ImageFormSchema>;
+
+// 健康检查方式（见 docs/agent.md#健康检查）。默认继承镜像自带的 HEALTHCHECK。
+export const healthModeKeys = ["inherit", "cmd", "cmd-shell", "disabled"] as const;
+export type HealthModeKey = (typeof healthModeKeys)[number];
+const healthModeValue: Record<HealthModeKey, HealthMode> = {
+  inherit: HealthMode.INHERIT,
+  cmd: HealthMode.CMD,
+  "cmd-shell": HealthMode.CMD_SHELL,
+  disabled: HealthMode.DISABLED,
+};
+
+// healthModeKey：表单实际的方式。没有 health_mode 的旧配置有命令时是 CMD-SHELL（原来就用 sh -c 执行），没有时是继承。
+export function healthModeKey(f?: Pick<ImageFormInit, "healthMode" | "healthCommand">): HealthModeKey {
+  switch (f?.healthMode) {
+    case HealthMode.INHERIT:
+      return "inherit";
+    case HealthMode.CMD:
+      return "cmd";
+    case HealthMode.CMD_SHELL:
+      return "cmd-shell";
+    case HealthMode.DISABLED:
+      return "disabled";
+  }
+  return f?.healthCommand?.trim() ? "cmd-shell" : "inherit";
+}
+
+export function textToArgs(text: string): string[] {
+  return parseArgs(text) ?? [];
+}
+
+function checkArgs(text: string): string {
+  const args = parseArgs(text);
+  if (args === null) return t.containerForm.healthArgsQuote;
+  if (args.length === 0 || !args[0].trim()) return t.containerForm.healthArgsRequired;
+  return "";
+}
 
 // MoreSettings：折叠的「更多设置」，没有框。有值时默认展开。高度用 Collapse 过渡，内容从上方滑入，箭头旋转 240ms。
 // 按钮和内容包在一层里：收起时不在父级的网格里多留一道间距。
@@ -81,8 +119,16 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
   const [env, setEnv] = useState(envToText(initial?.env));
   const [memory, setMemory] = useState(initial?.memoryMb ? String(initial.memoryMb) : "");
   const [cpus, setCpus] = useState(initial?.cpus ? String(initial.cpus) : "");
+  // 健康检查：没有 health_mode 的旧配置按命令判断（有命令是 CMD-SHELL，没有是继承），保存时原样保留旧写法，见 buildHealth。
+  const legacyHealth = !initial?.healthMode;
+  const [healthMode, setHealthMode] = useState<HealthModeKey>(healthModeKey(initial));
   const [health, setHealth] = useState(initial?.healthCommand ?? "");
+  const [healthArgs, setHealthArgs] = useState(argsToText(initial?.healthArgs ?? []));
   const [healthInterval, setHealthInterval] = useState(initial?.healthIntervalSeconds ? String(initial.healthIntervalSeconds) : "");
+  const [healthTimeout, setHealthTimeout] = useState(initial?.healthTimeoutSeconds ? String(initial.healthTimeoutSeconds) : "");
+  const [healthRetries, setHealthRetries] = useState(initial?.healthRetries ? String(initial.healthRetries) : "");
+  const [healthStart, setHealthStart] = useState(initial?.healthStartPeriodSeconds ? String(initial.healthStartPeriodSeconds) : "");
+  const healthArgsError = healthMode === "cmd" ? checkArgs(healthArgs) : "";
   const volumesField = (
     <Field label={t.containerForm.volumes} htmlFor={prefix + "volumes"} help={`${t.containerForm.volumesHint}${t.common.sentenceEnd}${t.containerForm.volumesHelp}`}>
       <Textarea id={prefix + "volumes"} rows={Math.max(1, volumes.split("\n").length)} value={volumes} onChange={(e) => setVolumes(e.target.value)} className={cn(oneLineTextarea, monoInput)} placeholder="/data" spellCheck={false} />
@@ -111,15 +157,80 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
       <Field label={t.containerForm.cpus} htmlFor={prefix + "cpus"}>
         <Input id={prefix + "cpus"} value={cpus} onChange={(e) => setCpus(e.target.value)} inputMode="decimal" placeholder={t.containerForm.cpusHint} autoComplete="off" />
       </Field>
-      <Field label={t.containerForm.health} htmlFor={prefix + "health"} help={t.containerForm.healthHelp}>
-        <Input id={prefix + "health"} value={health} onChange={(e) => setHealth(e.target.value)} placeholder="wget -qO- http://localhost/ || exit 1" className={monoInput} autoComplete="off" spellCheck={false} />
-      </Field>
-      <Field label={t.containerForm.healthInterval} htmlFor={prefix + "health-interval"}>
-        <Input id={prefix + "health-interval"} value={healthInterval} onChange={(e) => setHealthInterval(e.target.value)} inputMode="numeric" placeholder={t.containerForm.healthIntervalHint} autoComplete="off" />
-      </Field>
     </>
   );
-  const hasMore = !!(initial?.command || initial?.workdir || initial?.memoryMb || initial?.cpus || initial?.healthCommand);
+  // 时间参数：继承时留空表示沿用镜像的，其余方式留空用 Nagi 的默认值。
+  const inherit = healthMode === "inherit";
+  const timing = (key: string, label: string, value: string, set: (v: string) => void, hint: string) => (
+    <Field label={label} htmlFor={prefix + key}>
+      <Input id={prefix + key} value={value} onChange={(e) => set(e.target.value)} inputMode="numeric" placeholder={inherit ? t.containerForm.healthFromImage : hint} autoComplete="off" />
+    </Field>
+  );
+  const healthFields = (
+    <>
+      <Field label={t.containerForm.healthMode} htmlFor={prefix + "health-mode"} help={t.containerForm.healthModeHelp[healthMode]} className="col-span-full">
+        <Select id={prefix + "health-mode"} value={healthMode} onChange={(e) => setHealthMode(e.target.value as HealthModeKey)} className="md:w-80">
+          {healthModeKeys.map((k) => (
+            <option key={k} value={k}>
+              {t.containerForm.healthModes[k]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {healthMode === "cmd" && (
+        <Field label={t.containerForm.healthArgs} htmlFor={prefix + "health-args"} help={t.containerForm.healthArgsHelp} error={healthArgsError} className="col-span-full">
+          <Input
+            id={prefix + "health-args"}
+            value={healthArgs}
+            onChange={(e) => {
+              setHealthArgs(e.target.value);
+              e.target.setCustomValidity(checkArgs(e.target.value));
+            }}
+            placeholder='/app/healthcheck --port 8080'
+            className={monoInput}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </Field>
+      )}
+      {healthMode === "cmd-shell" && (
+        <Field label={t.containerForm.health} htmlFor={prefix + "health"} help={t.containerForm.healthHelp} className="col-span-full">
+          <Input id={prefix + "health"} value={health} onChange={(e) => setHealth(e.target.value)} required placeholder="wget -qO- http://localhost/ || exit 1" className={monoInput} autoComplete="off" spellCheck={false} />
+        </Field>
+      )}
+      {healthMode !== "disabled" && (
+        <>
+          {timing("health-interval", t.containerForm.healthInterval, healthInterval, setHealthInterval, "30")}
+          {timing("health-timeout", t.containerForm.healthTimeout, healthTimeout, setHealthTimeout, t.containerForm.healthTimeoutHint)}
+          {timing("health-retries", t.containerForm.healthRetries, healthRetries, setHealthRetries, "3")}
+          {timing("health-start", t.containerForm.healthStart, healthStart, setHealthStart, t.containerForm.healthStartHint)}
+        </>
+      )}
+    </>
+  );
+  const hasMore = !!(initial?.command || initial?.workdir || initial?.memoryMb || initial?.cpus || initial?.healthCommand || initial?.healthMode);
+
+  // 旧配置没有改健康检查（方式还是按命令推出来的那个，也没填新的参数）时不写 health_mode，生成的 compose 和以前一样，
+  // 部署时不会因此重建容器，旧版本的节点也照常能用。
+  const buildHealth = (): ImageFormInit => {
+    const timeout = Number(healthTimeout) || 0;
+    const retries = Number(healthRetries) || 0;
+    const start = Number(healthStart) || 0;
+    const interval = Number(healthInterval) || 0;
+    if (legacyHealth && healthMode === healthModeKey(initial) && !timeout && !retries && !start && (healthMode === "cmd-shell" || !interval)) {
+      return { healthCommand: healthMode === "cmd-shell" ? health.trim() : "", healthIntervalSeconds: healthMode === "cmd-shell" ? interval : 0 };
+    }
+    const disabled = healthMode === "disabled";
+    return {
+      healthMode: healthModeValue[healthMode],
+      healthCommand: healthMode === "cmd-shell" ? health.trim() : "",
+      healthArgs: healthMode === "cmd" ? textToArgs(healthArgs) : [],
+      healthIntervalSeconds: disabled ? 0 : interval,
+      healthTimeoutSeconds: disabled ? 0 : timeout,
+      healthRetries: disabled ? 0 : retries,
+      healthStartPeriodSeconds: disabled ? 0 : start,
+    };
+  };
 
   const build = (): ImageFormInit => ({
     image: image.trim(),
@@ -130,8 +241,7 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
     env: textToEnv(env),
     memoryMb: Number(memory) || 0,
     cpus: Number(cpus) || 0,
-    healthCommand: health.trim(),
-    healthIntervalSeconds: Number(healthInterval) || 0,
+    ...buildHealth(),
   });
 
   const fields = (
@@ -166,11 +276,12 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
           {workdirField}
           {moreTop}
           {limits}
+          {healthFields}
         </FormRow>
       </MoreSettings>
     </>
   );
-  const parts = { image: imageField, command: commandField, volumes: volumesField, workdir: workdirField, limits };
+  const parts = { image: imageField, command: commandField, volumes: volumesField, workdir: workdirField, limits, health: healthFields };
   return { fields, build, parts, env, setEnv, validate };
 }
 
@@ -186,8 +297,26 @@ export function formToCompose(service: string, f: ImageFormInit) {
   if (mounts.length > 0) out.push("    volumes:", ...mounts.map((m) => `      - ${m}`));
   if (f.memoryMb) out.push(`    mem_limit: ${f.memoryMb}m`);
   if (f.cpus) out.push(`    cpus: ${f.cpus}`);
-  if (f.healthCommand) out.push("    healthcheck:", `      test: ["CMD-SHELL", ${JSON.stringify(f.healthCommand)}]`, ...(f.healthIntervalSeconds ? [`      interval: ${f.healthIntervalSeconds}s`] : []));
+  out.push(...healthPreview(f));
   return out.join("\n");
+}
+
+// healthPreview：健康检查在 compose 里的样子（规则同 internal/pkg/spec 的 formHealthcheck，只列填了的时间参数）。
+function healthPreview(f: ImageFormInit): string[] {
+  const mode = healthModeKey(f);
+  if (mode === "disabled") return ["    healthcheck:", "      disable: true"];
+  if (!f.healthMode && mode === "inherit") return [];
+  const out: string[] = [];
+  if (mode === "cmd") out.push(`      test: ${JSON.stringify(["CMD", ...(f.healthArgs ?? [])])}`);
+  if (mode === "cmd-shell") out.push(`      test: ["CMD-SHELL", ${JSON.stringify(f.healthCommand ?? "")}]`);
+  const times: [string, number | undefined, string][] = [
+    ["interval", f.healthIntervalSeconds, "s"],
+    ["timeout", f.healthTimeoutSeconds, "s"],
+    ["retries", f.healthRetries, ""],
+    ["start_period", f.healthStartPeriodSeconds, "s"],
+  ];
+  for (const [k, v, unit] of times) if (v) out.push(`      ${k}: ${v}${unit}`);
+  return out.length > 0 ? ["    healthcheck:", ...out] : [];
 }
 
 // 添加容器的表单：一个容器（镜像表单）或一个容器组（一份 compose）。

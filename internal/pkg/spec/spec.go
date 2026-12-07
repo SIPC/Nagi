@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -170,18 +171,12 @@ func formCompose(f *nagiv1.ImageForm, service string) (string, error) {
 	} else if c > 0 {
 		svc["cpus"] = c
 	}
-	if hc := strings.TrimSpace(f.GetHealthCommand()); hc != "" {
-		interval := f.GetHealthIntervalSeconds()
-		if interval == 0 {
-			interval = 30
-		}
-		svc["healthcheck"] = map[string]any{
-			"test":         []string{"CMD-SHELL", escapeDollar(hc)},
-			"interval":     fmt.Sprintf("%ds", interval),
-			"timeout":      fmt.Sprintf("%ds", min(interval, 10)),
-			"retries":      3,
-			"start_period": fmt.Sprintf("%ds", interval),
-		}
+	hc, err := formHealthcheck(f)
+	if err != nil {
+		return "", err
+	}
+	if hc != nil {
+		svc["healthcheck"] = hc
 	}
 
 	doc := map[string]any{"services": map[string]any{service: svc}}
@@ -193,6 +188,105 @@ func formCompose(f *nagiv1.ImageForm, service string) (string, error) {
 		return "", err
 	}
 	return "# 由镜像表单生成\n" + string(out), nil
+}
+
+// 健康检查时间参数的上限（秒）。
+const (
+	maxHealthSeconds = 86400
+	maxHealthRetries = 100
+)
+
+// formHealthcheck 把镜像表单的健康检查写成 compose 的 healthcheck，nil 表示不写（沿用镜像自带的 HEALTHCHECK）。
+// 没有 health_mode 的旧配置按原来的规则生成：有命令时是 CMD-SHELL，生成的内容和以前一字不差，
+// 已经部署的容器重新部署时 compose 不会因此重建它；没有命令时不写。
+func formHealthcheck(f *nagiv1.ImageForm) (map[string]any, error) {
+	mode := f.GetHealthMode()
+	cmd := strings.TrimSpace(f.GetHealthCommand())
+	if mode == nagiv1.HealthMode_HEALTH_MODE_UNSPECIFIED {
+		if cmd == "" {
+			return nil, nil
+		}
+		mode = nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL
+	}
+	interval, timeout, retries, start := f.GetHealthIntervalSeconds(), f.GetHealthTimeoutSeconds(), f.GetHealthRetries(), f.GetHealthStartPeriodSeconds()
+	if interval > maxHealthSeconds || timeout > maxHealthSeconds || start > maxHealthSeconds {
+		return nil, Invalid("健康检查的间隔、超时和启动宽限期不能超过 %d 秒", maxHealthSeconds)
+	}
+	if retries > maxHealthRetries {
+		return nil, Invalid("健康检查的重试次数不能超过 %d 次", maxHealthRetries)
+	}
+	var test []string
+	switch mode {
+	case nagiv1.HealthMode_HEALTH_MODE_DISABLED:
+		return map[string]any{"disable": true}, nil
+	case nagiv1.HealthMode_HEALTH_MODE_INHERIT:
+		// 只写填了的时间参数，test 沿用镜像的（compose 不写 test 时 Docker 保留镜像的 test）。
+		hc := map[string]any{}
+		for k, v := range map[string]uint32{"interval": interval, "timeout": timeout, "start_period": start} {
+			if v > 0 {
+				hc[k] = fmt.Sprintf("%ds", v)
+			}
+		}
+		if retries > 0 {
+			hc["retries"] = retries
+		}
+		if len(hc) == 0 {
+			return nil, nil
+		}
+		return hc, nil
+	case nagiv1.HealthMode_HEALTH_MODE_CMD:
+		args := f.GetHealthArgs()
+		if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+			return nil, Invalid("CMD 方式的健康检查要填写要执行的程序")
+		}
+		test = []string{"CMD"}
+		for _, a := range args {
+			if strings.ContainsRune(a, 0) {
+				return nil, Invalid("健康检查的参数不能包含空字符")
+			}
+			test = append(test, escapeDollar(a))
+		}
+	case nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL:
+		if cmd == "" {
+			return nil, Invalid("CMD-SHELL 方式的健康检查要填写命令")
+		}
+		test = []string{"CMD-SHELL", escapeDollar(cmd)}
+	default:
+		return nil, Invalid("未知的健康检查方式")
+	}
+	if interval == 0 {
+		interval = 30
+	}
+	if timeout == 0 {
+		timeout = min(interval, 10)
+	}
+	if retries == 0 {
+		retries = 3
+	}
+	if start == 0 {
+		start = interval
+	}
+	return map[string]any{
+		"test":         test,
+		"interval":     fmt.Sprintf("%ds", interval),
+		"timeout":      fmt.Sprintf("%ds", timeout),
+		"retries":      int(retries),
+		"start_period": fmt.Sprintf("%ds", start),
+	}, nil
+}
+
+// NeedsHealthModes 判断表单的健康检查要节点支持健康检查方式（NodeInfo.health_modes）：旧版本的节点只认 health_command 和
+// health_interval_seconds，按它们生成的健康检查和新版本的不一样时（例如 CMD、关闭、继承时改了时间参数），旧节点会悄悄用错的。
+func NeedsHealthModes(f *nagiv1.ImageForm) bool {
+	if f == nil {
+		return false
+	}
+	got, err := formHealthcheck(f)
+	if err != nil {
+		return true
+	}
+	legacy, _ := formHealthcheck(&nagiv1.ImageForm{HealthCommand: f.GetHealthCommand(), HealthIntervalSeconds: f.GetHealthIntervalSeconds()})
+	return !reflect.DeepEqual(got, legacy)
 }
 
 // volumeName 根据容器路径生成命名 volume 的名字，例如 /var/lib/redis → var_lib_redis。

@@ -452,6 +452,50 @@ type serviceView struct {
 	Health string `json:"health,omitempty"`
 	Status string `json:"status,omitempty"`
 	Image  string `json:"image,omitempty"`
+	// 实际生效的健康检查和最近一次的结果（旧版本的节点不报）。
+	HealthCheck *healthCheckView `json:"health_check,omitempty"`
+}
+
+// healthCheckView 是 Docker 里实际生效的健康检查和最近一次的结果。failure：probe 是探针无法执行（程序或 /bin/sh 不存在，
+// 配置问题），timeout 是超时，app 是探针返回了非 0。输出来自容器，不可信，只给探针执行失败和超时时的（是 Docker 写的）。
+type healthCheckView struct {
+	Test          []string `json:"test"`
+	Interval      uint32   `json:"interval_seconds"`
+	Timeout       uint32   `json:"timeout_seconds"`
+	Retries       uint32   `json:"retries"`
+	StartPeriod   uint32   `json:"start_period_seconds"`
+	FailingStreak int32    `json:"failing_streak,omitempty"`
+	LastChecked   string   `json:"last_checked,omitempty"`
+	LastExitCode  *int32   `json:"last_exit_code,omitempty"`
+	Failure       string   `json:"failure,omitempty"`
+	Reason        string   `json:"reason,omitempty"`
+}
+
+func (v *healthCheckView) failure() string {
+	if v == nil {
+		return ""
+	}
+	return v.Failure
+}
+
+func healthCheckOf(h *nagiv1.HealthCheckStatus) *healthCheckView {
+	if h == nil {
+		return nil
+	}
+	v := &healthCheckView{Test: h.GetTest(), Interval: h.GetIntervalSeconds(), Timeout: h.GetTimeoutSeconds(), Retries: h.GetRetries(),
+		StartPeriod: h.GetStartPeriodSeconds(), FailingStreak: h.GetFailingStreak(), Failure: h.GetFailure()}
+	if t := h.GetLastChecked(); t != nil {
+		v.LastChecked = t.AsTime().UTC().Format(time.RFC3339)
+		code := h.GetLastExitCode()
+		v.LastExitCode = &code
+	}
+	switch h.GetFailure() {
+	case "probe":
+		v.Reason = clipNotice(h.GetLastOutput())
+	case "timeout":
+		v.Reason = "the health check exceeded its timeout"
+	}
+	return v
 }
 
 type containerView struct {
@@ -471,7 +515,8 @@ func services(s *nagiv1.ProjectSummary, container string) []serviceView {
 	out := []serviceView{}
 	for _, v := range s.GetStatus().GetServices() {
 		if v.GetContainer() == container {
-			out = append(out, serviceView{Name: v.GetName(), State: v.GetState(), Health: v.GetHealth(), Status: v.GetStatus(), Image: v.GetImage()})
+			out = append(out, serviceView{Name: v.GetName(), State: v.GetState(), Health: v.GetHealth(), Status: v.GetStatus(), Image: v.GetImage(),
+				HealthCheck: healthCheckOf(v.GetHealthCheck())})
 		}
 	}
 	return out
@@ -769,8 +814,13 @@ type configView struct {
 	MemoryMB       uint32            `json:"memory_mb,omitempty"`
 	CPUs           float64           `json:"cpus,omitempty"`
 	Workdir        string            `json:"workdir,omitempty"`
+	HealthMode     string            `json:"health_mode,omitempty"`
 	HealthCommand  string            `json:"health_command,omitempty"`
+	HealthArgs     []string          `json:"health_args,omitempty"`
 	HealthInterval uint32            `json:"health_interval_seconds,omitempty"`
+	HealthTimeout  uint32            `json:"health_timeout_seconds,omitempty"`
+	HealthRetries  uint32            `json:"health_retries,omitempty"`
+	HealthStart    uint32            `json:"health_start_period_seconds,omitempty"`
 	DependsOn      []string          `json:"depends_on,omitempty"`
 	Source         string            `json:"source,omitempty"`
 	PreservedPaths []string          `json:"preserved_paths,omitempty"`
@@ -800,6 +850,8 @@ func configOf(cfg *nagiv1.ContainerConfig) *configView {
 	if f := cfg.GetForm(); f != nil {
 		v.Image, v.Command, v.Volumes, v.MemoryMB, v.CPUs, v.HealthCommand = f.GetImage(), f.GetCommand(), f.GetVolumes(), f.GetMemoryMb(), f.GetCpus(), f.GetHealthCommand()
 		v.Workdir, v.HealthInterval = f.GetWorkdir(), f.GetHealthIntervalSeconds()
+		v.HealthMode, v.HealthArgs, v.HealthTimeout, v.HealthRetries, v.HealthStart = healthModeName(f), f.GetHealthArgs(),
+			f.GetHealthTimeoutSeconds(), f.GetHealthRetries(), f.GetHealthStartPeriodSeconds()
 		v.Env = envNames(f.GetEnv())
 		v.Secret = append(v.Secret, secretNames(f.GetEnv())...)
 		for _, p := range f.GetPorts() {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"github.com/compose-spec/compose-go/v2/types"
 )
 
 func TestValidateDoesNotReadLabelFiles(t *testing.T) {
@@ -242,6 +243,102 @@ func TestFormLimitsAndHealth(t *testing.T) {
 	if svc.HealthCheck == nil || len(svc.HealthCheck.Test) != 2 || svc.HealthCheck.Test[1] != "wget -qO- localhost" ||
 		svc.HealthCheck.Interval == nil || time.Duration(*svc.HealthCheck.Interval) != 15*time.Second {
 		t.Fatalf("健康检查不对：%+v", svc.HealthCheck)
+	}
+}
+
+// 没有 health_mode 的旧配置生成的 compose 和 v0.37.6 一字不差（期望值由 v0.37.6 的 formCompose 生成）：
+// 升级后重新部署，compose 不会因为健康检查变了就重建已有的容器，旧的命令仍用 sh -c 执行，空的仍沿用镜像的。
+func TestLegacyHealthCommandUnchanged(t *testing.T) {
+	for _, c := range []struct {
+		form *nagiv1.ImageForm
+		want string
+	}{
+		{&nagiv1.ImageForm{Image: "nginx:alpine", HealthCommand: "wget -qO- http://localhost/$PATH || exit 1", HealthIntervalSeconds: 15},
+			"# 由镜像表单生成\nservices:\n    web:\n        healthcheck:\n            interval: 15s\n            retries: 3\n            start_period: 15s\n            test:\n                - CMD-SHELL\n                - wget -qO- http://localhost/$$PATH || exit 1\n            timeout: 10s\n        image: nginx:alpine\n"},
+		{&nagiv1.ImageForm{Image: "nginx:alpine", HealthCommand: "true"},
+			"# 由镜像表单生成\nservices:\n    web:\n        healthcheck:\n            interval: 30s\n            retries: 3\n            start_period: 30s\n            test:\n                - CMD-SHELL\n                - \"true\"\n            timeout: 10s\n        image: nginx:alpine\n"},
+		// 旧配置没填命令时只写了间隔也不生成健康检查（v0.37.6 就是这样），沿用镜像的。
+		{&nagiv1.ImageForm{Image: "nginx:alpine", HealthIntervalSeconds: 5}, "# 由镜像表单生成\nservices:\n    web:\n        image: nginx:alpine\n"},
+	} {
+		got, err := formCompose(c.form, "web")
+		if err != nil || got != c.want {
+			t.Errorf("%v：\n%s\n应为\n%s（err %v）", c.form, got, c.want, err)
+		}
+		if NeedsHealthModes(c.form) {
+			t.Errorf("%v：旧写法不需要节点支持新的健康检查方式", c.form)
+		}
+	}
+}
+
+// 四种方式和时间参数按 compose 解析后的结果核对（Docker 拿到的就是这些）。
+func TestHealthModes(t *testing.T) {
+	load := func(f *nagiv1.ImageForm) *types.HealthCheckConfig {
+		t.Helper()
+		f.Image = "gcr.io/distroless/static"
+		cp, err := Validate(context.Background(), &nagiv1.ContainerConfig{Form: f}, "app", nil, t.TempDir(), "nagi-test")
+		if err != nil {
+			t.Fatalf("%v: %v", f, err)
+		}
+		return cp.Services["app"].HealthCheck
+	}
+	dur := func(d *types.Duration) time.Duration {
+		if d == nil {
+			return -1
+		}
+		return time.Duration(*d)
+	}
+	cmd := load(&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD, HealthArgs: []string{"/healthcheck", "--url", "http://localhost/$x"},
+		HealthIntervalSeconds: 7, HealthTimeoutSeconds: 4, HealthRetries: 5, HealthStartPeriodSeconds: 60})
+	if strings.Join(cmd.Test, "|") != "CMD|/healthcheck|--url|http://localhost/$x" || dur(cmd.Interval) != 7*time.Second ||
+		dur(cmd.Timeout) != 4*time.Second || cmd.Retries == nil || *cmd.Retries != 5 || dur(cmd.StartPeriod) != time.Minute {
+		t.Fatalf("CMD：%+v", cmd)
+	}
+	sh := load(&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL, HealthCommand: "test -f /ok", HealthIntervalSeconds: 20})
+	if strings.Join(sh.Test, "|") != "CMD-SHELL|test -f /ok" || dur(sh.Interval) != 20*time.Second || dur(sh.Timeout) != 10*time.Second ||
+		*sh.Retries != 3 || dur(sh.StartPeriod) != 20*time.Second {
+		t.Fatalf("CMD-SHELL 的默认值：%+v", sh)
+	}
+	if off := load(&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_DISABLED, HealthCommand: "ignored"}); off == nil || !off.Disable {
+		t.Fatalf("关闭应写 disable：%+v", off)
+	}
+	if inh := load(&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_INHERIT, HealthCommand: "ignored"}); inh != nil {
+		t.Fatalf("继承且没改时间参数时不写健康检查：%+v", inh)
+	}
+	// 继承时只改填了的时间参数，test 留空（Docker 沿用镜像的 test 和没填的参数）。
+	inh := load(&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_INHERIT, HealthRetries: 2, HealthStartPeriodSeconds: 90})
+	if inh == nil || len(inh.Test) != 0 || inh.Interval != nil || inh.Timeout != nil || *inh.Retries != 2 || dur(inh.StartPeriod) != 90*time.Second {
+		t.Fatalf("继承的时间参数：%+v", inh)
+	}
+
+	for _, f := range []*nagiv1.ImageForm{
+		{Image: "x", HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD},
+		{Image: "x", HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD, HealthArgs: []string{" "}},
+		{Image: "x", HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL},
+		{Image: "x", HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL, HealthCommand: "true", HealthIntervalSeconds: 86401},
+		{Image: "x", HealthMode: nagiv1.HealthMode_HEALTH_MODE_INHERIT, HealthRetries: 101},
+		{Image: "x", HealthMode: 99},
+	} {
+		if _, err := formCompose(f, "app"); err == nil {
+			t.Errorf("%v 应该被拒绝", f)
+		}
+	}
+
+	// 旧版本的节点只认 health_command 和间隔：生成的健康检查和旧写法不一样时才要求节点支持。
+	for _, c := range []struct {
+		f    *nagiv1.ImageForm
+		need bool
+	}{
+		{&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL, HealthCommand: "true", HealthIntervalSeconds: 15}, false},
+		{&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_INHERIT}, false},
+		{&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL, HealthCommand: "true", HealthRetries: 5}, true},
+		{&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD, HealthArgs: []string{"/probe"}}, true},
+		{&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_DISABLED}, true},
+		{&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_INHERIT, HealthCommand: "old"}, true},
+		{&nagiv1.ImageForm{HealthMode: nagiv1.HealthMode_HEALTH_MODE_INHERIT, HealthIntervalSeconds: 5}, true},
+	} {
+		if got := NeedsHealthModes(c.f); got != c.need {
+			t.Errorf("NeedsHealthModes(%v) = %v，应为 %v", c.f, got, c.need)
+		}
 	}
 }
 

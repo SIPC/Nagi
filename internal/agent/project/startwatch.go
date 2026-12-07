@@ -77,6 +77,7 @@ func (m *Manager) watchStart(ctx context.Context, composeProject string, hasPrev
 		}
 		if !time.Now().Before(deadline) {
 			m.warnAnonymousVolumes(ctx, instances, onLine)
+			m.warnMissingProbes(ctx, instances, onLine)
 			return nil
 		}
 		select {
@@ -98,6 +99,26 @@ func (m *Manager) warnAnonymousVolumes(ctx context.Context, instances []docker.I
 		for _, line := range anonymousVolumeLines(c.Service, dirs) {
 			onLine(line)
 		}
+	}
+}
+
+// warnMissingProbes 提醒健康检查的程序在容器里不存在：例如 Distroless、Scratch 镜像没有 /bin/sh，CMD-SHELL 每次都执行不了，
+// 容器会一直是「不健康」。这是健康检查的配置问题，应用本身可能正常，所以只提醒、不算部署失败；Nagi 和 Docker 都不会因为
+// 不健康重启容器（见 docs/agent.md#健康检查）。程序路径可能来自镜像（继承镜像的 HEALTHCHECK），内容不可信：和匿名卷提醒一样，
+// 「注意：」这行只写服务名和固定文字，路径放在下面缩进的行里（面板的 MCP 不收缩进的行）。
+func (m *Manager) warnMissingProbes(ctx context.Context, instances []docker.Instance, onLine func(string)) {
+	for _, c := range instances {
+		hc, err := m.docker.HealthCheck(ctx, c.ID)
+		if err != nil || hc == nil {
+			continue
+		}
+		prog, err := m.docker.MissingProbe(ctx, c.ID, hc.GetTest())
+		if err != nil || prog == "" {
+			continue
+		}
+		onLine(fmt.Sprintf("注意：服务 %s 的健康检查程序在容器里不存在，检查会一直失败（探针无法执行，不是应用故障）。"+
+			"改用 CMD 方式并填写镜像里存在的程序，或者继承镜像的健康检查、关闭健康检查后重新部署：", logSafe(c.Service)))
+		onLine("  " + logSafe(prog))
 	}
 }
 

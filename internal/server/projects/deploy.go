@@ -234,6 +234,9 @@ func (s *Service) deployOne(ctx context.Context, p store.Project, j job, out Out
 	if err != nil {
 		return 0, err
 	}
+	if err := s.checkHealthModes(ctx, c, cfg); err != nil {
+		return 0, err
+	}
 
 	// 1. 版本记录。
 	latest, err := s.Q.LatestVersion(ctx, store.LatestVersionParams{ProjectID: p.ID, Container: c.Name})

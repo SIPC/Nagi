@@ -12,6 +12,7 @@ import { requireElevation, responseNeedsElevation, withPrivilegedElevation } fro
 import { ImportDir } from "@/pages/import-dir";
 import { ContainerMetrics, containerUsage, EmptyProjectMetrics, ProjectMetrics, projectMetricNodes, UsageRings, useProjectMetrics, useRange } from "@/components/metrics";
 import { offlineNodeNames, ProjectState, serviceDetail, ServiceState, stateOf } from "@/components/status";
+import { HealthChecks } from "@/components/health-check";
 import { ask, confirmAction } from "@/components/confirm";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ContainerAction } from "@/gen/nagi/v1/agent_pb";
@@ -969,6 +970,7 @@ function Overview({ project, container, services }: { project: Project; containe
           {container.config?.projectDir && <KvItem mono className="col-span-2" k={o.projectDir} v={container.config.projectDir} />}
         </div>
       </Section>
+      {!isGroup && !offline && <HealthChecks services={services} />}
       <Section title={o.resources} actions={picker}>
         <ContainerMetrics projectId={project.id} nodeIds={projectMetricNodes(project)} nodeId={container.nodeId} container={container.name} range={range} />
       </Section>
@@ -1505,6 +1507,11 @@ function ContainerConfig({ project, container, services, onDeploy, deploying }: 
       {isForm && (
         <Section title={c.groupLimits}>
           <FormRow>{imageForm.parts.limits}</FormRow>
+        </Section>
+      )}
+      {isForm && (
+        <Section title={c.groupHealth}>
+          <FormRow>{imageForm.parts.health}</FormRow>
         </Section>
       )}
       {error && <Alert className="mt-6 max-md:mt-4">{error}</Alert>}

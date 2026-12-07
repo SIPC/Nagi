@@ -175,4 +175,23 @@ public interface ServiceStatusOrBuilder extends
    * @return The udpPorts at the given index.
    */
   int getUdpPorts(int index);
+
+  /**
+   * <pre>
+   * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+   * @return Whether the healthCheck field is set.
+   */
+  boolean hasHealthCheck();
+  /**
+   * <pre>
+   * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+   * @return The healthCheck.
+   */
+  ink.sipc.nagi.proto.v1.HealthCheckStatus getHealthCheck();
 }

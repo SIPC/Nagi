@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -353,6 +354,7 @@ type observations struct {
 	queryErr   error
 	containers []docker.Instance
 	dockerErr  error
+	health     *nagiv1.HealthCheckStatus
 }
 
 func (o *observations) LatestFresh(time.Time) map[string]float64 { return o.latest }
@@ -361,6 +363,9 @@ func (o *observations) Query(context.Context, string, time.Time, time.Time) (map
 }
 func (o *observations) ManagedInstances(context.Context, string) ([]docker.Instance, error) {
 	return o.containers, o.dockerErr
+}
+func (o *observations) HealthCheck(context.Context, string) (*nagiv1.HealthCheckStatus, error) {
+	return o.health, nil
 }
 
 func routeSamples(at time.Time, requests, client, server float64) map[string][]metrics.Point {
@@ -373,6 +378,40 @@ func routeSamples(at time.Time, requests, client, server float64) map[string][]m
 		}
 	}
 	return out
+}
+
+// 健康检查失败的告警写明原因：探针无法执行（镜像里没有 /bin/sh）是配置问题，和应用返回非 0 分开。
+func TestHealthAlertExplainsProbeFailure(t *testing.T) {
+	for _, c := range []struct {
+		failure string
+		config  bool // 告警里说是配置问题
+	}{
+		{"probe", true},
+		{"app", false},
+	} {
+		rcv := &receiver{}
+		srv := httptest.NewServer(rcv)
+		e := newEngine(t, nil)
+		policy := &nagiv1.AlertPolicy{Rules: map[string]*nagiv1.AlertRule{alert.RuleHealth: {ForSeconds: u32(0), RecoverSeconds: u32(0)}}}
+		e.SetConfig("p", &nagiv1.AlertConfig{Channels: []*nagiv1.AlertChannel{{Id: "a", Type: "webhook", Url: srv.URL}}, Effective: alert.Effective(policy, true)})
+		o := &observations{containers: []docker.Instance{{ID: "x", Project: "p", Container: "web", Service: "app", State: "running", Health: "unhealthy"}},
+			health: &nagiv1.HealthCheckStatus{Failure: c.failure}}
+		e.metrics, e.docker = o, o
+		e.evaluate(context.Background())
+		srv.Close()
+		fired := false
+		for _, m := range rcv.got {
+			if m["rule"] == alert.RuleHealth {
+				fired = true
+				if msg, _ := m["message"].(string); strings.Contains(msg, "配置问题") != c.config {
+					t.Fatalf("%s: 告警说明不对：%q", c.failure, msg)
+				}
+			}
+		}
+		if !fired {
+			t.Fatalf("%s: 没有健康检查告警：%v", c.failure, rcv.got)
+		}
+	}
 }
 
 func TestRecoveryRequiresPositiveEvidence(t *testing.T) {

@@ -25,6 +25,7 @@ public  final class ServiceStatus extends
     ports_ = emptyIntList();
     udpPorts_ = emptyIntList();
   }
+  private int bitField0_;
   public static final int NAME_FIELD_NUMBER = 1;
   private java.lang.String name_;
   /**
@@ -610,6 +611,73 @@ public  final class ServiceStatus extends
    */
   private void clearUdpPorts() {
     udpPorts_ = emptyIntList();
+  }
+
+  public static final int HEALTH_CHECK_FIELD_NUMBER = 10;
+  private ink.sipc.nagi.proto.v1.HealthCheckStatus healthCheck_;
+  /**
+   * <pre>
+   * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+   */
+  @java.lang.Override
+  public boolean hasHealthCheck() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+   */
+  @java.lang.Override
+  public ink.sipc.nagi.proto.v1.HealthCheckStatus getHealthCheck() {
+    return healthCheck_ == null ? ink.sipc.nagi.proto.v1.HealthCheckStatus.getDefaultInstance() : healthCheck_;
+  }
+  /**
+   * <pre>
+   * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+   */
+  private void setHealthCheck(ink.sipc.nagi.proto.v1.HealthCheckStatus value) {
+    java.util.Objects.requireNonNull(value);
+    healthCheck_ = value;
+    bitField0_ |= 0x00000001;
+  }
+  /**
+   * <pre>
+   * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+   */
+  @java.lang.SuppressWarnings("ReferenceEquality")
+  private void mergeHealthCheck(ink.sipc.nagi.proto.v1.HealthCheckStatus value) {
+    java.util.Objects.requireNonNull(value);
+    if (healthCheck_ != null &&
+        healthCheck_ != ink.sipc.nagi.proto.v1.HealthCheckStatus.getDefaultInstance()) {
+      healthCheck_ =
+        ink.sipc.nagi.proto.v1.HealthCheckStatus.newBuilder(healthCheck_).mergeFrom(value).buildPartial();
+    } else {
+      healthCheck_ = value;
+    }
+    bitField0_ |= 0x00000001;
+  }
+  /**
+   * <pre>
+   * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+   */
+  private void clearHealthCheck() {
+    healthCheck_ = null;
+    bitField0_ = (bitField0_ & ~0x00000001);
   }
 
   public static ink.sipc.nagi.proto.v1.ServiceStatus parseFrom(
@@ -1306,6 +1374,77 @@ public  final class ServiceStatus extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+     */
+    @java.lang.Override
+    public boolean hasHealthCheck() {
+      return instance.hasHealthCheck();
+    }
+    /**
+     * <pre>
+     * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+     */
+    @java.lang.Override
+    public ink.sipc.nagi.proto.v1.HealthCheckStatus getHealthCheck() {
+      return instance.getHealthCheck();
+    }
+    /**
+     * <pre>
+     * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+     */
+    public Builder setHealthCheck(ink.sipc.nagi.proto.v1.HealthCheckStatus value) {
+      copyOnWrite();
+      instance.setHealthCheck(value);
+      return this;
+      }
+    /**
+     * <pre>
+     * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+     */
+    public Builder setHealthCheck(
+        ink.sipc.nagi.proto.v1.HealthCheckStatus.Builder builderForValue) {
+      copyOnWrite();
+      instance.setHealthCheck(builderForValue.build());
+      return this;
+    }
+    /**
+     * <pre>
+     * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+     */
+    public Builder mergeHealthCheck(ink.sipc.nagi.proto.v1.HealthCheckStatus value) {
+      copyOnWrite();
+      instance.mergeHealthCheck(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 实际生效的健康检查和最近一次的结果，没有健康检查时为空。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthCheckStatus health_check = 10 [json_name = "healthCheck"];</code>
+     */
+    public Builder clearHealthCheck() {  copyOnWrite();
+      instance.clearHealthCheck();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ServiceStatus)
   }
   @java.lang.Override
@@ -1322,6 +1461,7 @@ public  final class ServiceStatus extends
       }
       case BUILD_MESSAGE_INFO: {
           java.lang.Object[] objects = new java.lang.Object[] {
+            "bitField0_",
             "name_",
             "containerId_",
             "image_",
@@ -1331,10 +1471,11 @@ public  final class ServiceStatus extends
             "container_",
             "ports_",
             "udpPorts_",
+            "healthCheck_",
           };
           java.lang.String info =
-              "\u0000\t\u0000\u0000\u0001\t\t\u0000\u0002\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
-              "\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0208\b+\t+";
+              "\u0000\n\u0000\u0001\u0001\n\n\u0000\u0002\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
+              "\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0208\b+\t+\n\u1009\u0000";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

@@ -333,4 +333,14 @@ public interface NodeInfoOrBuilder extends
    * @return The connections.
    */
   boolean getConnections();
+
+  /**
+   * <pre>
+   * 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool health_modes = 43 [json_name = "healthModes"];</code>
+   * @return The healthModes.
+   */
+  boolean getHealthModes();
 }

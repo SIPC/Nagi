@@ -490,3 +490,26 @@ func TestMCPRecordFailureHidden(t *testing.T) {
 		t.Errorf("管理员照常看到：%q", got.GetDetail())
 	}
 }
+
+// 健康检查的命令和输出属于配置：没有「查看配置」时去掉，结论和失败原因留着。
+func TestCleanHealthCheck(t *testing.T) {
+	a := cleanTest(t)
+	ctx := context.Background()
+	summary := func() *nagiv1.ProjectSummary {
+		return &nagiv1.ProjectSummary{Project: &nagiv1.Project{Id: "p1"}, Status: &nagiv1.ProjectStatus{Services: []*nagiv1.ServiceStatus{{
+			Name: "web", Health: "unhealthy", HealthCheck: &nagiv1.HealthCheckStatus{Test: []string{"CMD-SHELL", "curl -H 'Authorization: x' localhost"},
+				LastOutput: "secret", Failure: "probe", FailingStreak: 3}}}}}
+	}
+	all := auth.AllPerms.Normalize()
+	s := summary()
+	a.filterReply(ctx, memberAccess(all&^auth.PermsOf(auth.PermConfig, auth.PermDeploy, auth.PermPrivileged)), s)
+	h := s.GetStatus().GetServices()[0].GetHealthCheck()
+	if h.GetTest() != nil || h.GetLastOutput() != "" || h.GetFailure() != "probe" || h.GetFailingStreak() != 3 {
+		t.Fatalf("没有查看配置：%v", h)
+	}
+	s = summary()
+	a.filterReply(ctx, memberAccess(all), s)
+	if h := s.GetStatus().GetServices()[0].GetHealthCheck(); len(h.GetTest()) != 2 || h.GetLastOutput() != "secret" {
+		t.Fatalf("有查看配置时应保留：%v", h)
+	}
+}

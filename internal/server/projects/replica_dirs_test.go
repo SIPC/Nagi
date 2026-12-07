@@ -98,3 +98,26 @@ func TestSetBackupReplicaDirNotBackup(t *testing.T) {
 		t.Fatalf("应该拒绝相对路径：%v", err)
 	}
 }
+
+// 新的健康检查写法要所在节点支持（NodeInfo.health_modes）：旧版本的节点只认 health_command，会按另一种健康检查运行。
+// 旧写法（只有命令和间隔）在旧节点上照常保存、部署。
+func TestCheckHealthModes(t *testing.T) {
+	ctx := context.Background()
+	s := haTestService(t)
+	s.Nodes = nodes.NewRegistry(s.Q, slog.Default(), nil, nil)
+	info, _ := proto.Marshal(&nagiv1.NodeInfo{HealthModes: true})
+	if err := s.Q.UpdateNodeSeen(ctx, store.UpdateNodeSeenParams{Info: info, ID: "n2"}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := &nagiv1.ContainerConfig{Form: &nagiv1.ImageForm{Image: "x", HealthMode: nagiv1.HealthMode_HEALTH_MODE_CMD, HealthArgs: []string{"/probe"}}}
+	legacy := &nagiv1.ContainerConfig{Form: &nagiv1.ImageForm{Image: "x", HealthCommand: "true", HealthIntervalSeconds: 5}}
+	if err := s.checkHealthModes(ctx, store.Container{NodeID: "n2"}, cmd); err != nil {
+		t.Fatalf("新节点应该接受：%v", err)
+	}
+	if err := s.checkHealthModes(ctx, store.Container{NodeID: "n3"}, cmd); err == nil || !strings.Contains(err.Error(), "版本过低") {
+		t.Fatalf("旧节点（不在线，按存下的信息）应该拒绝：%v", err)
+	}
+	if err := s.checkHealthModes(ctx, store.Container{NodeID: "n3"}, legacy); err != nil {
+		t.Fatalf("旧写法在旧节点上照常：%v", err)
+	}
+}

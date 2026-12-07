@@ -36,6 +36,7 @@ type metricSource interface {
 
 type containerSource interface {
 	ManagedInstances(context.Context, string) ([]docker.Instance, error)
+	HealthCheck(context.Context, string) (*nagiv1.HealthCheckStatus, error)
 }
 
 // Engine 是节点的告警引擎。

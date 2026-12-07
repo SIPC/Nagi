@@ -26,6 +26,7 @@ public  final class ImageForm extends
     workdir_ = "";
     env_ = emptyProtobufList();
     healthCommand_ = "";
+    healthArgs_ = emptyProtobufList();
   }
   public static final int IMAGE_FIELD_NUMBER = 1;
   private java.lang.String image_;
@@ -649,7 +650,8 @@ public  final class ImageForm extends
   private java.lang.String healthCommand_;
   /**
    * <pre>
-   * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+   * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+   * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
    * </pre>
    *
    * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -661,7 +663,8 @@ public  final class ImageForm extends
   }
   /**
    * <pre>
-   * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+   * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+   * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
    * </pre>
    *
    * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -674,7 +677,8 @@ public  final class ImageForm extends
   }
   /**
    * <pre>
-   * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+   * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+   * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
    * </pre>
    *
    * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -688,7 +692,8 @@ public  final class ImageForm extends
   }
   /**
    * <pre>
-   * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+   * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+   * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
    * </pre>
    *
    * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -699,7 +704,8 @@ public  final class ImageForm extends
   }
   /**
    * <pre>
-   * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+   * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+   * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
    * </pre>
    *
    * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -716,7 +722,7 @@ public  final class ImageForm extends
   private int healthIntervalSeconds_;
   /**
    * <pre>
-   * 健康检查间隔（秒），0 表示默认 30 秒。
+   * 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
    * </pre>
    *
    * <code>uint32 health_interval_seconds = 10 [json_name = "healthIntervalSeconds"];</code>
@@ -728,7 +734,7 @@ public  final class ImageForm extends
   }
   /**
    * <pre>
-   * 健康检查间隔（秒），0 表示默认 30 秒。
+   * 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
    * </pre>
    *
    * <code>uint32 health_interval_seconds = 10 [json_name = "healthIntervalSeconds"];</code>
@@ -740,7 +746,7 @@ public  final class ImageForm extends
   }
   /**
    * <pre>
-   * 健康检查间隔（秒），0 表示默认 30 秒。
+   * 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
    * </pre>
    *
    * <code>uint32 health_interval_seconds = 10 [json_name = "healthIntervalSeconds"];</code>
@@ -748,6 +754,317 @@ public  final class ImageForm extends
   private void clearHealthIntervalSeconds() {
 
     healthIntervalSeconds_ = 0;
+  }
+
+  public static final int HEALTH_MODE_FIELD_NUMBER = 11;
+  private int healthMode_;
+  /**
+   * <pre>
+   * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+   * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+   * @return The enum numeric value on the wire for healthMode.
+   */
+  @java.lang.Override
+  public int getHealthModeValue() {
+    return healthMode_;
+  }
+  /**
+   * <pre>
+   * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+   * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+   * @return The healthMode.
+   */
+  @java.lang.Override
+  public ink.sipc.nagi.proto.v1.HealthMode getHealthMode() {
+    ink.sipc.nagi.proto.v1.HealthMode result = ink.sipc.nagi.proto.v1.HealthMode.forNumber(healthMode_);
+    return result == null ? ink.sipc.nagi.proto.v1.HealthMode.UNRECOGNIZED : result;
+  }
+  /**
+   * <pre>
+   * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+   * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+   * @param value The enum numeric value on the wire for healthMode to set.
+   */
+  private void setHealthModeValue(int value) {
+      healthMode_ = value;
+  }
+  /**
+   * <pre>
+   * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+   * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+   * @param value The healthMode to set.
+   * @throws IllegalArgumentException if UNRECOGNIZED is provided.
+   */
+  private void setHealthMode(ink.sipc.nagi.proto.v1.HealthMode value) {
+    healthMode_ = value.getNumber();
+
+  }
+  /**
+   * <pre>
+   * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+   * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+   * </pre>
+   *
+   * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+   */
+  private void clearHealthMode() {
+
+    healthMode_ = 0;
+  }
+
+  public static final int HEALTH_ARGS_FIELD_NUMBER = 12;
+  private com.google.protobuf.Internal.ProtobufList<java.lang.String> healthArgs_;
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @return A list containing the healthArgs.
+   */
+  @java.lang.Override
+  public java.util.List<java.lang.String> getHealthArgsList() {
+    return healthArgs_;
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @return The count of healthArgs.
+   */
+  @java.lang.Override
+  public int getHealthArgsCount() {
+    return healthArgs_.size();
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @param index The index of the element to return.
+   * @return The healthArgs at the given index.
+   */
+  @java.lang.Override
+  public java.lang.String getHealthArgs(int index) {
+    return healthArgs_.get(index);
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the healthArgs at the given index.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getHealthArgsBytes(int index) {
+    return com.google.protobuf.ByteString.copyFromUtf8(
+        healthArgs_.get(index));
+  }
+  private void ensureHealthArgsIsMutable() {
+    com.google.protobuf.Internal.ProtobufList<java.lang.String> tmp =
+        healthArgs_;  if (!tmp.isModifiable()) {
+      healthArgs_ =
+          com.google.protobuf.GeneratedMessageLite.mutableCopy(tmp);
+     }
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @param index The index to set the value at.
+   * @param value The healthArgs to set.
+   */
+  private void setHealthArgs(
+      int index, java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensureHealthArgsIsMutable();
+    healthArgs_.set(index, value);
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @param value The healthArgs to add.
+   */
+  private void addHealthArgs(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensureHealthArgsIsMutable();
+    healthArgs_.add(value);
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @param values The healthArgs to add.
+   */
+  private void addAllHealthArgs(
+      java.lang.Iterable<java.lang.String> values) {
+    ensureHealthArgsIsMutable();
+    com.google.protobuf.AbstractMessageLite.addAll(
+        values, healthArgs_);
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   */
+  private void clearHealthArgs() {
+    healthArgs_ = emptyProtobufList();
+  }
+  /**
+   * <pre>
+   * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+   * </pre>
+   *
+   * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+   * @param value The bytes of the healthArgs to add.
+   */
+  private void addHealthArgsBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    ensureHealthArgsIsMutable();
+    healthArgs_.add(value.toStringUtf8());
+  }
+
+  public static final int HEALTH_TIMEOUT_SECONDS_FIELD_NUMBER = 13;
+  private int healthTimeoutSeconds_;
+  /**
+   * <pre>
+   * 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_timeout_seconds = 13 [json_name = "healthTimeoutSeconds"];</code>
+   * @return The healthTimeoutSeconds.
+   */
+  @java.lang.Override
+  public int getHealthTimeoutSeconds() {
+    return healthTimeoutSeconds_;
+  }
+  /**
+   * <pre>
+   * 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_timeout_seconds = 13 [json_name = "healthTimeoutSeconds"];</code>
+   * @param value The healthTimeoutSeconds to set.
+   */
+  private void setHealthTimeoutSeconds(int value) {
+    
+    healthTimeoutSeconds_ = value;
+  }
+  /**
+   * <pre>
+   * 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_timeout_seconds = 13 [json_name = "healthTimeoutSeconds"];</code>
+   */
+  private void clearHealthTimeoutSeconds() {
+
+    healthTimeoutSeconds_ = 0;
+  }
+
+  public static final int HEALTH_RETRIES_FIELD_NUMBER = 14;
+  private int healthRetries_;
+  /**
+   * <pre>
+   * 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_retries = 14 [json_name = "healthRetries"];</code>
+   * @return The healthRetries.
+   */
+  @java.lang.Override
+  public int getHealthRetries() {
+    return healthRetries_;
+  }
+  /**
+   * <pre>
+   * 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_retries = 14 [json_name = "healthRetries"];</code>
+   * @param value The healthRetries to set.
+   */
+  private void setHealthRetries(int value) {
+    
+    healthRetries_ = value;
+  }
+  /**
+   * <pre>
+   * 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_retries = 14 [json_name = "healthRetries"];</code>
+   */
+  private void clearHealthRetries() {
+
+    healthRetries_ = 0;
+  }
+
+  public static final int HEALTH_START_PERIOD_SECONDS_FIELD_NUMBER = 15;
+  private int healthStartPeriodSeconds_;
+  /**
+   * <pre>
+   * 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_start_period_seconds = 15 [json_name = "healthStartPeriodSeconds"];</code>
+   * @return The healthStartPeriodSeconds.
+   */
+  @java.lang.Override
+  public int getHealthStartPeriodSeconds() {
+    return healthStartPeriodSeconds_;
+  }
+  /**
+   * <pre>
+   * 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_start_period_seconds = 15 [json_name = "healthStartPeriodSeconds"];</code>
+   * @param value The healthStartPeriodSeconds to set.
+   */
+  private void setHealthStartPeriodSeconds(int value) {
+    
+    healthStartPeriodSeconds_ = value;
+  }
+  /**
+   * <pre>
+   * 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+   * </pre>
+   *
+   * <code>uint32 health_start_period_seconds = 15 [json_name = "healthStartPeriodSeconds"];</code>
+   */
+  private void clearHealthStartPeriodSeconds() {
+
+    healthStartPeriodSeconds_ = 0;
   }
 
   public static ink.sipc.nagi.proto.v1.ImageForm parseFrom(
@@ -1500,7 +1817,8 @@ public  final class ImageForm extends
 
     /**
      * <pre>
-     * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+     * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+     * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
      * </pre>
      *
      * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -1512,7 +1830,8 @@ public  final class ImageForm extends
     }
     /**
      * <pre>
-     * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+     * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+     * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
      * </pre>
      *
      * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -1525,7 +1844,8 @@ public  final class ImageForm extends
     }
     /**
      * <pre>
-     * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+     * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+     * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
      * </pre>
      *
      * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -1540,7 +1860,8 @@ public  final class ImageForm extends
     }
     /**
      * <pre>
-     * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+     * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+     * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
      * </pre>
      *
      * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -1553,7 +1874,8 @@ public  final class ImageForm extends
     }
     /**
      * <pre>
-     * 健康检查命令（在容器里用 sh -c 执行，退出码 0 表示健康），为空表示不检查。
+     * 健康检查命令：CMD_SHELL 模式（以及没有 health_mode 的旧配置）在容器里用 sh -c 执行，退出码 0 表示健康。
+     * 旧配置（health_mode 为 UNSPECIFIED）为空表示不写健康检查，也就是沿用镜像自带的 HEALTHCHECK。
      * </pre>
      *
      * <code>string health_command = 9 [json_name = "healthCommand"];</code>
@@ -1569,7 +1891,7 @@ public  final class ImageForm extends
 
     /**
      * <pre>
-     * 健康检查间隔（秒），0 表示默认 30 秒。
+     * 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
      * </pre>
      *
      * <code>uint32 health_interval_seconds = 10 [json_name = "healthIntervalSeconds"];</code>
@@ -1581,7 +1903,7 @@ public  final class ImageForm extends
     }
     /**
      * <pre>
-     * 健康检查间隔（秒），0 表示默认 30 秒。
+     * 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
      * </pre>
      *
      * <code>uint32 health_interval_seconds = 10 [json_name = "healthIntervalSeconds"];</code>
@@ -1595,7 +1917,7 @@ public  final class ImageForm extends
     }
     /**
      * <pre>
-     * 健康检查间隔（秒），0 表示默认 30 秒。
+     * 健康检查间隔（秒）。CMD、CMD_SHELL 和旧配置里 0 表示默认 30 秒；INHERIT 里 0 表示沿用镜像的设置。
      * </pre>
      *
      * <code>uint32 health_interval_seconds = 10 [json_name = "healthIntervalSeconds"];</code>
@@ -1604,6 +1926,326 @@ public  final class ImageForm extends
     public Builder clearHealthIntervalSeconds() {
       copyOnWrite();
       instance.clearHealthIntervalSeconds();
+      return this;
+    }
+
+    /**
+     * <pre>
+     * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+     * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+     * @return The enum numeric value on the wire for healthMode.
+     */
+    @java.lang.Override
+    public int getHealthModeValue() {
+      return instance.getHealthModeValue();
+    }
+    /**
+     * <pre>
+     * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+     * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+     * @param value The healthMode to set.
+     * @throws IllegalArgumentException if UNRECOGNIZED is provided.
+     * @return This builder for chaining.
+     */
+    public Builder setHealthModeValue(int value) {
+      copyOnWrite();
+      instance.setHealthModeValue(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+     * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+     * @return The healthMode.
+     */
+    @java.lang.Override
+    public ink.sipc.nagi.proto.v1.HealthMode getHealthMode() {
+      return instance.getHealthMode();
+    }
+    /**
+     * <pre>
+     * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+     * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+     * @param value The enum numeric value on the wire for healthMode to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHealthMode(ink.sipc.nagi.proto.v1.HealthMode value) {
+      copyOnWrite();
+      instance.setHealthMode(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 健康检查方式（见 docs/agent.md#健康检查）。UNSPECIFIED 是旧配置：health_command 非空时等同 CMD_SHELL，为空时等同
+     * 不写健康检查（INHERIT，并且忽略下面的时间参数）。
+     * </pre>
+     *
+     * <code>.nagi.v1.HealthMode health_mode = 11 [json_name = "healthMode"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHealthMode() {
+      copyOnWrite();
+      instance.clearHealthMode();
+      return this;
+    }
+
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @return A list containing the healthArgs.
+     */
+    @java.lang.Override
+    public java.util.List<java.lang.String>
+        getHealthArgsList() {
+      return java.util.Collections.unmodifiableList(
+          instance.getHealthArgsList());
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @return The count of healthArgs.
+     */
+    @java.lang.Override
+    public int getHealthArgsCount() {
+      return instance.getHealthArgsCount();
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @param index The index of the element to return.
+     * @return The healthArgs at the given index.
+     */
+    @java.lang.Override
+    public java.lang.String getHealthArgs(int index) {
+      return instance.getHealthArgs(index);
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the healthArgs at the given index.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getHealthArgsBytes(int index) {
+      return instance.getHealthArgsBytes(index);
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @param index The index to set the value at.
+     * @param value The healthArgs to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHealthArgs(
+        int index, java.lang.String value) {
+      copyOnWrite();
+      instance.setHealthArgs(index, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @param value The healthArgs to add.
+     * @return This builder for chaining.
+     */
+    public Builder addHealthArgs(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.addHealthArgs(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @param values The healthArgs to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllHealthArgs(
+        java.lang.Iterable<java.lang.String> values) {
+      copyOnWrite();
+      instance.addAllHealthArgs(values);
+      return this;
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHealthArgs() {
+      copyOnWrite();
+      instance.clearHealthArgs();
+      return this;
+    }
+    /**
+     * <pre>
+     * CMD 模式的参数数组：第一个是容器里的程序，直接执行，不经过 Shell。
+     * </pre>
+     *
+     * <code>repeated string health_args = 12 [json_name = "healthArgs"];</code>
+     * @param value The bytes of the healthArgs to add.
+     * @return This builder for chaining.
+     */
+    public Builder addHealthArgsBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.addHealthArgsBytes(value);
+      return this;
+    }
+
+    /**
+     * <pre>
+     * 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_timeout_seconds = 13 [json_name = "healthTimeoutSeconds"];</code>
+     * @return The healthTimeoutSeconds.
+     */
+    @java.lang.Override
+    public int getHealthTimeoutSeconds() {
+      return instance.getHealthTimeoutSeconds();
+    }
+    /**
+     * <pre>
+     * 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_timeout_seconds = 13 [json_name = "healthTimeoutSeconds"];</code>
+     * @param value The healthTimeoutSeconds to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHealthTimeoutSeconds(int value) {
+      copyOnWrite();
+      instance.setHealthTimeoutSeconds(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 单次检查的超时（秒）。CMD、CMD_SHELL 里 0 表示默认（间隔和 10 秒取小的）；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_timeout_seconds = 13 [json_name = "healthTimeoutSeconds"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHealthTimeoutSeconds() {
+      copyOnWrite();
+      instance.clearHealthTimeoutSeconds();
+      return this;
+    }
+
+    /**
+     * <pre>
+     * 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_retries = 14 [json_name = "healthRetries"];</code>
+     * @return The healthRetries.
+     */
+    @java.lang.Override
+    public int getHealthRetries() {
+      return instance.getHealthRetries();
+    }
+    /**
+     * <pre>
+     * 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_retries = 14 [json_name = "healthRetries"];</code>
+     * @param value The healthRetries to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHealthRetries(int value) {
+      copyOnWrite();
+      instance.setHealthRetries(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 连续失败几次算不健康。CMD、CMD_SHELL 里 0 表示默认 3；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_retries = 14 [json_name = "healthRetries"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHealthRetries() {
+      copyOnWrite();
+      instance.clearHealthRetries();
+      return this;
+    }
+
+    /**
+     * <pre>
+     * 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_start_period_seconds = 15 [json_name = "healthStartPeriodSeconds"];</code>
+     * @return The healthStartPeriodSeconds.
+     */
+    @java.lang.Override
+    public int getHealthStartPeriodSeconds() {
+      return instance.getHealthStartPeriodSeconds();
+    }
+    /**
+     * <pre>
+     * 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_start_period_seconds = 15 [json_name = "healthStartPeriodSeconds"];</code>
+     * @param value The healthStartPeriodSeconds to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHealthStartPeriodSeconds(int value) {
+      copyOnWrite();
+      instance.setHealthStartPeriodSeconds(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 启动宽限期（秒）：这段时间里的失败不计数。CMD、CMD_SHELL 里 0 表示默认（等于间隔）；INHERIT 里 0 表示沿用镜像的设置。
+     * </pre>
+     *
+     * <code>uint32 health_start_period_seconds = 15 [json_name = "healthStartPeriodSeconds"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHealthStartPeriodSeconds() {
+      copyOnWrite();
+      instance.clearHealthStartPeriodSeconds();
       return this;
     }
 
@@ -1635,10 +2277,16 @@ public  final class ImageForm extends
             "cpus_",
             "healthCommand_",
             "healthIntervalSeconds_",
+            "healthMode_",
+            "healthArgs_",
+            "healthTimeoutSeconds_",
+            "healthRetries_",
+            "healthStartPeriodSeconds_",
           };
           java.lang.String info =
-              "\u0000\n\u0000\u0000\u0001\n\n\u0000\u0003\u0000\u0001\u0208\u0002\u0208\u0003\u001b" +
-              "\u0004\u021a\u0005\u0208\u0006\u001b\u0007\u000b\b\u0000\t\u0208\n\u000b";
+              "\u0000\u000f\u0000\u0000\u0001\u000f\u000f\u0000\u0004\u0000\u0001\u0208\u0002\u0208" +
+              "\u0003\u001b\u0004\u021a\u0005\u0208\u0006\u001b\u0007\u000b\b\u0000\t\u0208\n\u000b" +
+              "\u000b\f\f\u021a\r\u000b\u000e\u000b\u000f\u000b";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

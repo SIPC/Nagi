@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/SIPC/nagi/internal/pkg/i18n"
+	"github.com/SIPC/nagi/internal/pkg/spec"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/server/nodes"
 	"github.com/SIPC/nagi/internal/server/store"
@@ -241,6 +242,33 @@ func (s *Service) SetBackupNodes(ctx context.Context, projectID, name string, li
 func (s *Service) supportsAsyncSync(nodeID string) bool {
 	conn, err := s.Nodes.Peek(nodeID)
 	return err == nil && conn.LastReport().GetNode().GetAsyncBackupSync()
+}
+
+// checkHealthModes 检查用了新健康检查写法（CMD、关闭、继承时改时间参数、超时等，见 spec.NeedsHealthModes）的容器，
+// 所在节点和顶替节点都支持（NodeInfo.health_modes）。旧版本的节点只认 health_command，会悄悄按不同的健康检查运行。
+// 不在线的节点按上次上报的判断（同 SupportsReplicaDirs）。
+func (s *Service) checkHealthModes(ctx context.Context, c store.Container, cfg *nagiv1.ContainerConfig) error {
+	if !spec.NeedsHealthModes(cfg.GetForm()) {
+		return nil
+	}
+	for _, id := range failoverNodes(c) {
+		if !s.nodeInfo(ctx, id).GetHealthModes() {
+			return invalid("节点 %s 版本过低，升级后才能使用这种健康检查方式", s.NodeRef(ctx, id))
+		}
+	}
+	return nil
+}
+
+// nodeInfo 是节点最近一次上报的节点信息：在线时用连接上的，不在线时用存下的。
+func (s *Service) nodeInfo(ctx context.Context, nodeID string) *nagiv1.NodeInfo {
+	if conn, err := s.Nodes.Peek(nodeID); err == nil && conn.LastReport() != nil {
+		return conn.LastReport().GetNode()
+	}
+	info := &nagiv1.NodeInfo{}
+	if n, err := s.Q.GetNode(ctx, nodeID); err == nil {
+		_ = proto.Unmarshal(n.Info, info)
+	}
+	return info
 }
 
 // oldNodeSyncWait 是旧版本的节点（同步完才返回）面板在后台最多等多久。等不及时取消，已经传完的文件留在备份节点上，下次接着传。

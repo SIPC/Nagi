@@ -704,6 +704,7 @@ func (a *agent) nodeInfo(ctx context.Context) *nagiv1.NodeInfo {
 		EgressError:     a.egress.Error(),
 		ReportsCerts:    true,
 		Connections:     connsSupported,
+		HealthModes:     true,
 
 		NodeAccess:         nodeAccessSupported() && !NodeAccessDisabled(a.cfg.DataDir),
 		NodeAccessDisabled: NodeAccessDisabled(a.cfg.DataDir),

@@ -251,8 +251,13 @@ type configArgs struct {
 	Workdir               *string  `json:"workdir,omitempty" jsonschema:"image-form containers only: mount the container's data/ at this path inside the container as its working directory; empty string stops mounting it. data/ is replaced on git pull, upload and rollback, so runtime data there needs preserved_paths or volumes"`
 	MemoryMB              *uint32  `json:"memory_mb,omitempty" jsonschema:"image-form containers only; 0 removes the limit"`
 	CPUs                  *float64 `json:"cpus,omitempty" jsonschema:"image-form containers only; 0 removes the limit"`
-	HealthCommand         *string  `json:"health_command,omitempty" jsonschema:"image-form containers only: command run with sh -c inside the container, exit code 0 means healthy; empty string removes the check"`
-	HealthIntervalSeconds *uint32  `json:"health_interval_seconds,omitempty" jsonschema:"image-form containers only; 0 means the default (30)"`
+	HealthMode            *string  `json:"health_mode,omitempty" jsonschema:"image-form containers only: inherit (default: keep the image's own HEALTHCHECK, if any), cmd (run health_args directly, no shell; use this for distroless/scratch images), cmd-shell (run health_command with /bin/sh -c; the image needs /bin/sh) or disabled (no check, not even the image's)"`
+	HealthCommand         *string  `json:"health_command,omitempty" jsonschema:"image-form containers only: command for cmd-shell, run with /bin/sh -c inside the container, exit code 0 means healthy. Without health_mode a non-empty value switches to cmd-shell and an empty string removes the custom check (inherit)"`
+	HealthArgs            []string `json:"health_args,omitempty" jsonschema:"image-form containers only: program and arguments for cmd, e.g. [\"/app/healthcheck\", \"--port\", \"8080\"]; the program must exist in the image"`
+	HealthIntervalSeconds *uint32  `json:"health_interval_seconds,omitempty" jsonschema:"image-form containers only; 0 means the default (30 for cmd and cmd-shell, the image's for inherit)"`
+	HealthTimeoutSeconds  *uint32  `json:"health_timeout_seconds,omitempty" jsonschema:"image-form containers only; 0 means the default (min(interval, 10) for cmd and cmd-shell, the image's for inherit)"`
+	HealthRetries         *uint32  `json:"health_retries,omitempty" jsonschema:"image-form containers only: consecutive failures before unhealthy; 0 means the default (3, or the image's for inherit)"`
+	HealthStartPeriod     *uint32  `json:"health_start_period_seconds,omitempty" jsonschema:"image-form containers only: grace period after start in which failures don't count; 0 means the default (the interval, or the image's for inherit)"`
 	GitURL                *string  `json:"git_url,omitempty" jsonschema:"git repository whose files go into the container's data/ (SSH with the container's deploy key, or public HTTPS); empty string removes the source"`
 	GitRef                *string  `json:"git_ref,omitempty" jsonschema:"branch or tag; empty means the repository's default branch"`
 	Preserve              []string `json:"preserved_paths,omitempty" jsonschema:"paths relative to data/ kept when files are updated, e.g. uploads/; replaces the list, [] clears it"`
@@ -278,15 +283,13 @@ func (a configArgs) apply(cfg *nagiv1.ContainerConfig) ([]string, error) {
 			f.Cpus = *a.CPUs
 			changed = append(changed, fmt.Sprintf("cpus → %g", *a.CPUs))
 		}
-		if a.HealthCommand != nil && *a.HealthCommand != f.GetHealthCommand() {
-			f.HealthCommand = *a.HealthCommand
-			changed = append(changed, "health_command")
+		health, err := a.applyHealth(f)
+		if err != nil {
+			return nil, err
 		}
-		if a.HealthIntervalSeconds != nil && *a.HealthIntervalSeconds != f.GetHealthIntervalSeconds() {
-			f.HealthIntervalSeconds = *a.HealthIntervalSeconds
-			changed = append(changed, fmt.Sprintf("health_interval_seconds → %d", *a.HealthIntervalSeconds))
-		}
-	} else if a.Workdir != nil || a.MemoryMB != nil || a.CPUs != nil || a.HealthCommand != nil || a.HealthIntervalSeconds != nil {
+		changed = append(changed, health...)
+	} else if a.Workdir != nil || a.MemoryMB != nil || a.CPUs != nil || a.HealthCommand != nil || a.HealthIntervalSeconds != nil ||
+		a.HealthMode != nil || a.HealthArgs != nil || a.HealthTimeoutSeconds != nil || a.HealthRetries != nil || a.HealthStartPeriod != nil {
 		return nil, errors.New("workdir, memory_mb, cpus and health checks are for image-form containers; write them in the compose file of a container group")
 	}
 	if a.GitURL != nil || a.GitRef != nil {
@@ -326,6 +329,75 @@ func (a configArgs) apply(cfg *nagiv1.ContainerConfig) ([]string, error) {
 	if a.DependsOn != nil && !slices.Equal(a.DependsOn, cfg.GetDependsOn()) {
 		cfg.DependsOn = a.DependsOn
 		changed = append(changed, "depends_on")
+	}
+	return changed, nil
+}
+
+var healthModes = map[string]nagiv1.HealthMode{"inherit": nagiv1.HealthMode_HEALTH_MODE_INHERIT, "cmd": nagiv1.HealthMode_HEALTH_MODE_CMD,
+	"cmd-shell": nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL, "disabled": nagiv1.HealthMode_HEALTH_MODE_DISABLED}
+
+// healthModeName 是表单实际的健康检查方式：没有 health_mode 的旧配置有命令时是 cmd-shell，没有时是 inherit。
+func healthModeName(f *nagiv1.ImageForm) string {
+	mode := f.GetHealthMode()
+	if mode == nagiv1.HealthMode_HEALTH_MODE_UNSPECIFIED {
+		if strings.TrimSpace(f.GetHealthCommand()) == "" {
+			return "inherit"
+		}
+		return "cmd-shell"
+	}
+	for k, v := range healthModes {
+		if v == mode {
+			return k
+		}
+	}
+	return ""
+}
+
+// applyHealth 把健康检查的配置项写进表单。只传 health_command 的旧调用照旧：非空的是 sh -c 执行的命令，空的去掉自定义检查。
+// 旧配置（没有 health_mode）只改命令时保持旧写法，生成的 compose 不变。
+func (a configArgs) applyHealth(f *nagiv1.ImageForm) ([]string, error) {
+	var changed []string
+	if a.HealthMode != nil {
+		mode, ok := healthModes[strings.ToLower(strings.TrimSpace(*a.HealthMode))]
+		if !ok {
+			return nil, fmt.Errorf("health_mode must be inherit, cmd, cmd-shell or disabled, not %q", *a.HealthMode)
+		}
+		if mode != f.GetHealthMode() {
+			f.HealthMode = mode
+			changed = append(changed, "health_mode → "+strings.ToLower(strings.TrimSpace(*a.HealthMode)))
+		}
+	} else if a.HealthCommand != nil && f.GetHealthMode() != nagiv1.HealthMode_HEALTH_MODE_UNSPECIFIED {
+		switch {
+		case strings.TrimSpace(*a.HealthCommand) != "" && f.GetHealthMode() != nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL:
+			f.HealthMode = nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL
+			changed = append(changed, "health_mode → cmd-shell")
+		case strings.TrimSpace(*a.HealthCommand) == "" && f.GetHealthMode() == nagiv1.HealthMode_HEALTH_MODE_CMD_SHELL:
+			f.HealthMode = nagiv1.HealthMode_HEALTH_MODE_INHERIT
+			changed = append(changed, "health_mode → inherit")
+		}
+	}
+	if a.HealthCommand != nil && *a.HealthCommand != f.GetHealthCommand() {
+		f.HealthCommand = *a.HealthCommand
+		changed = append(changed, "health_command")
+	}
+	if a.HealthArgs != nil && !slices.Equal(a.HealthArgs, f.GetHealthArgs()) {
+		f.HealthArgs = a.HealthArgs
+		changed = append(changed, "health_args")
+	}
+	for _, x := range []struct {
+		arg  *uint32
+		dst  *uint32
+		name string
+	}{
+		{a.HealthIntervalSeconds, &f.HealthIntervalSeconds, "health_interval_seconds"},
+		{a.HealthTimeoutSeconds, &f.HealthTimeoutSeconds, "health_timeout_seconds"},
+		{a.HealthRetries, &f.HealthRetries, "health_retries"},
+		{a.HealthStartPeriod, &f.HealthStartPeriodSeconds, "health_start_period_seconds"},
+	} {
+		if x.arg != nil && *x.arg != *x.dst {
+			*x.dst = *x.arg
+			changed = append(changed, fmt.Sprintf("%s → %d", x.name, *x.arg))
+		}
 	}
 	return changed, nil
 }
@@ -817,6 +889,8 @@ func (c *call) waitHealthy(projectID string, containers []string, wait time.Dura
 				switch {
 				case v.State != "running":
 					out.Passed, out.Reason = false, fmt.Sprintf("%s/%s is %s (%s)", name, v.Name, v.State, v.Status)
+				case v.Health == "unhealthy" && v.HealthCheck.failure() == "probe":
+					out.Passed, out.Reason = false, fmt.Sprintf("%s/%s health check cannot run (the probe program or /bin/sh is missing in the image; a configuration problem, not an application failure): use health_mode cmd with a program that exists, inherit or disabled", name, v.Name)
 				case v.Health == "unhealthy":
 					out.Passed, out.Reason = false, fmt.Sprintf("%s/%s health check is failing", name, v.Name)
 				case v.Health == "starting":

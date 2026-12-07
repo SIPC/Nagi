@@ -1,6 +1,8 @@
 // 草稿和当前运行版本的对比：把配置展开成文本，按行比较。
 import type { ContainerConfig } from "@/gen/nagi/v1/common_pb";
 import { portsToText } from "@/lib/config";
+import { healthModeKey } from "@/components/container-form";
+import { argsToText } from "@/lib/args";
 import { t } from "@/i18n";
 
 // 行首写字段的英文键名（和 compose 的写法一样），是代码式的对比，不翻译。
@@ -20,8 +22,13 @@ function configLines(c: ContainerConfig | undefined): string[] {
     for (const e of f.env) add("env", `${e.key}=${e.value}`);
     add("memory", f.memoryMb ? `${f.memoryMb} MB` : "");
     add("cpus", f.cpus ? String(f.cpus) : "");
+    if (f.healthMode) add("health-mode", healthModeKey(f));
     add("health", f.healthCommand);
+    add("health-args", f.healthArgs.length > 0 ? argsToText(f.healthArgs) : "");
     add("health-interval", f.healthIntervalSeconds ? `${f.healthIntervalSeconds}s` : "");
+    add("health-timeout", f.healthTimeoutSeconds ? `${f.healthTimeoutSeconds}s` : "");
+    add("health-retries", f.healthRetries ? String(f.healthRetries) : "");
+    add("health-start-period", f.healthStartPeriodSeconds ? `${f.healthStartPeriodSeconds}s` : "");
   } else {
     out.push(...(c.compose ?? "").split("\n").filter((l) => l.trim()));
   }
