@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/events"
@@ -383,6 +384,15 @@ func (d *Client) StartExec(ctx context.Context, containerID string, cmd []string
 		return nil, err
 	}
 	return &Exec{c: d.c, id: created.ID, conn: att.HijackedResponse}, nil
+}
+
+// HasPath 查看容器里有没有这个路径（符号链接不跟随，只要链接本身在就算有）。容器不存在等其他错误照常返回。
+func (d *Client) HasPath(ctx context.Context, containerID, path string) (bool, error) {
+	_, err := d.c.ContainerStatPath(ctx, containerID, client.ContainerStatPathOptions{Path: path})
+	if cerrdefs.IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // Read 读取终端输出。

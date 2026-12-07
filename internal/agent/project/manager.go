@@ -733,6 +733,8 @@ func (m *Manager) Logs(ctx context.Context, projectID, container, service string
 var defaultShell = []string{"/bin/sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"}
 
 // Exec 在容器（容器组里的某个服务）正在运行的 Docker 容器里打开交互式终端。单个容器的 service 可以为空。
+// cmd 为空时打开 shell：先确认容器里有 /bin/sh，distroless、scratch 这类不带 shell 的镜像直接说明原因，
+// 不往容器里放工具，也不显示 Docker 的原始报错。
 func (m *Manager) Exec(ctx context.Context, projectID, container, service string, cmd []string, cols, rows uint) (*docker.Exec, error) {
 	if _, err := m.Get(ctx, projectID, container); err != nil {
 		return nil, err
@@ -744,6 +746,13 @@ func (m *Manager) Exec(ctx context.Context, projectID, container, service string
 	for _, c := range instances {
 		if (service == "" || c.Service == service) && c.State == "running" {
 			if len(cmd) == 0 {
+				ok, err := m.docker.HasPath(ctx, c.ID, defaultShell[0])
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					return nil, invalid("容器里没有 /bin/sh：镜像不带 shell（例如 distroless、scratch），无法打开终端")
+				}
 				cmd = defaultShell
 			}
 			return m.docker.StartExec(ctx, c.ID, cmd, cols, rows)
