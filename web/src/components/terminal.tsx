@@ -6,6 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Button, Notice, Select, Spinner, Status } from "@/components/ui";
 import { requireElevation } from "@/components/elevate";
 import { locale, t } from "@/i18n";
+import { isCopyShortcut } from "@/lib/terminal-keys";
 import { cn } from "@/lib/utils";
 
 type Conn = { kind: "idle" | "connecting" | "open" | "ended" | "failed"; message?: string };
@@ -73,6 +74,13 @@ export function TerminalSession({ url, deps = [], beforeConnect, onElevation, in
     termRef.current = term;
     const fit = new FitAddon();
     term.loadAddon(fit);
+    // Ctrl+Shift+C 复制选中的文字：不发给终端，也拦下浏览器的同名快捷键（Chrome 的开发者工具检查元素）；没有选中时什么也不做。
+    term.attachCustomKeyEventHandler((e) => {
+      if (!isCopyShortcut(e)) return true;
+      e.preventDefault();
+      if (term.hasSelection()) void navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
+      return false;
+    });
     term.open(boxRef.current);
     fit.fit();
     const target = new URL(url(), location.origin);
