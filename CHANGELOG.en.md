@@ -8,6 +8,37 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.6
+
+### New features
+
+- New "Connections" tab on the node page: live TCP and UDP connections with remote address, owning process, container or service, and send/receive rate, grouped by process, container, or remote. Requires "View node details"; process command lines also require "Node terminal and files" plus re-authentication. Members don't see connections of out-of-scope projects or unknown containers, and addresses of Nagi nodes and the panel need "View access addresses". Live only, nothing is stored.
+- New MCP tool `list_node_connections`: a node's live connections (process, container, remote, and rates), with the same permissions as the node page ("View node details"). It doesn't return process command lines, which need re-authentication that tokens can't do.
+
+### Improvements
+
+- Node tables on the Nodes and Overview pages now show Network (upload/download) separately from Disk I/O (write/read), including on narrow screens. A Columns dropdown lets each member choose which columns to show, with saved choices applied before the table first renders.
+- Simplified the remaining-item labels in overview traffic charts by removing the combined suffix.
+- Improved group headers in node and project lists: click anywhere on the row to expand or collapse, with the name on the left, the arrow on the right, and no item count. The background stays transparent until hovered.
+- Improved ordering for nodes, projects and their groups, node images, and audit child records. The server now returns the display order directly, preserving saved preferences and avoiding a second reorder after the initial list appears.
+- Improved MCP deployment advice to prefer project network addresses when services call applications on this panel, link projects before calling another project's services, and preserve public URLs needed by browsers and authentication.
+- Added project network addresses and declared ports for containers and services in container groups to MCP project details.
+- Added MCP configuration warnings with guidance when variables use public domains to call other containers on this panel or services in a container group share a network namespace.
+
+### Fixes
+
+- Fixed all nodes repeatedly disconnecting and reconnecting when the panel's log store is busy.
+- Fixed nodes immediately closing their control connection after an occasional report timeout or a busy response from the panel.
+- Fixed connections between nodes failing to fall back to WireGuard in time when QUIC is unavailable.
+- Fixed an issue where packet loss could prevent the QUIC fast path between nodes from recovering promptly.
+- Fixed background log store cleanup blocking writes for extended periods, delaying or timing out writes of container output, Docker events, alerts, and monitoring data. Reduced write bursts when cleaning up chart history to ease write stalls on slow disks.
+- Fixed known vulnerabilities and improved security.
+
+### Upgrade notes
+
+- Upgrade nodes to this version to use the Connections tab; older nodes prompt an upgrade.
+- Panels and nodes on either the stable or pre-release channel can upgrade to this stable release. The Android app can be installed directly over a pre-release of the same version.
+
 ## v0.37.6-pre.4
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
