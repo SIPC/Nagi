@@ -37,6 +37,8 @@ func exerciseRecordingCapture(t *testing.T, ctx context.Context, a *agent, nodeD
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/containers/json"):
 			io.WriteString(w, `[{"Id":"test","State":"running","Labels":{"com.docker.compose.service":"app"}}]`)
+		case strings.HasSuffix(r.URL.Path, "/containers/test/archive"):
+			w.Header().Set("X-Docker-Container-Path-Stat", "eyJuYW1lIjoic2gifQ==") // {"name":"sh"}：容器里有 /bin/sh
 		case strings.HasSuffix(r.URL.Path, "/containers/test/exec"):
 			io.WriteString(w, `{"Id":"terminal"}`)
 		case strings.HasSuffix(r.URL.Path, "/exec/terminal/start"):
