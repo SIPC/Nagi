@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { checkEnv, checkPorts, envToText, lines, portsToText, textToEnv, textToPorts } from "@/lib/config";
 import { t } from "@/i18n";
 import { argsToText, parseArgs } from "@/lib/args";
+import { keepLegacyHealth } from "@/lib/health-form";
 import { HealthMode } from "@/gen/nagi/v1/common_pb";
 import type { ImageForm, ImageFormSchema, ContainerConfigSchema } from "@/gen/nagi/v1/common_pb";
 import { EnvEditor } from "@/components/env-editor";
@@ -119,8 +120,7 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
   const [env, setEnv] = useState(envToText(initial?.env));
   const [memory, setMemory] = useState(initial?.memoryMb ? String(initial.memoryMb) : "");
   const [cpus, setCpus] = useState(initial?.cpus ? String(initial.cpus) : "");
-  // 健康检查：没有 health_mode 的旧配置按命令判断（有命令是 CMD-SHELL，没有是继承），保存时原样保留旧写法，见 buildHealth。
-  const legacyHealth = !initial?.healthMode;
+  // 健康检查：没有 health_mode 的旧配置按命令判断（有命令是 CMD-SHELL，没有是继承），没改时原样保留旧写法，见 keepLegacyHealth。
   const [healthMode, setHealthMode] = useState<HealthModeKey>(healthModeKey(initial));
   const [health, setHealth] = useState(initial?.healthCommand ?? "");
   const [healthArgs, setHealthArgs] = useState(argsToText(initial?.healthArgs ?? []));
@@ -210,16 +210,13 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
   );
   const hasMore = !!(initial?.command || initial?.workdir || initial?.memoryMb || initial?.cpus || initial?.healthCommand || initial?.healthMode);
 
-  // 旧配置没有改健康检查（方式还是按命令推出来的那个，也没填新的参数）时不写 health_mode，生成的 compose 和以前一样，
-  // 部署时不会因此重建容器，旧版本的节点也照常能用。
   const buildHealth = (): ImageFormInit => {
     const timeout = Number(healthTimeout) || 0;
     const retries = Number(healthRetries) || 0;
     const start = Number(healthStart) || 0;
     const interval = Number(healthInterval) || 0;
-    if (legacyHealth && healthMode === healthModeKey(initial) && !timeout && !retries && !start && (healthMode === "cmd-shell" || !interval)) {
-      return { healthCommand: healthMode === "cmd-shell" ? health.trim() : "", healthIntervalSeconds: healthMode === "cmd-shell" ? interval : 0 };
-    }
+    const legacy = keepLegacyHealth(initial, { mode: healthMode, command: health, interval, timeout, retries, start });
+    if (legacy) return legacy;
     const disabled = healthMode === "disabled";
     return {
       healthMode: healthModeValue[healthMode],
