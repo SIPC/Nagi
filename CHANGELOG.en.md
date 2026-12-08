@@ -8,6 +8,28 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.7-pre.1
+
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+
+### New features
+
+- Image-form health checks now support inheriting the image's check, executing a program and arguments directly (CMD), running a Shell command (CMD-SHELL), or disabling checks. Interval, timeout, retries, and start period are configurable, including through MCP.
+- Container and service pages now show the effective health check configuration and latest result, using Docker exit codes and output to indicate a probe that could not run, a timeout, or an application check failure. Deployment warns when the check program is missing.
+
+### Improvements
+
+- Container and node terminals now support Ctrl+Shift+C to copy selected text. Ctrl+C still interrupts, and Ctrl+Shift+V still pastes.
+
+### Fixes
+
+- Fixed opening a container terminal in an image without /bin/sh showing only a low-level execution error. It now explains that the image has no Shell; explicitly running a command is unchanged.
+
+### Upgrade notes
+
+- Upgrade the container's node and its failover node to this version before using the new health check modes. Existing health check configurations remain compatible; upgrading alone does not recreate containers because of this change.
+- Failed health checks do not automatically restart containers. This release adds no restart-on-unhealthy policy.
+
 ## v0.37.6
 
 ### New features
