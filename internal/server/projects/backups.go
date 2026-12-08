@@ -248,13 +248,19 @@ func (s *Service) supportsAsyncSync(nodeID string) bool {
 // 所在节点和顶替节点都支持（NodeInfo.health_modes）。旧版本的节点只认 health_command，会悄悄按不同的健康检查运行。
 // 不在线的节点按上次上报的判断（同 SupportsReplicaDirs）。
 func (s *Service) checkHealthModes(ctx context.Context, c store.Container, cfg *nagiv1.ContainerConfig) error {
-	if !spec.NeedsHealthModes(cfg.GetForm()) {
-		return nil
-	}
 	for _, id := range failoverNodes(c) {
-		if !s.nodeInfo(ctx, id).GetHealthModes() {
-			return invalid("节点 %s 版本过低，升级后才能使用这种健康检查方式", s.NodeRef(ctx, id))
+		if err := s.checkHealthModesOn(ctx, id, cfg); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// checkHealthModesOn 检查配置能不能交给节点 nodeID 运行（迁移、顶替、从备份恢复的目标节点）：用了新的健康检查写法时，
+// 节点要上报 health_modes，否则旧节点会悄悄按另一种健康检查运行。
+func (s *Service) checkHealthModesOn(ctx context.Context, nodeID string, cfg *nagiv1.ContainerConfig) error {
+	if spec.NeedsHealthModes(cfg.GetForm()) && !s.nodeInfo(ctx, nodeID).GetHealthModes() {
+		return invalid("节点 %s 版本过低，升级后才能使用这种健康检查方式", s.NodeRef(ctx, nodeID))
 	}
 	return nil
 }
