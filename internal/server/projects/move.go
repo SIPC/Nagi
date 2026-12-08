@@ -60,6 +60,9 @@ func (s *Service) checkPlacement(ctx context.Context, conn *nodes.Conn, p store.
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkHealthModesOn(ctx, conn.NodeID, sp.GetConfig()); err != nil {
+		return nil, err
+	}
 	for _, r := range sp.GetRoutes() {
 		if r.GetError() != "" {
 			continue
