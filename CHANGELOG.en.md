@@ -14,12 +14,12 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### Improvements
 
-- Improved the Logs page: access records now show a summary with the method, path, status code, and duration, and the raw content is moved to the details. When the panel is accessed through a domain, each request appears only once.
-- Improved notices on the Logs page: metrics history migration and baseline progress appear only while incomplete, and collection notes warn only when data is actually missing.
+- Improved access records on the Logs page. The list shows a summary with the request method, path, status code, and duration, and the raw content is moved to the details.
+- Improved notices on the Logs page. Metrics history migration and baseline progress appear only while incomplete.
 
 ### Fixes
 
-- Fixed model summary reports staying in a loading state and alert writes timing out when the log store had a lot of free space.
+- Fixed generating a model summary report sometimes staying in a loading state.
 
 ## v0.37.7-pre.3
 
@@ -27,16 +27,16 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### Improvements
 
-- Mesh WireGuard tunnels now add a pre-shared key (PSK) for each pair of members, for post-quantum protection: traffic recorded today stays unreadable even if X25519 is broken later. The panel generates the PSKs, delivers them over the post-quantum control connection, and rotates them every 24 hours and when a node is removed or isolated, without dropping connections. PSKs are used only when both ends run the new version, so older nodes and panels keep working. The node page's "Network" tab shows which connections use a PSK.
-- Node terminals now open through the system login, the same as an SSH login: /etc/environment, resource limits, and umask apply, `who` shows the session, `systemctl --user` works, and the shell's exit code is returned on exit. Systems without login still start the shell directly.
+- Improved node terminals, which now open through the system login, so environment variables, resource limits, and login records match an SSH login. Ordinary background jobs end when the connection closes.
+- Added pre-shared keys to encrypted connections between nodes for stronger long-term confidentiality. The node page's "Network" tab shows which connections use them.
 
 ### Fixes
 
-- Fixed the memory and disk columns on the overview and node pages cutting off used and total amounts. When the overview is too narrow, the values appear with labels below the node name.
+- Fixed the memory and disk columns on the overview and node pages not showing used and total amounts in full.
 
-## v0.37.7-pre.2
+### Upgrade notes
 
-Not published: the release tests did not pass in GitHub's build environment. Its changes ship in v0.37.7-pre.3.
+- Upgrade the panel and nodes to this version to enable pre-shared keys between nodes. Older nodes keep connecting as before.
 
 ## v0.37.7-pre.1
 
@@ -44,21 +44,20 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### New features
 
-- Image-form health checks now support inheriting the image's check, executing a program and arguments directly (CMD), running a Shell command (CMD-SHELL), or disabling checks. Interval, timeout, retries, and start period are configurable, including through MCP.
-- Container and service pages now show the effective health check configuration and latest result, using Docker exit codes and output to indicate a probe that could not run, a timeout, or an application check failure. Deployment warns when the check program is missing.
+- Health checks in the image form support four modes: inherit from image, CMD, CMD-SHELL, and disabled, with configurable interval, timeout, retries, and start period.
+- Container and service pages show the effective health check configuration and the latest result, with the reason when a check fails.
 
 ### Improvements
 
-- Container and node terminals now support Ctrl+Shift+C to copy selected text. Ctrl+C still interrupts, and Ctrl+Shift+V still pastes.
+- Container and node terminals support Ctrl+Shift+C to copy selected text.
 
 ### Fixes
 
-- Fixed opening a container terminal in an image without /bin/sh showing only a low-level execution error. It now explains that the image has no Shell; explicitly running a command is unchanged.
+- Fixed opening a container terminal in an image without a Shell showing only a low-level error.
 
 ### Upgrade notes
 
-- Upgrade the container's node and its failover node to this version before using the new health check modes. Existing health check configurations remain compatible; upgrading alone does not recreate containers because of this change.
-- Failed health checks do not automatically restart containers. This release adds no restart-on-unhealthy policy.
+- Upgrade the container's node and its failover node to this version before using the new health check modes.
 
 ## v0.37.6
 
