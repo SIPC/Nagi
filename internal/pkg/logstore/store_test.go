@@ -737,3 +737,62 @@ func TestExpireObjectPassesFutureRecords(t *testing.T) {
 		t.Fatalf("%d reports left after the cutoff passed every record", len(left))
 	}
 }
+
+// The clock ran ahead for a stretch and then went back: records received
+// after that stretch that are past the cutoff must still expire, and the
+// stretch itself stays until the cutoff passes it.
+func TestExpireObjectPassesFutureStretch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logs.db")
+	s := openStore(t, path, 64<<20)
+	s.Close()
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Received at second i, except seq 45000..55000 (every category), received at 10^6 s.
+	_, err = d.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 100000)
+		INSERT INTO log_events(time_ns,received_ns,category,priority,kind,project,object,data)
+		SELECT i*1000000000, (CASE WHEN i BETWEEN 45000 AND 55000 THEN 1000000 ELSE i END)*1000000000,
+		CASE WHEN i%5=0 THEN 'audit' ELSE 'task' END, 0, 'k', '', CASE WHEN i%2=0 THEN 'reports' ELSE 'other' END, '{}' FROM n`)
+	if err = errors.Join(err, d.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s = openStore(t, path, 64<<20)
+	ctx := t.Context()
+	reports := func() map[int64]bool {
+		left := map[int64]bool{}
+		for after := int64(0); ; {
+			page := query(t, s, logstore.Filter{Category: logstore.Task, Object: "reports", After: after, Limit: 1000})
+			if len(page) == 0 {
+				return left
+			}
+			for _, e := range page {
+				left[e.Seq] = true
+			}
+			after = page[len(page)-1].Seq
+		}
+	}
+	for range 50 {
+		if err := s.ExpireObject(ctx, logstore.Task, "reports", time.Unix(90000, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := reports()
+	for seq := int64(2); seq <= 100000; seq += 2 {
+		if seq%5 == 0 {
+			continue
+		}
+		if want := seq >= 45000 && seq <= 55000 || seq >= 90000; left[seq] != want {
+			t.Fatalf("seq %d kept=%v, want %v (%d reports left)", seq, left[seq], want, len(left))
+		}
+	}
+	if err := s.ExpireObject(ctx, logstore.Task, "reports", time.Unix(2000000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if left := reports(); len(left) != 0 {
+		t.Fatalf("%d reports left after the cutoff passed every record", len(left))
+	}
+	if got := len(query(t, s, logstore.Filter{Category: "audit", Limit: 1000})); got != 1000 {
+		t.Fatalf("audit records touched: first page has %d", got)
+	}
+}
