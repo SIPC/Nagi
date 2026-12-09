@@ -30,6 +30,8 @@ export default {
     system: "project network proxy",
   },
   needed: (reasons) => `Needed by Nagi: ${reasons}`,
+  systemBadge: "System",
+  systemTitle: "Used for cross-node private network communication",
   inUseHint: "Used by a container",
   neededHint: "Needed by Nagi",
   sizeTitle: (unique) => `${unique} unique`,

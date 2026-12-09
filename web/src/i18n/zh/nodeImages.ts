@@ -29,6 +29,8 @@ export default {
     system: "项目内网代理",
   },
   needed: (reasons: string) => `Nagi 需要：${reasons}`,
+  systemBadge: "系统",
+  systemTitle: "跨节点内网通讯使用",
   inUseHint: "有容器使用，不能删除",
   neededHint: "Nagi 需要，不能删除",
   sizeTitle: (unique: string) => `独占 ${unique}`,
