@@ -16,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
@@ -30,6 +31,10 @@ type shellSession struct {
 	code int
 	// login：经 login 登录的，shell 在 login 的子会话里。
 	login bool
+	// exit 取经 login 登录的 shell 的退出码，用不了时为 nil。
+	exit *shellExit
+	// notice 是节点自己要显示的一行提示，第一次读时先交出去（只作为输出，不进 shell 的输入）。
+	notice string
 }
 
 const shellPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -138,6 +143,20 @@ func loginCommand(login, term string) *exec.Cmd {
 	return cmd
 }
 
+// typeable：路径能否当作键盘输入交给 shell。要是合法的 UTF-8，并且没有 C0（含 \r、\n、Ctrl-U、Ctrl-W、ESC）、
+// DEL 和 C1 控制字符：这些在 shell 解析之前就被终端的行规程或行编辑器解释，单引号挡不住。其余字符由 shellQuote 处理。
+func typeable(p string) bool {
+	if !utf8.ValidString(p) {
+		return false
+	}
+	for _, r := range p {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+			return false
+		}
+	}
+	return true
+}
+
 // shellQuote 把路径写成 POSIX shell 的单引号字符串。
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
@@ -148,16 +167,22 @@ func startShell(cwd string, cols, rows uint16) (*shellSession, error) {
 	}
 	login := loginPath()
 	var cmd *exec.Cmd
+	var exit *shellExit
 	if login != "" {
+		exit = watchShellExit()
 		cmd = loginCommand(login, "xterm-256color")
 	} else {
 		cmd = shellCommand(context.Background(), cwd, "xterm-256color", "-l")
 	}
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
 	if err != nil {
+		exit.stop()
 		return nil, err
 	}
-	s := &shellSession{cmd: cmd, pty: f, done: make(chan struct{}), login: login != ""}
+	if exit != nil {
+		exit.login.Store(int32(cmd.Process.Pid))
+	}
+	s := &shellSession{cmd: cmd, pty: f, done: make(chan struct{}), login: login != "", exit: exit}
 	go func() {
 		err := cmd.Wait()
 		var ee *exec.ExitError
@@ -166,6 +191,17 @@ func startShell(cwd string, cols, rows uint16) (*shellSession, error) {
 		} else if err != nil {
 			s.code = -1
 		}
+		// login 正常退出时换成 shell 的退出码。shell 先于 login 退出，事件可能还在读的路上，最多等 0.5 秒。
+		if exit != nil && err == nil {
+			for range 25 {
+				if code, ok := exit.result(); ok {
+					s.code = code
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+		exit.stop()
 		close(s.done)
 	}()
 	if s.login {
@@ -174,7 +210,13 @@ func startShell(cwd string, cols, rows uint16) (*shellSession, error) {
 		// login 总是进主目录。要从别的目录打开时替用户输入一条 cd（前面加空格，HISTCONTROL=ignorespace 时不进历史），
 		// 任何 shell 都认，终端里看得到这一行。
 		if info, err := os.Stat(cwd); cwd != "" && filepath.IsAbs(cwd) && err == nil && info.IsDir() {
-			_, _ = f.Write([]byte(" cd -- " + shellQuote(cwd) + "\n"))
+			if typeable(cwd) {
+				_, _ = f.Write([]byte(" cd -- " + shellQuote(cwd) + "\n"))
+			} else {
+				// 输入的内容先经过终端的行规程和 readline，控制字符（Ctrl-U 清掉整行等）在 shell 解析之前就起作用了，
+				// 单引号挡不住：容器能在自己的卷里建这样的目录，点「在此打开终端」就会以 root 执行目录名里的命令。所以不输入，留在主目录。
+				s.notice = "nagi: 目录名含控制字符，已留在主目录\r\n"
+			}
 		}
 	}
 	return s, nil
@@ -194,6 +236,10 @@ func (s *shellSession) waitShell() {
 		pgrp := 0
 		_ = conn.Control(func(fd uintptr) { pgrp, _ = unix.IoctlGetInt(int(fd), unix.TIOCGPGRP) })
 		if pgrp > 0 && pgrp != pid {
+			// shell 是 login 的子进程，也是终端的前台进程组的组长。
+			if s.exit != nil {
+				s.exit.shell.Store(int32(pgrp))
+			}
 			return
 		}
 		// 用 systemd-run 时进程先是 systemd-run，再换成 login。
@@ -213,6 +259,11 @@ func (s *shellSession) waitShell() {
 // Read 读终端的输出。login 登录时会挂断终端再重新打开（vhangup），这一瞬间没有进程打开终端，读会返回 EIO，
 // 这时 shell 还没起来，所以只要进程还在就接着读；进程结束了才把错误交出去。
 func (s *shellSession) Read(p []byte) (int, error) {
+	if s.notice != "" {
+		n := copy(p, s.notice)
+		s.notice = s.notice[n:]
+		return n, nil
+	}
 	for {
 		n, err := s.pty.Read(p)
 		if err == nil || n > 0 || errors.Is(err, os.ErrClosed) {
