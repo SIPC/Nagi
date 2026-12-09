@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
-import { ConnectError } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { ChevronRight, FileText } from "lucide-react";
 import { toast } from "sonner";
 import type { ReportConfig } from "@/gen/nagi/v1/model_report_pb";
@@ -38,7 +38,16 @@ const m = t.alerts.reports;
 const date = (value: Timestamp | undefined) => formatDateTime(value ? timestampDate(value) : undefined) ?? "—";
 const status = (value: string) => (m.statuses as Record<string, string>)[value] ?? m.statuses.unknown;
 const failure = (value: string) => (m.errors as Record<string, string>)[value] ?? (/^http_\d{3}$/.test(value) ? m.httpError(value.slice(5)) : m.errors.unknown);
-const error = (err: unknown) => failure(err instanceof ConnectError ? err.rawMessage : "unknown");
+const error = (err: unknown) => {
+  if (!(err instanceof ConnectError)) return failure("unknown");
+  // Errors the panel did not write: the browser gave up waiting, or the connection broke.
+  if (err.code === Code.DeadlineExceeded) return m.errors.client_timeout;
+  if (err.code === Code.Unavailable || err.code === Code.Canceled || err.code === Code.Unknown) return m.errors.connection_lost;
+  return failure(err.rawMessage);
+};
+// The panel answers within about 85 s (10 s collection, 10 s storage, 60 s model, 2 s save).
+// Stop waiting a little later so the button always ends, even if a proxy holds the request.
+const generateTimeoutMs = 100_000;
 
 function ReportConfigDialog({ config, onClose }: { config?: ReportConfig; onClose: () => void }) {
   const client = useQueryClient();
@@ -206,9 +215,12 @@ export function ModelReports() {
   });
   const generate = useMutation({
     mutationFn: () =>
-      modelReportClient.generateReport({
-        language: locale === "en" ? "en" : "zh",
-      }),
+      modelReportClient.generateReport(
+        {
+          language: locale === "en" ? "en" : "zh",
+        },
+        { timeoutMs: generateTimeoutMs },
+      ),
     onSuccess: (r) => {
       client.setQueryData(["model-report", r.id], r);
       setSelected(r.id);

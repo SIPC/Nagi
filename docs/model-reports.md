@@ -16,7 +16,7 @@ Only allowlisted alert fields and numeric summaries, with per-report aliases, pa
 - 同一面板串行，15 分钟冷却；滚动 24 小时最多 12 次，失败/超时也计数；限额随开始记录原子保存，重启、清理报告或开关切换不重置。多台面板/故障提升暂不承诺全组配额。
 - 最多 60 秒模型请求；统计收集另设 10 秒总预算。请求取消则取消外发并记录取消；无自动重试，不回放崩溃前请求，超过 2 分钟未完成显示 interrupted，不冒称成功或已知外部计费结果。
 - 输入 JSON 最多 16 KiB，模型最终文字最多 12 KiB，HTTP 响应最多 64 KiB，max_tokens=2048。材料过大拒绝生成，不静默截断证据；非 stop 结束、空文字、损坏 JSON 或超限响应记失败。供应商是否真正遵循 token 上限由对方实现决定。
-- 报告和生成记录存在面板所在机器顶层 logs/logs.db 的 task 类别（object=model-reports）；目标保留 7 天，读取/生成时过期清理，空闲期间不承诺准点删除；容量可提前淘汰。正文、索引、WAL 都计现有共享 5～10 GiB，清理留摘要，不另开无限存储。
+- 报告和生成记录存在面板所在机器顶层 logs/logs.db 的 task 类别（object=model-reports）；目标保留 7 天，读取/生成时过期清理，空闲期间不承诺准点删除；过期清理只删记录，空出的页留在文件里给新记录复用（和日志库的后台清理一样），不在这一步还给磁盘：v0.37.6 及以前这一步在日志库的写锁里回收整个库的空闲页，空闲页多时（v0.37.5 起清理把空闲页留在文件里）要很久，报告一直显示「正在收集与生成…」，告警写入也会超时。生成前的日志库步骤（过期清理、读限额、记开始）合计最多等 10 秒，等不到时返回 `storage_busy`、不发给模型；浏览器最多等 100 秒（面板正常约 85 秒内答复），超时或连接中断时按钮结束加载并说明原因，报告可能仍在后台生成，结果见历史；容量可提前淘汰。正文、索引、WAL 都计现有共享 5～10 GiB，清理留摘要，不另开无限存储。
 - 同统一跨节点日志查询，本版只给管理员（报告跨项目/主机，不向项目成员或仅有单项告警规则权限的成员开放）。备用只允许读本机已有报告，不生成；本版不新增主备报告正文复制承诺。
 
 Manual only; 30-minute window plus outstanding alerts; serialized per panel; 15-minute cooldown; at most 12 attempts per rolling 24 hours including failures. Durable quota survives restarts and history cleanup. Model timeout 60 seconds, collection budget 10 seconds, no automatic retries. Input 16 KiB, final text 12 KiB, provider response 64 KiB and max_tokens=2048. Seven-day target retention, lazily expired on reads/generation and subject to earlier shared-capacity eviction. Administrator only, standby read-only. Cross-panel quota and report replication are not guaranteed.

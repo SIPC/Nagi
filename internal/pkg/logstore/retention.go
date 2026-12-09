@@ -7,6 +7,10 @@ import (
 
 // ExpireObject expires an owner's history and atomically preserves the ordinary
 // category pruning envelope. Checkpoints (including rate limits) are untouched.
+// Freed pages stay in the file for new records, like the background cleanup
+// (see reclaimPercent). Reclaiming here gave back every free page of the whole
+// store under the gate: 17 s for 1 GiB of scattered pages, during which model
+// reports hung and alert writes timed out.
 func (s *Store) ExpireObject(ctx context.Context, category, object string, before time.Time) error {
 	if err := s.lock(ctx); err != nil {
 		return err
@@ -26,8 +30,5 @@ func (s *Store) ExpireObject(ctx context.Context, category, object string, befor
 	if _, err = tx.ExecContext(ctx, `DELETE FROM log_events WHERE category=? AND object=? AND received_ns<?`, category, object, before.UnixNano()); err != nil {
 		return err
 	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	return s.compact(ctx)
+	return tx.Commit()
 }
