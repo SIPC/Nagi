@@ -31,6 +31,10 @@ const (
 	MaxOutput       = 12 << 10
 	Timeout         = 60 * time.Second
 	Retention       = 7 * 24 * time.Hour
+	// StorageWait bounds the log store steps before the model call, and a
+	// listing. The store is shared with alerts and cleanup; without a bound a
+	// busy store left GenerateReport (and the button) waiting indefinitely.
+	StorageWait = 10 * time.Second
 )
 
 // No tools are offered to the model. Only the final content field is retained.
@@ -111,8 +115,9 @@ type Engine struct {
 	Logs *logstore.Store
 	mu   sync.Mutex
 	// Test injection is package-private; production always uses safehttp.
-	client  *http.Client
-	timeout time.Duration
+	client      *http.Client
+	timeout     time.Duration
+	storageWait time.Duration
 }
 
 // Generate never retries. A committed start and quota reservation are required
@@ -139,12 +144,21 @@ func (e *Engine) Generate(ctx context.Context, cfg Config, actor int64, in Input
 	if err != nil || len(material) > MaxInput {
 		return nil, errors.New("material_too_large")
 	}
-	if err := e.Logs.ExpireObject(ctx, logstore.Task, Object, time.Now().Add(-Retention)); err != nil {
-		return nil, errors.New("storage_unavailable")
+	wait := e.storageWait
+	if wait == 0 {
+		wait = StorageWait
+	}
+	storeCtx, storeCancel := context.WithTimeout(ctx, wait)
+	defer storeCancel()
+	if err := e.Logs.ExpireObject(storeCtx, logstore.Task, Object, time.Now().Add(-Retention)); err != nil {
+		return nil, storageError(err)
 	}
 	var lim limiter
-	b, err := e.Logs.Checkpoint(ctx, Object)
-	if err != nil || len(b) > 0 && json.Unmarshal(b, &lim) != nil {
+	b, err := e.Logs.Checkpoint(storeCtx, Object)
+	if err != nil {
+		return nil, storageError(err)
+	}
+	if len(b) > 0 && json.Unmarshal(b, &lim) != nil {
 		return nil, errors.New("storage_unavailable")
 	}
 	now := time.Now().UTC()
@@ -160,9 +174,10 @@ func (e *Engine) Generate(ctx context.Context, cfg Config, actor int64, in Input
 	lim.Attempts = append(lim.Attempts, now)
 	hash := sha256.Sum256(material)
 	r := &Report{ID: fmt.Sprintf("%d", now.UnixNano()), Actor: actor, Trigger: "manual", Started: now, Status: "running", Model: cfg.Model, Template: TemplateVersion, Material: material, Digest: hex.EncodeToString(hash[:])}
-	if err := e.Logs.RecordCheckpoint(ctx, event(r), Object, lim); err != nil {
-		return nil, errors.New("storage_unavailable")
+	if err := e.Logs.RecordCheckpoint(storeCtx, event(r), Object, lim); err != nil {
+		return nil, storageError(err)
 	}
+	storeCancel()
 	timeout := e.timeout
 	if timeout == 0 {
 		timeout = Timeout
@@ -193,6 +208,15 @@ func (e *Engine) Generate(ctx context.Context, cfg Config, actor int64, in Input
 		return nil, errors.New("result_not_saved")
 	}
 	return r, nil
+}
+
+// storageError tells a log store that stayed busy past StorageWait (nothing
+// was sent to the model) from one that failed.
+func storageError(err error) error {
+	if errors.Is(err, logstore.ErrBusy) || errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("storage_busy")
+	}
+	return errors.New("storage_unavailable")
 }
 
 func event(r *Report) logstore.Event {
@@ -289,6 +313,8 @@ func (e *Engine) List(ctx context.Context) ([]*Report, error) {
 	if e.Logs == nil {
 		return nil, errors.New("storage_unavailable")
 	}
+	ctx, cancel := context.WithTimeout(ctx, StorageWait)
+	defer cancel()
 	if err := e.Logs.ExpireObject(ctx, logstore.Task, Object, time.Now().Add(-Retention)); err != nil {
 		return nil, err
 	}

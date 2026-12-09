@@ -247,3 +247,34 @@ func TestConfigRejectsCredentialURLs(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A busy shared log store must end the request with a reason, not hang it.
+func TestBusyStorageEndsGeneration(t *testing.T) {
+	logs, err := logstore.Open(t.Context(), filepath.Join(t.TempDir(), "logs.db"), 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+	var calls atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	defer fake.Close()
+	held, release := make(chan struct{}), make(chan struct{})
+	go logs.WriteArchive(context.Background(), 0, 0, func() error { close(held); <-release; return nil })
+	<-held
+	defer close(release)
+	e := &Engine{Logs: logs, client: fake.Client(), storageWait: 100 * time.Millisecond}
+	cfg := Config{Enabled: true, Endpoint: fake.URL, Model: "local-fixture", APIKey: "local-key"}
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.Generate(t.Context(), cfg, 1, Input{Alerts: []Alert{{Ref: "A1", Rule: "cpu"}}})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || err.Error() != "storage_busy" || calls.Load() != 0 {
+			t.Fatalf("err=%v calls=%d", err, calls.Load())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("generation kept waiting for a busy log store")
+	}
+}
