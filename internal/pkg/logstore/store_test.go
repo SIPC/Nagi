@@ -682,3 +682,58 @@ func TestExpireObjectResumesAcrossCalls(t *testing.T) {
 		t.Fatalf("other object touched: %d left", got)
 	}
 }
+
+// A record received "in the future" (the clock went back after it was
+// written) must not stop expiry: records after it that are expired still go,
+// and it goes itself once the cutoff passes it.
+func TestExpireObjectPassesFutureRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logs.db")
+	s := openStore(t, path, 64<<20)
+	s.Close()
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Received at second i; reports at seq 21007 and 21014 were received at 10^6 s.
+	_, err = d.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60000)
+		INSERT INTO log_events(time_ns,received_ns,category,priority,kind,project,object,data)
+		SELECT i*1000000000, (CASE WHEN i IN (21007, 21014) THEN 1000000 ELSE i END)*1000000000, 'task', 0, 'k', '',
+		CASE WHEN i%7=0 THEN 'reports' ELSE 'other' END, '{}' FROM n`)
+	if err = errors.Join(err, d.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s = openStore(t, path, 64<<20)
+	ctx := t.Context()
+	reports := func() map[int64]bool {
+		left := map[int64]bool{}
+		for after := int64(0); ; {
+			page := query(t, s, logstore.Filter{Category: logstore.Task, Object: "reports", After: after, Limit: 1000})
+			if len(page) == 0 {
+				return left
+			}
+			for _, e := range page {
+				left[e.Seq] = true
+			}
+			after = page[len(page)-1].Seq
+		}
+	}
+	for range 20 {
+		if err := s.ExpireObject(ctx, logstore.Task, "reports", time.Unix(50000, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := reports()
+	for seq := int64(7); seq <= 60000; seq += 7 {
+		future := seq == 21007 || seq == 21014
+		if want := future || seq >= 50000; left[seq] != want {
+			t.Fatalf("seq %d kept=%v, want %v (%d reports left)", seq, left[seq], want, len(left))
+		}
+	}
+	// Once the cutoff passes the future records, they expire too.
+	if err := s.ExpireObject(ctx, logstore.Task, "reports", time.Unix(2000000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if left := reports(); len(left) != 0 {
+		t.Fatalf("%d reports left after the cutoff passed every record", len(left))
+	}
+}
