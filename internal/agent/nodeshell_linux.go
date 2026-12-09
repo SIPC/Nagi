@@ -302,6 +302,25 @@ func (s *shellSession) Wait() int {
 // 直接启动时 shell 自己就是进程组的头，照旧给整个进程组发一次。
 func (s *shellSession) Close() {
 	s.once.Do(func() {
+		// 关 PTY 时内核先叫醒在读终端的 shell，再给会话首进程（shell）发 SIGHUP。负载高时 shell 可能先读到 EOF，
+		// 当作 exit 正常退出，不挂断后台任务（纯 bash 在 PTY 里关主端也会这样）。所以先给会话首进程发 SIGHUP，等它挂断后台任务、
+		// 退出（终端不再属于这个会话）再关 PTY：bash 挂断后台任务时再收到 SIGHUP 会立刻退出，剩下的任务就留下了。
+		// bash 在显示提示符、还没进入 readline 的一瞬间收到 SIGHUP 时只记下来，接着一直等输入；这时它睡着、
+		// 没有待处理的 SIGHUP，还没开始挂断，再发一次就会处理。最多等 1 秒，之后照常关 PTY。
+		if conn, err := s.pty.SyscallConn(); err == nil {
+			session := func() (sid int) {
+				_ = conn.Control(func(fd uintptr) { sid, _ = unix.IoctlGetInt(int(fd), unix.TIOCGSID) })
+				return sid
+			}
+			if sid := session(); sid > 1 && syscall.Kill(sid, syscall.SIGHUP) == nil {
+				for i := 1; i <= 100 && session() == sid; i++ {
+					time.Sleep(10 * time.Millisecond)
+					if i%20 == 0 && waitingIdle(sid) {
+						_ = syscall.Kill(sid, syscall.SIGHUP)
+					}
+				}
+			}
+		}
 		_ = s.pty.Close()
 		pid := s.cmd.Process.Pid
 		if !s.login {
@@ -332,6 +351,28 @@ func (s *shellSession) Close() {
 			_ = syscall.Kill(-pid, syscall.SIGKILL)
 		}()
 	})
+}
+
+// waitingIdle：进程睡着，并且没有待处理的 SIGHUP。
+func waitingIdle(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return false
+	}
+	sleeping, hup := false, false
+	for _, l := range strings.Split(string(b), "\n") {
+		k, v, _ := strings.Cut(l, ":")
+		v = strings.TrimSpace(v)
+		switch k {
+		case "State":
+			sleeping = strings.HasPrefix(v, "S")
+		case "SigPnd", "ShdPnd":
+			if n, err := strconv.ParseUint(v, 16, 64); err == nil && n&1 != 0 {
+				hup = true
+			}
+		}
+	}
+	return sleeping && !hup
 }
 
 // runNodeCommand 在节点上执行一条命令（MCP 的 node_exec）：shell -lc，stdout 和 stderr 合在一起交给 out，没有输入。
