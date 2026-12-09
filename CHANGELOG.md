@@ -14,6 +14,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 ### 改进
 
+- mesh 的 WireGuard 隧道为每对成员加上预共享密钥（PSK），抗量子：今天录下的流量将来即使 X25519 被攻破也解不开。PSK 由面板生成，经抗量子的控制连接下发，每 24 小时以及移除、隔离节点时轮换，轮换不断开连接。两端都是新版本时才启用，和旧版本的节点、面板照常互通；节点页「网络」标签显示哪些连接用着 PSK。
 - 节点终端改为经系统登录打开，与 SSH 登录一致：/etc/environment、资源限制和 umask 生效，`who` 能看到登录记录，`systemctl --user` 可用，退出时返回 shell 的退出码。系统没有 login 时照旧直接启动 shell。
 
 ### 修复

@@ -14,6 +14,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### Improvements
 
+- Mesh WireGuard tunnels now add a pre-shared key (PSK) for each pair of members, for post-quantum protection: traffic recorded today stays unreadable even if X25519 is broken later. The panel generates the PSKs, delivers them over the post-quantum control connection, and rotates them every 24 hours and when a node is removed or isolated, without dropping connections. PSKs are used only when both ends run the new version, so older nodes and panels keep working. The node page's "Network" tab shows which connections use a PSK.
 - Node terminals now open through the system login, the same as an SSH login: /etc/environment, resource limits, and umask apply, `who` shows the session, `systemctl --user` works, and the shell's exit code is returned on exit. Systems without login still start the shell directly.
 
 ### Fixes
