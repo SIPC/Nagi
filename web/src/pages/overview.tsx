@@ -512,12 +512,23 @@ function OverviewTable({ cols, children }: { cols: Col[]; children: ReactNode })
   );
 }
 
-// 宽屏按所选列对齐；窄屏把同一组数值写在名称下，不再隐藏网络。
-const nodeCols = (columns: readonly NodeColumn[]): Col[] => [
+// 列宽按最长的值定（14 号字、逐位滚动的数字，加左右各 8）：「99.9 GB / 99.9 GB」约 117、「↑ 999 KB/s ↓ 999 KB/s」约 158、
+// 「100% / 12800%」约 102、英文表头「Containers」约 69。全选时 1280 宽的屏幕也放得下（共 988，内容区 992）。
+const nodeColWidth: Record<NodeColumn, number> = { cpu: 120, memory: 134, disk: 134, network: 176, diskIO: 176, containers: 88 };
+// 表格放得下名称（至少 80）、状态和所选的列时才分列；放不下就把同一组数值写在名称下，不截断、不隐藏。
+// 所以少选几列，窄一些的屏幕也能分列。
+const nodeTableMin = (columns: readonly NodeColumn[]) => columns.reduce((sum, c) => sum + nodeColWidth[c], 80 + 80);
+const nodeCols = (columns: readonly NodeColumn[], wide: boolean): Col[] => [
   { label: o.nodes.name },
   { label: o.nodes.status, width: 80 },
-  ...columns.map(c => ({ label: nodeColumnLabel(c), width: c === "network" || c === "diskIO" ? 176 : c === "containers" ? 104 : 112, hide: "max-xl:hidden" })),
+  ...(wide ? columns : []).map(c => ({ label: nodeColumnLabel(c), width: nodeColWidth[c] })),
 ];
+
+// FitsWidth：按容器实际宽度判断能不能放下 min 宽的表格（表格左右各外扩 8）。
+function FitsWidth({ min, children }: { min: number; children: (fits: boolean) => ReactNode }) {
+  const { ref, width } = useWidth();
+  return <div ref={ref}>{children(width + 16 >= min)}</div>;
+}
 
 // 端口映射表：请求到 md、错误率和入站到 lg、容器到 xl 才显示。
 const hideReq = "max-md:hidden";
@@ -986,7 +997,8 @@ export function OverviewPage() {
             ) : columns.query.error ? (
               <QueryError error={errorMessage(columns.query.error)} onRetry={() => columns.query.refetch()} />
             ) : (
-              <OverviewTable cols={nodeCols(columns.visible)}>
+              <FitsWidth min={nodeTableMin(columns.visible)}>{(wide) => (
+              <OverviewTable cols={nodeCols(columns.visible, wide)}>
                 {(nodes.data?.nodes ?? []).map((n) => {
                   const u = n.online && !n.pending ? n.usage : undefined;
                   const memTotal = Number(n.info?.memoryBytes ?? 0n);
@@ -1007,12 +1019,12 @@ export function OverviewPage() {
                     // 整行可点：点哪里都进节点页；名称仍是链接，可以 Ctrl+点击在新标签打开。
                     <tr key={n.id} className="group cursor-pointer" onClick={(e) => !(e.target as HTMLElement).closest("a") && navigate({ to: "/nodes/$nodeId", params: { nodeId: n.id } })}>
                       <Td className="min-w-0 text-foreground">
-                        <Link to="/nodes/$nodeId" params={{ nodeId: n.id }}>
+                        <Link to="/nodes/$nodeId" params={{ nodeId: n.id }} className="block truncate" title={n.name}>
                           {n.name}
                         </Link>
-                        <div className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground xl:hidden">
+                        {!wide && <div className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground">
                           {columns.visible.map(c => <span key={c} className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap">{nodeColumnLabel(c)} {value(c)}</span>)}
-                        </div>
+                        </div>}
                       </Td>
                       <Td className={cell}>
                         {n.pending ? (
@@ -1025,11 +1037,12 @@ export function OverviewPage() {
                           <Status>{t.common.status.offline}</Status>
                         )}
                       </Td>
-                      {columns.visible.map(c => <Td key={c} className={cn(cell, "max-xl:hidden")}>{value(c)}</Td>)}
+                      {wide && columns.visible.map(c => <Td key={c} className={cell}>{value(c)}</Td>)}
                     </tr>
                   );
                 })}
               </OverviewTable>
+              )}</FitsWidth>
             )}
           </Section>
 
