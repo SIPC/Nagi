@@ -12,6 +12,10 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 这是预发布版，用于在正式发布前试用，只推送给使用预发布渠道的面板和节点（见 [预发布版本](docs/development.md#预发布版本)）。
 
+### 改进
+
+- 新增节点镜像列表中项目内网代理镜像的「系统」标签。
+
 ### 修复
 
 - 修复日志较多时，生成模型综合报告提示收集失败、报告列表无法加载的问题。

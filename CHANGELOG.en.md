@@ -12,6 +12,10 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
 
+### Improvements
+
+- Added a "System" badge to the image used by the project network proxy in the node image list.
+
 ### Fixes
 
 - Fixed model summary reports failing to collect evidence and the report list failing to load when there are many logs.
