@@ -70,9 +70,14 @@ func (s *Store) projectsIndexedFrom(ctx context.Context) (int64, error) {
 	return strconv.ParseInt(v, 10, 64)
 }
 
-// backfillProjects adds older records to log_projects in steps of at most
-// cleanupStep under the gate, pausing between steps for queued writers. It
-// stops when the store closes and resumes from log_meta on the next open.
+// backfillProjects adds older records to log_projects in short steps under
+// the gate (backfillStep), pausing cleanupPause between them. Steps are kept
+// short rather than the pause long: container output is written one line at
+// a time, each waiting for the gate, so the gate is free between lines and
+// a waiting writer is held up at most one step. With 150 ms steps a 157
+// lines/s container fell to 2–48 lines/s for the 12 s backfill of a
+// 1.5M-record store. It stops when the store closes and resumes from
+// log_meta on the next open.
 func (s *Store) backfillProjects() {
 	for {
 		done, err := s.backfillStep()
@@ -83,6 +88,9 @@ func (s *Store) backfillProjects() {
 	}
 }
 
+// backfillStepTime bounds one backfill step under the gate.
+const backfillStepTime = 20 * time.Millisecond
+
 func (s *Store) backfillStep() (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // only for a stuck disk
 	defer cancel()
@@ -91,7 +99,7 @@ func (s *Store) backfillStep() (bool, error) {
 	if s.closed {
 		return true, nil
 	}
-	stop := time.Now().Add(cleanupStep)
+	stop := time.Now().Add(backfillStepTime)
 	for {
 		from, err := s.projectsIndexedFrom(ctx)
 		if err != nil || from <= 1 {
