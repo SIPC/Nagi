@@ -14,6 +14,9 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 ### 改进
 
+- 改进日志页按时间筛选的速度，查看较早时间段的日志不再长时间等待。
+- 改进面板首次打开的速度。
+- 改进项目列表和项目页的加载速度。
 - 新增节点镜像列表中项目内网代理镜像的「系统」标签。
 
 ### 修复

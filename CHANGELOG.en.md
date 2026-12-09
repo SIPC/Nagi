@@ -14,6 +14,9 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### Improvements
 
+- Improved the speed of filtering logs by time, so viewing earlier time ranges no longer takes a long wait.
+- Improved how fast the panel first opens.
+- Improved loading speed of the project list and project pages.
 - Added a "System" badge to the image used by the project network proxy in the node image list.
 
 ### Fixes
