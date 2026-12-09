@@ -351,7 +351,7 @@ func (s *Service) assemble(ctx context.Context, p store.Project) (*nagiv1.Projec
 }
 
 func (s *Service) containerInfo(ctx context.Context, c store.Container, settings *nagiv1.ProjectSettings) (*nagiv1.Container, error) {
-	v, cfg, _, err := s.latest(ctx, c)
+	v, cfg, env, err := s.latest(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -395,11 +395,14 @@ func (s *Service) containerInfo(ctx context.Context, c store.Container, settings
 		mem.Backup = mem.Backups[0]
 		mem.BackupReplicaDirs = s.backupReplicaDirs(ctx, c, mem.BackupNodeIds)
 	}
-	if cp, err := spec.Load(ctx, cfg, c.Name, settings.GetSharedEnv(), checkData(c), spec.ComposeProjectName(c.ProjectID, c.Name)); err == nil {
-		mem.Stateful = spec.IsStateful(cfg, cp, spec.PreservePaths(cfg, cp, checkData(c)))
-		mem.UnmanagedVolumes, mem.HostNetworkServices = spec.UnmanagedVolumes(cp), spec.HostNetworkServices(cp)
+	if f := loadFacts(cfg, c.Name, settings.GetSharedEnv(), checkData(c), spec.ComposeProjectName(c.ProjectID, c.Name), checkData(c)); f.ok {
+		mem.Stateful = f.stateful
+		mem.UnmanagedVolumes, mem.HostNetworkServices = f.unmanaged, f.hostNet
 	}
-	if dv, err := s.deployed(ctx, c); err == nil && dv != nil {
+	if c.DeployedVersion != 0 && c.DeployedVersion == v.Version {
+		// 部署的就是最新版本（多数容器）：配置和共享变量上面已经读出来了，不再读一遍、解密一遍。
+		mem.SharedEnvOutdated = spec.SharedEnvChanged(cfg, c.Name, env, settings.GetSharedEnv())
+	} else if dv, err := s.deployed(ctx, c); err == nil && dv != nil {
 		if dcfg, denv, err := s.versionData(*dv); err == nil {
 			mem.SharedEnvOutdated = spec.SharedEnvChanged(dcfg, c.Name, denv, settings.GetSharedEnv())
 		}
@@ -432,9 +435,10 @@ func (s *Service) status(p *nagiv1.Project) *nagiv1.ProjectStatus {
 			st.ImageUpdates = append(st.ImageUpdates, cs.GetImageUpdates()...)
 			continue
 		}
-		if cp, err := spec.Load(context.Background(), c.GetConfig(), c.GetName(), p.GetSettings().GetSharedEnv(), path.Join(c.GetDir(), "data"), spec.ComposeProjectName(p.GetId(), c.GetName())); err == nil {
-			for _, name := range cp.ServiceNames() {
-				st.Services = append(st.Services, &nagiv1.ServiceStatus{Container: c.GetName(), Name: name, Image: cp.Services[name].Image})
+		dataDir := path.Join(c.GetDir(), "data")
+		if f := loadFacts(c.GetConfig(), c.GetName(), p.GetSettings().GetSharedEnv(), dataDir, spec.ComposeProjectName(p.GetId(), c.GetName()), dataDir); f.ok {
+			for _, name := range f.services {
+				st.Services = append(st.Services, &nagiv1.ServiceStatus{Container: c.GetName(), Name: name, Image: f.images[name]})
 			}
 		}
 	}
