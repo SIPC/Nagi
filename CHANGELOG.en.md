@@ -8,6 +8,19 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.7-pre.4
+
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+
+### Improvements
+
+- Improved the Logs page: access records now show a summary with the method, path, status code, and duration, and the raw content is moved to the details. When the panel is accessed through a domain, each request appears only once.
+- Improved notices on the Logs page: metrics history migration and baseline progress appear only while incomplete, and collection notes warn only when data is actually missing.
+
+### Fixes
+
+- Fixed model summary reports staying in a loading state and alert writes timing out when the log store had a lot of free space.
+
 ## v0.37.7-pre.3
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
