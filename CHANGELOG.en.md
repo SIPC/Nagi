@@ -14,6 +14,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### Improvements
 
+- Added viewing a node's monitoring for the last 24 hours before it went offline.
 - Improved the speed of filtering logs by time, so viewing earlier time ranges no longer takes a long wait.
 - Improved how fast the panel first opens.
 - Improved loading speed of the project list and project pages.
