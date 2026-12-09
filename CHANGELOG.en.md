@@ -8,6 +8,18 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.7-pre.2
+
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+
+### Improvements
+
+- Node terminals now open through the system login, the same as an SSH login: /etc/environment, resource limits, and umask apply, `who` shows the session, `systemctl --user` works, and the shell's exit code is returned on exit. Systems without login still start the shell directly.
+
+### Fixes
+
+- Fixed the memory and disk columns on the overview and node pages cutting off used and total amounts. When the overview is too narrow, the values appear with labels below the node name.
+
 ## v0.37.7-pre.1
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).

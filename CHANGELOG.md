@@ -8,6 +8,18 @@
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.7-pre.2
+
+这是预发布版，用于在正式发布前试用，只推送给使用预发布渠道的面板和节点（见 [预发布版本](docs/development.md#预发布版本)）。
+
+### 改进
+
+- 节点终端改为经系统登录打开，与 SSH 登录一致：/etc/environment、资源限制和 umask 生效，`who` 能看到登录记录，`systemctl --user` 可用，退出时返回 shell 的退出码。系统没有 login 时照旧直接启动 shell。
+
+### 修复
+
+- 修复概览和节点页的内存、磁盘列截断已用量和总量的问题；概览宽度不够时，数值带标签显示在节点名称下方。
+
 ## v0.37.7-pre.1
 
 这是预发布版，用于在正式发布前试用，只推送给使用预发布渠道的面板和节点（见 [预发布版本](docs/development.md#预发布版本)）。
