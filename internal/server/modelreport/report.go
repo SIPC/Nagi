@@ -318,7 +318,13 @@ func (e *Engine) List(ctx context.Context) ([]*Report, error) {
 	if err := e.Logs.ExpireObject(ctx, logstore.Task, Object, time.Now().Add(-Retention)); err != nil {
 		return nil, err
 	}
-	events, err := e.Logs.Query(ctx, logstore.Filter{Category: logstore.Task, Object: Object, From: time.Now().Add(-Retention), Limit: 1000})
+	// Start at the retention window, not at the oldest task record.
+	from := time.Now().Add(-Retention)
+	after, err := e.Logs.FirstSeqSince(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	events, err := e.Logs.Query(ctx, logstore.Filter{Category: logstore.Task, Object: Object, After: after, From: from, Limit: 1000})
 	if err != nil {
 		return nil, err
 	}

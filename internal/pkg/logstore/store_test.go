@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SIPC/nagi/internal/pkg/db"
 	"github.com/SIPC/nagi/internal/pkg/logstore"
 )
 
@@ -625,5 +626,59 @@ func TestCleanupTrimsJournalBeforeArchiveAtEqualPriority(t *testing.T) {
 			t.Fatal("cleanup never pruned the oldest journal metrics records")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Expiry walks history in steps across calls and resumes where it stopped:
+// every expired record goes, records received at or after the cutoff stay,
+// and other objects are never touched.
+func TestExpireObjectResumesAcrossCalls(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logs.db")
+	s := openStore(t, path, 64<<20)
+	s.Close()
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 60000 records over several steps: received at second i, every 7th one
+	// the report object, the rest another object.
+	_, err = d.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60000)
+		INSERT INTO log_events(time_ns,received_ns,category,priority,kind,project,object,data)
+		SELECT i*1000000000, i*1000000000, 'task', 0, 'k', '', CASE WHEN i%7=0 THEN 'reports' ELSE 'other' END, '{}' FROM n`)
+	if err = errors.Join(err, d.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s = openStore(t, path, 64<<20)
+	ctx := t.Context()
+	count := func(object string) (n int) {
+		for after := int64(0); ; {
+			page := query(t, s, logstore.Filter{Category: logstore.Task, Object: object, After: after, Limit: 1000})
+			if len(page) == 0 {
+				return n
+			}
+			n, after = n+len(page), page[len(page)-1].Seq
+		}
+	}
+	cutoff := time.Unix(50000, 0) // records received before second 50000 expire
+	for range 20 {
+		if err := s.ExpireObject(ctx, logstore.Task, "reports", cutoff); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := count("reports"), 60000/7-49999/7; got != want {
+		t.Fatalf("reports left %d, want %d", got, want)
+	}
+	if state, err := s.State(ctx); err != nil || len(state.Pruned) != 1 || state.Pruned[0].Count != 49999/7 {
+		t.Fatalf("pruning envelope: %+v %v", state.Pruned, err)
+	}
+	// A later cutoff continues from the saved position.
+	if err := s.ExpireObject(ctx, logstore.Task, "reports", time.Unix(60001, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := count("reports"); got != 0 {
+		t.Fatalf("reports left %d after the later cutoff", got)
+	}
+	if got := count("other"); got != 60000-60000/7 {
+		t.Fatalf("other object touched: %d left", got)
 	}
 }
