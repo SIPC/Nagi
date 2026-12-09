@@ -36,6 +36,9 @@ type Peer struct {
 	// RelayPool：管理员把这个成员加入了中转池（默认关闭），同意它为直连可用的节点对承担性能中转。
 	// 只在 NodeRelayEnabled 也为 true 时有效；关闭时立即解除经它的实验 QUIC 路线，正在进行的观察以路径不可用结束。
 	RelayPool bool
+	// PSK 是和这个成员之间的 WireGuard 预共享密钥（见 docs/mesh.md#预共享密钥），零值表示不用。
+	// 两端必须一致，否则握手失败；改了以后下一次握手才用上，已有的会话不断。
+	PSK Key
 }
 
 // Config 是 mesh 的配置。
@@ -100,6 +103,7 @@ type Mesh struct {
 
 	mu         sync.Mutex
 	configured map[Key]bool
+	psk        map[Key]*pskState  // 设了预共享密钥的成员
 	observing  bool               // 显式观察每节点同时只运行一个窗口，不随调用者数量放大开销。
 	autoStop   context.CancelFunc // 自动切路在运行时停止它（见 autoroute.go），关闭时为 nil
 	done       chan struct{}
@@ -143,7 +147,7 @@ func New(cfg Config) (*Mesh, error) {
 		return nil, fmt.Errorf("启动 WireGuard（UDP 端口 %d）: %w", cfg.Port, err)
 	}
 	m := &Mesh{bind: bind, dev: dev, tnet: tnet, self: self, addr: addr, log: log,
-		configured: map[Key]bool{}, done: make(chan struct{})}
+		configured: map[Key]bool{}, psk: map[Key]*pskState{}, done: make(chan struct{})}
 	if !cfg.NoQUIC {
 		q, err := newQUICNet(m, cfg.PrivateKey)
 		if err != nil {
@@ -305,9 +309,11 @@ func (m *Mesh) SetPeers(peers []Peer) error {
 	peers = valid
 	m.bind.setPeers(peers)
 	want := map[Key]bool{}
+	psks := map[Key]Key{}
 	for _, p := range peers {
 		if p.Key != m.self {
 			want[p.Key] = true
+			psks[p.Key] = p.PSK
 		}
 	}
 	var b strings.Builder
@@ -315,8 +321,10 @@ func (m *Mesh) SetPeers(peers []Peer) error {
 	for k := range m.configured {
 		if !want[k] {
 			fmt.Fprintf(&b, "public_key=%s\nremove=true\n", k.hex())
+			delete(m.psk, k)
 		}
 	}
+	now := time.Now()
 	var later []Key
 	for k := range want {
 		if !m.configured[k] {
@@ -329,6 +337,22 @@ func (m *Mesh) SetPeers(peers []Peer) error {
 				later = append(later, k)
 			}
 			fmt.Fprintf(&b, "public_key=%s\nendpoint=%s\nallowed_ip=%s/128\n%s", k.hex(), k.hex(), Address(k), keepalive)
+			if psk := psks[k]; !psk.IsZero() {
+				fmt.Fprintf(&b, "preshared_key=%s\n", psk.hex())
+				m.psk[k] = &pskState{key: psk, at: now}
+			}
+			continue
+		}
+		// 已有的成员换了预共享密钥（面板轮换、对方升级后开始支持）：只改密钥，会话保留到下一次握手（WireGuard 每 2 分钟一次）。
+		old := m.psk[k]
+		if psk := psks[k]; old == nil && !psk.IsZero() || old != nil && psk != old.key {
+			fmt.Fprintf(&b, "public_key=%s\nupdate_only=true\npreshared_key=%s\n", k.hex(), psk.hex())
+			if psk.IsZero() {
+				delete(m.psk, k)
+			} else {
+				// 轮换：现在的会话还是用旧密钥握手的，下一次握手前仍算启用着。
+				m.psk[k] = &pskState{key: psk, at: now, rotated: old != nil && old.ok}
+			}
 		}
 	}
 	m.configured = want
@@ -347,6 +371,28 @@ func (m *Mesh) SetPeers(peers []Peer) error {
 	m.bind.maintain(time.Now())
 	return err
 }
+
+// PSKs 返回设了预共享密钥的成员和密钥（测试核对用；密钥不得写进日志或接口回复）。
+func (m *Mesh) PSKs() map[Key]Key {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[Key]Key, len(m.psk))
+	for k, s := range m.psk {
+		out[k] = s.key
+	}
+	return out
+}
+
+// pskState 是和一个成员之间设的预共享密钥和设上的时间：之后有过握手才说明对方用的是同一把（见 Status）。
+type pskState struct {
+	key Key
+	at  time.Time
+	// ok：设上以后握手成功过。rotated：换密钥前的那把握手成功过，现在的会话最多再用 pskSessionMax。
+	ok, rotated bool
+}
+
+// pskSessionMax 是 WireGuard 会话最长的时间（RejectAfterTime），换密钥前建立的会话过了这么久一定已经重新握手。
+const pskSessionMax = 3 * time.Minute
 
 // keepaliveDelay 是公钥大的一方加上成员后多久再设保活（见 SetPeers）。
 const keepaliveDelay = 2 * time.Second
@@ -537,6 +583,8 @@ func skipInterface(name string) bool {
 // Status 是到一个成员的连接状态。RxBytes、TxBytes 包括经 WireGuard 和经 QUIC 的。
 type Status struct {
 	PeerStatus
+	// PSK：和对方之间设了预共享密钥，而且设上以后握手成功过（对方用的是同一把）。
+	PSK           bool
 	LastHandshake time.Time
 	RxBytes       uint64
 	TxBytes       uint64
@@ -567,6 +615,10 @@ func (m *Mesh) Status() []Status {
 				if sec, _ := strconv.ParseInt(v, 10, 64); cur != nil && sec > 0 {
 					cur.LastHandshake = time.Unix(sec, 0)
 				}
+			case "last_handshake_time_nsec":
+				if nsec, _ := strconv.ParseInt(v, 10, 64); cur != nil && !cur.LastHandshake.IsZero() {
+					cur.LastHandshake = time.Unix(cur.LastHandshake.Unix(), nsec)
+				}
 			case "rx_bytes":
 				if cur != nil {
 					cur.RxBytes, _ = strconv.ParseUint(v, 10, 64)
@@ -578,6 +630,18 @@ func (m *Mesh) Status() []Status {
 			}
 		}
 	}
+	m.mu.Lock()
+	now := time.Now()
+	for k, ps := range m.psk {
+		s := stats[k]
+		if s == nil {
+			continue
+		}
+		// 设上以后有过握手，才说明对方也用同一把密钥（不一致时握手失败）。
+		ps.ok = ps.ok || !s.LastHandshake.Before(ps.at)
+		s.PSK = ps.ok || ps.rotated && now.Sub(ps.at) < pskSessionMax
+	}
+	m.mu.Unlock()
 	for _, s := range stats {
 		s.QUIC = m.quic != nil && m.quic.has(s.Key)
 		s.RxBytes = addBytes(s.RxBytes+s.quicBytes[0], s.fecBytes[0])

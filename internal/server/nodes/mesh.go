@@ -86,6 +86,11 @@ func (r *Registry) meshPeers() ([]mesh.Peer, []*nagiv1.MeshPeer) {
 
 	var peers []mesh.Peer
 	var list []*nagiv1.MeshPeer
+	psk := r.meshPSKState()
+	var self mesh.Key
+	if m != nil {
+		self = m.PublicKey()
+	}
 	iso := r.isolatedNodes(context.Background())
 	pool := r.relayPool(context.Background())
 	for _, c := range conns {
@@ -121,7 +126,12 @@ func (r *Registry) meshPeers() ([]mesh.Peer, []*nagiv1.MeshPeer) {
 		}
 		// 中转池还要节点自己愿意中转：节点关了「中转其他节点」时，池开关不起作用。
 		inPool := pool[c.NodeID] && info.GetRelay()
-		peers = append(peers, mesh.Peer{Key: k, Endpoints: eps, NodeRelayEnabled: proto.Bool(info.GetRelay()), RelayPool: inPool})
+		// 面板和节点之间的 PSK：节点支持才用（旧节点不认识，用了就握手不上）。
+		var own mesh.Key
+		if info.GetPsk() {
+			own = psk.pskFor(self, k)
+		}
+		peers = append(peers, mesh.Peer{Key: k, Endpoints: eps, NodeRelayEnabled: proto.Bool(info.GetRelay()), RelayPool: inPool, PSK: own})
 		mp := &nagiv1.MeshPeer{PublicKey: k[:], Name: name, NodeId: c.NodeID, NodeRelayEnabled: proto.Bool(info.GetRelay()), RelayPool: inPool}
 		for _, e := range eps {
 			mp.Endpoints = append(mp.Endpoints, e.String())
@@ -142,6 +152,8 @@ func (r *Registry) updateMesh() {
 	peers, _ := r.meshPeers()
 	r.mu.RLock()
 	for _, p := range r.panelPeers {
+		// 面板之间的 mesh 引导走的是另一条通道，没有交换是否支持 PSK，不用（见 docs/mesh.md#预共享密钥）。
+		p.PSK = mesh.Key{}
 		peers = append(peers, p)
 	}
 	r.mu.RUnlock()
@@ -180,12 +192,57 @@ func (r *Registry) meshConfig(to *Conn) *nagiv1.MeshConfig {
 	if to != nil {
 		list = r.withRelays(to, list)
 	}
-	return &nagiv1.MeshConfig{
+	panel := &nagiv1.MeshPeer{PublicKey: self[:], Name: name, IsPanel: true}
+	cfg := &nagiv1.MeshConfig{
 		PanelKey:  self[:],
-		Peers:     append([]*nagiv1.MeshPeer{{PublicKey: self[:], Name: name, IsPanel: true}}, list...),
 		Isolated:  r.isolatedKeys(),
 		AutoRoute: r.AutoRoute(context.Background()),
 	}
+	if to != nil {
+		list = r.withPSK(to, self, panel, cfg, list)
+	}
+	cfg.Peers = append([]*nagiv1.MeshPeer{panel}, list...)
+	return cfg
+}
+
+// withPSK 给发往 to 的成员列表填上 to 和每个成员之间的 PSK（见 docs/mesh.md#预共享密钥）：两端都上报支持才发，
+// 旧节点不认识 PSK，给了它的对端就握手不上。不改 list 里原来的条目。
+func (r *Registry) withPSK(to *Conn, self mesh.Key, panel *nagiv1.MeshPeer, cfg *nagiv1.MeshConfig, list []*nagiv1.MeshPeer) []*nagiv1.MeshPeer {
+	to.mu.RLock()
+	info := to.mesh
+	to.mu.RUnlock()
+	from, err := mesh.ParseKey(info.GetPublicKey())
+	psk := r.meshPSKState()
+	// 被隔离的节点不在任何人的成员列表里，也不给它新的 PSK。
+	if err != nil || !info.GetPsk() || psk.epoch == 0 || r.Isolated(context.Background(), to.NodeID) {
+		return list
+	}
+	supported := map[mesh.Key]bool{}
+	r.mu.RLock()
+	for _, c := range r.conns {
+		c.mu.RLock()
+		if k, err := mesh.ParseKey(c.mesh.GetPublicKey()); err == nil && c.mesh.GetPsk() && !c.pending {
+			supported[k] = true
+		}
+		c.mu.RUnlock()
+	}
+	r.mu.RUnlock()
+	out := make([]*nagiv1.MeshPeer, 0, len(list))
+	for _, mp := range list {
+		k, err := mesh.ParseKey(mp.GetPublicKey())
+		if err != nil || k == from || !supported[k] {
+			out = append(out, mp)
+			continue
+		}
+		x := proto.CloneOf(mp)
+		p := psk.pskFor(from, k)
+		x.Psk = p[:]
+		out = append(out, x)
+	}
+	p := psk.pskFor(self, from)
+	panel.Psk = p[:]
+	cfg.PskEpoch = psk.epoch
+	return out
 }
 
 // maxNodeRelays 是每对节点最多给几个中转节点：第一个不通时节点自己换下一个，都不通再经面板。

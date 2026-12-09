@@ -4880,7 +4880,10 @@ type MeshPeer struct {
 	NodeRelayEnabled *bool `protobuf:"varint,7,opt,name=node_relay_enabled,json=nodeRelayEnabled,proto3,oneof" json:"node_relay_enabled,omitempty"`
 	// 这个成员加入了中转池（节点页「加入中转池」，默认关闭）：管理员同意它为直连可用的节点对承担性能中转。
 	// 只在 node_relay_enabled 也为 true 时有效；缺失或 false 都不是池成员。关闭后已在用它的性能路线按撤权处理。
-	RelayPool     bool `protobuf:"varint,8,opt,name=relay_pool,json=relayPool,proto3" json:"relay_pool,omitempty"`
+	RelayPool bool `protobuf:"varint,8,opt,name=relay_pool,json=relayPool,proto3" json:"relay_pool,omitempty"`
+	// 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+	// 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+	Psk           []byte `protobuf:"bytes,9,opt,name=psk,proto3" json:"psk,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4971,6 +4974,13 @@ func (x *MeshPeer) GetRelayPool() bool {
 	return false
 }
 
+func (x *MeshPeer) GetPsk() []byte {
+	if x != nil {
+		return x.Psk
+	}
+	return nil
+}
+
 // MeshPeerStatus 是到一个 mesh 成员的连接状态。
 type MeshPeerStatus struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
@@ -5010,7 +5020,9 @@ type MeshPeerStatus struct {
 	Tried uint32 `protobuf:"varint,20,opt,name=tried,proto3" json:"tried,omitempty"`
 	Heard bool   `protobuf:"varint,21,opt,name=heard,proto3" json:"heard,omitempty"`
 	// 直连用的本地 UDP 端口：主端口，或者主端口落在线路的坏链路上时换用的备用端口（见 docs/mesh.md#路径选择）。
-	LocalPort     uint32 `protobuf:"varint,22,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
+	LocalPort uint32 `protobuf:"varint,22,opt,name=local_port,json=localPort,proto3" json:"local_port,omitempty"`
+	// 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+	Psk           bool `protobuf:"varint,23,opt,name=psk,proto3" json:"psk,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5197,6 +5209,13 @@ func (x *MeshPeerStatus) GetLocalPort() uint32 {
 		return x.LocalPort
 	}
 	return 0
+}
+
+func (x *MeshPeerStatus) GetPsk() bool {
+	if x != nil {
+		return x.Psk
+	}
+	return false
 }
 
 type MeshStatus struct {
@@ -7278,7 +7297,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\ais_self\x18\x04 \x01(\bR\x06isSelf\x12\x12\n" +
 	"\x04role\x18\x05 \x01(\tR\x04role\x12\x1d\n" +
 	"\n" +
-	"last_error\x18\x06 \x01(\tR\tlastError\"\x90\x02\n" +
+	"last_error\x18\x06 \x01(\tR\tlastError\"\xa2\x02\n" +
 	"\bMeshPeer\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\x12\x1c\n" +
@@ -7289,8 +7308,9 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x06relays\x18\x06 \x03(\fR\x06relays\x121\n" +
 	"\x12node_relay_enabled\x18\a \x01(\bH\x00R\x10nodeRelayEnabled\x88\x01\x01\x12\x1d\n" +
 	"\n" +
-	"relay_pool\x18\b \x01(\bR\trelayPoolB\x15\n" +
-	"\x13_node_relay_enabled\"\x87\x05\n" +
+	"relay_pool\x18\b \x01(\bR\trelayPool\x12\x10\n" +
+	"\x03psk\x18\t \x01(\fR\x03pskB\x15\n" +
+	"\x13_node_relay_enabled\"\x99\x05\n" +
 	"\x0eMeshPeerStatus\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\x12\x12\n" +
@@ -7317,7 +7337,8 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x05tried\x18\x14 \x01(\rR\x05tried\x12\x14\n" +
 	"\x05heard\x18\x15 \x01(\bR\x05heard\x12\x1d\n" +
 	"\n" +
-	"local_port\x18\x16 \x01(\rR\tlocalPort\"\xca\x02\n" +
+	"local_port\x18\x16 \x01(\rR\tlocalPort\x12\x10\n" +
+	"\x03psk\x18\x17 \x01(\bR\x03psk\"\xca\x02\n" +
 	"\n" +
 	"MeshStatus\x12\x1d\n" +
 	"\n" +

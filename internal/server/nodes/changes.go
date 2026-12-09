@@ -98,6 +98,9 @@ func (r *Registry) Forget(nodeID string) {
 	delete(r.states, nodeID)
 	r.stateMu.Unlock()
 	r.alerts.mu.Unlock()
+	r.pskMu.Lock()
+	delete(r.psk.supported, nodeID)
+	r.pskMu.Unlock()
 	r.Changes.Bump()
 }
 

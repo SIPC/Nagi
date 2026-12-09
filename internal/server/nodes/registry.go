@@ -102,6 +102,9 @@ type Registry struct {
 	panelPeers   map[string]mesh.Peer
 	witness      *witness
 	meshUpdateMu sync.Mutex
+	// psk 是 mesh 预共享密钥的根密钥（见 meshpsk.go）。
+	pskMu sync.Mutex
+	psk   meshPSK
 
 	relayMu  sync.Mutex
 	relayed  map[string][]time.Time // 每个节点最近代发告警的时间
@@ -806,6 +809,10 @@ func (p *panelService) Report(ctx context.Context, req *nagiv1.ReportRequest) (*
 		go p.r.pushDomain(p.conn)
 	}
 	p.r.updateMesh()
+	if !pending && p.r.notePSKSupport(p.conn.NodeID, req.GetMesh().GetPsk()) {
+		// 节点刚开始支持 PSK（新连上、刚升级）：马上告诉其他节点，它们不用等自己下一次上报。
+		go p.r.pushMesh(context.Background())
+	}
 
 	p.r.touch(ctx, p.conn, req, false)
 	p.r.Changes.Bump()

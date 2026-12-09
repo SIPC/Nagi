@@ -913,6 +913,44 @@ public  final class MeshPeerStatus extends
     localPort_ = 0;
   }
 
+  public static final int PSK_FIELD_NUMBER = 23;
+  private boolean psk_;
+  /**
+   * <pre>
+   * 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+   * </pre>
+   *
+   * <code>bool psk = 23 [json_name = "psk"];</code>
+   * @return The psk.
+   */
+  @java.lang.Override
+  public boolean getPsk() {
+    return psk_;
+  }
+  /**
+   * <pre>
+   * 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+   * </pre>
+   *
+   * <code>bool psk = 23 [json_name = "psk"];</code>
+   * @param value The psk to set.
+   */
+  private void setPsk(boolean value) {
+    
+    psk_ = value;
+  }
+  /**
+   * <pre>
+   * 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+   * </pre>
+   *
+   * <code>bool psk = 23 [json_name = "psk"];</code>
+   */
+  private void clearPsk() {
+
+    psk_ = false;
+  }
+
   public static ink.sipc.nagi.proto.v1.MeshPeerStatus parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -1941,6 +1979,46 @@ public  final class MeshPeerStatus extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+     * </pre>
+     *
+     * <code>bool psk = 23 [json_name = "psk"];</code>
+     * @return The psk.
+     */
+    @java.lang.Override
+    public boolean getPsk() {
+      return instance.getPsk();
+    }
+    /**
+     * <pre>
+     * 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+     * </pre>
+     *
+     * <code>bool psk = 23 [json_name = "psk"];</code>
+     * @param value The psk to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPsk(boolean value) {
+      copyOnWrite();
+      instance.setPsk(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+     * </pre>
+     *
+     * <code>bool psk = 23 [json_name = "psk"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPsk() {
+      copyOnWrite();
+      instance.clearPsk();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.MeshPeerStatus)
   }
   @java.lang.Override
@@ -1980,12 +2058,13 @@ public  final class MeshPeerStatus extends
             "tried_",
             "heard_",
             "localPort_",
+            "psk_",
           };
           java.lang.String info =
-              "\u0000\u0016\u0000\u0001\u0001\u0016\u0016\u0000\u0000\u0000\u0001\n\u0002\u0208" +
+              "\u0000\u0017\u0000\u0001\u0001\u0017\u0017\u0000\u0000\u0000\u0001\n\u0002\u0208" +
               "\u0003\u0208\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0000\b\u1009\u0000\t\u0003" +
               "\n\u0003\u000b\u0007\f\u000b\r\u0003\u000e\u0004\u000f\u0007\u0010\u0007\u0011\u000b" +
-              "\u0012\u0007\u0013\u000b\u0014\u000b\u0015\u0007\u0016\u000b";
+              "\u0012\u0007\u0013\u000b\u0014\u000b\u0015\u0007\u0016\u000b\u0017\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

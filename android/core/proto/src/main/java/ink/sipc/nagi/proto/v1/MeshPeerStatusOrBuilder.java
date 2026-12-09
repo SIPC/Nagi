@@ -244,4 +244,14 @@ public interface MeshPeerStatusOrBuilder extends
    * @return The localPort.
    */
   int getLocalPort();
+
+  /**
+   * <pre>
+   * 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+   * </pre>
+   *
+   * <code>bool psk = 23 [json_name = "psk"];</code>
+   * @return The psk.
+   */
+  boolean getPsk();
 }

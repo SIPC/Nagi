@@ -92,7 +92,9 @@ type MeshInfo struct {
 	// 和哪些成员直连着、延迟多少：面板据此给直连不通的两个节点挑中转节点（见 docs/mesh.md#经节点中转）。
 	Directs []*MeshDirect `protobuf:"bytes,4,rep,name=directs,proto3" json:"directs,omitempty"`
 	// 这个节点愿意替别的节点中转（支持而且没在网络设置里关掉）。
-	Relay         bool `protobuf:"varint,5,opt,name=relay,proto3" json:"relay,omitempty"`
+	Relay bool `protobuf:"varint,5,opt,name=relay,proto3" json:"relay,omitempty"`
+	// 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+	Psk           bool `protobuf:"varint,6,opt,name=psk,proto3" json:"psk,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -162,6 +164,13 @@ func (x *MeshInfo) GetRelay() bool {
 	return false
 }
 
+func (x *MeshInfo) GetPsk() bool {
+	if x != nil {
+		return x.Psk
+	}
+	return false
+}
+
 type MeshDirect struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PublicKey     []byte                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
@@ -222,7 +231,11 @@ type MeshConfig struct {
 	// 被隔离的节点的 mesh 公钥：立即从成员里去掉，不走保留期（见 docs/mesh.md#隔离）。
 	Isolated [][]byte `protobuf:"bytes,3,rep,name=isolated,proto3" json:"isolated,omitempty"`
 	// 面板设置里的自动切路总开关（默认关闭，见 docs/mesh.md#自动切路）。节点在所有可信面板都打开时才运行。
-	AutoRoute     bool `protobuf:"varint,4,opt,name=auto_route,json=autoRoute,proto3" json:"auto_route,omitempty"`
+	AutoRoute bool `protobuf:"varint,4,opt,name=auto_route,json=autoRoute,proto3" json:"auto_route,omitempty"`
+	// 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+	// 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+	// 面板自己那一项的 psk 只看这个面板给的。
+	PskEpoch      uint64 `protobuf:"varint,5,opt,name=psk_epoch,json=pskEpoch,proto3" json:"psk_epoch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -283,6 +296,13 @@ func (x *MeshConfig) GetAutoRoute() bool {
 		return x.AutoRoute
 	}
 	return false
+}
+
+func (x *MeshConfig) GetPskEpoch() uint64 {
+	if x != nil {
+		return x.PskEpoch
+	}
+	return 0
 }
 
 type RelayAlertRequest struct {
@@ -1060,26 +1080,28 @@ const file_nagi_v1_panel_proto_rawDesc = "" +
 	"MeshPacket\x12\x10\n" +
 	"\x03src\x18\x01 \x01(\fR\x03src\x12\x10\n" +
 	"\x03dst\x18\x02 \x01(\fR\x03dst\x12\x18\n" +
-	"\apayload\x18\x03 \x01(\fR\apayload\"\xa0\x01\n" +
+	"\apayload\x18\x03 \x01(\fR\apayload\"\xb2\x01\n" +
 	"\bMeshInfo\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12\x1c\n" +
 	"\tendpoints\x18\x03 \x03(\tR\tendpoints\x12-\n" +
 	"\adirects\x18\x04 \x03(\v2\x13.nagi.v1.MeshDirectR\adirects\x12\x14\n" +
-	"\x05relay\x18\x05 \x01(\bR\x05relay\"B\n" +
+	"\x05relay\x18\x05 \x01(\bR\x05relay\x12\x10\n" +
+	"\x03psk\x18\x06 \x01(\bR\x03psk\"B\n" +
 	"\n" +
 	"MeshDirect\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\x12\x15\n" +
-	"\x06rtt_ms\x18\x02 \x01(\x01R\x05rttMs\"\x8d\x01\n" +
+	"\x06rtt_ms\x18\x02 \x01(\x01R\x05rttMs\"\xaa\x01\n" +
 	"\n" +
 	"MeshConfig\x12\x1b\n" +
 	"\tpanel_key\x18\x01 \x01(\fR\bpanelKey\x12'\n" +
 	"\x05peers\x18\x02 \x03(\v2\x11.nagi.v1.MeshPeerR\x05peers\x12\x1a\n" +
 	"\bisolated\x18\x03 \x03(\fR\bisolated\x12\x1d\n" +
 	"\n" +
-	"auto_route\x18\x04 \x01(\bR\tautoRoute\"Z\n" +
+	"auto_route\x18\x04 \x01(\bR\tautoRoute\x12\x1b\n" +
+	"\tpsk_epoch\x18\x05 \x01(\x04R\bpskEpoch\"Z\n" +
 	"\x11RelayAlertRequest\x12$\n" +
 	"\x05alert\x18\x01 \x01(\v2\x0e.nagi.v1.AlertR\x05alert\x12\x1f\n" +
 	"\vchannel_ids\x18\x02 \x03(\tR\n" +

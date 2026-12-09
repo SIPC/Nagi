@@ -24,6 +24,8 @@ export default {
   fec: (m: number) => `纠错 ${m}/10`,
   quic: "QUIC",
   quicHint: "TCP 连接经 QUIC 传输（BBR）",
+  psk: "PSK",
+  pskHint: "WireGuard 隧道已启用预共享密钥（抗量子）",
   localPort: (port: number) => `本地端口 ${port}`,
   fecDetail: (recovered: string) => `纠错已恢复 ${recovered} 个包`,
   loss: (s: string) => `丢包 ${s}`,
