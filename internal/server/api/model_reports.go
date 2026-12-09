@@ -115,7 +115,12 @@ func (s *modelReportService) GenerateReport(ctx context.Context, req *connect.Re
 		lang = "zh"
 	}
 	in, err := s.reportInput(ctx, lang)
-	if err != nil {
+	switch {
+	case err != nil && err.Error() == "material_too_large":
+		return nil, reportError(err)
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, logstore.ErrBusy):
+		return nil, reportError(errors.New("collection_timeout"))
+	case err != nil:
 		return nil, reportError(errors.New("collection_failed"))
 	}
 	r, err := s.ModelReports.Generate(ctx, c, auth.CurrentUser(ctx).ID, in)
@@ -128,7 +133,7 @@ func (s *modelReportService) GenerateReport(ctx context.Context, req *connect.Re
 func (s *modelReportService) ListReports(ctx context.Context, _ *connect.Request[nagiv1.ListReportsRequest]) (*connect.Response[nagiv1.ListReportsResponse], error) {
 	rs, err := s.ModelReports.List(ctx)
 	if err != nil {
-		return nil, reportError(errors.New("storage_unavailable"))
+		return nil, reportError(listError(err))
 	}
 	out := &nagiv1.ListReportsResponse{}
 	for _, r := range rs {
@@ -140,7 +145,7 @@ func (s *modelReportService) ListReports(ctx context.Context, _ *connect.Request
 func (s *modelReportService) GetReport(ctx context.Context, req *connect.Request[nagiv1.GetReportRequest]) (*connect.Response[nagiv1.ModelReport], error) {
 	rs, err := s.ModelReports.List(ctx)
 	if err != nil {
-		return nil, reportError(errors.New("storage_unavailable"))
+		return nil, reportError(listError(err))
 	}
 	for _, r := range rs {
 		if r.ID == req.Msg.Id {
@@ -148,6 +153,15 @@ func (s *modelReportService) GetReport(ctx context.Context, req *connect.Request
 		}
 	}
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("report_not_found"))
+}
+
+// listError tells a log store that stayed busy past its deadline from one
+// that failed; neither error text reaches the client.
+func listError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, logstore.ErrBusy) {
+		return errors.New("storage_busy")
+	}
+	return errors.New("storage_unavailable")
 }
 
 func reportView(r *modelreport.Report) *nagiv1.ModelReport {
@@ -225,7 +239,13 @@ func (s *modelReportService) reportInput(ctx context.Context, lang string) (mode
 		in.Missing = append(in.Missing, "node_alerts_unavailable")
 	}
 	if s.Logs != nil {
-		events, err := s.Logs.Query(ctx, logstore.Filter{Category: logstore.Alert, From: in.From, To: in.To, Limit: 1000})
+		// Start at the window: walking the alert history from its oldest
+		// record took longer than the collection deadline on a large store.
+		after, err := s.Logs.FirstSeqSince(ctx, in.From)
+		if err != nil {
+			return in, err
+		}
+		events, err := s.Logs.Query(ctx, logstore.Filter{Category: logstore.Alert, After: after, From: in.From, To: in.To, Limit: 1000})
 		if err != nil {
 			return in, err
 		}
