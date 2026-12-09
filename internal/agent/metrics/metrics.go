@@ -587,16 +587,61 @@ func (c *Collector) storeHistory(ctx context.Context, batch []sample) error {
 		return err
 	}
 	defer tx.Rollback()
-	q := c.q.WithTx(tx)
+	w := pointWriter{ctx: ctx, tx: tx, table: "metrics_raw"}
 	for _, v := range batch {
 		ts := v.at.Unix()
 		for series, value := range v.values {
-			if err := q.InsertMetric(ctx, nodestore.InsertMetricParams{Series: series, Ts: ts, Value: value}); err != nil {
+			if err := w.add(series, ts, value); err != nil {
 				return err
 			}
 		}
 	}
+	if err := w.flush(); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// pointRows 是一条多行插入最多写的点数（每个点 3 个参数，远低于 SQLite 的参数上限 32766），和迁移历史时的批次一样。
+const pointRows = 2048
+
+// pointWriter 在一个事务里把点攒成多行的 INSERT OR REPLACE 写入（和逐条执行 InsertMetric、InsertM5 的结果一样：
+// 同一语句里键重复时后面的行覆盖前面的），不用每个点准备一次语句。
+type pointWriter struct {
+	ctx   context.Context
+	tx    *sql.Tx
+	table string
+	args  []any
+}
+
+func (w *pointWriter) add(series string, ts int64, value float64) error {
+	if w.args == nil {
+		w.args = make([]any, 0, pointRows*3)
+	}
+	w.args = append(w.args, series, ts, value)
+	if len(w.args) == pointRows*3 {
+		return w.flush()
+	}
+	return nil
+}
+
+func (w *pointWriter) flush() error {
+	n := len(w.args) / 3
+	if n == 0 {
+		return nil
+	}
+	var b strings.Builder
+	b.Grow(len(w.table) + 60 + n*8)
+	b.WriteString("INSERT OR REPLACE INTO " + w.table + " (series, ts, value) VALUES ")
+	for i := range n {
+		if i != 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("(?,?,?)")
+	}
+	_, err := w.tx.ExecContext(w.ctx, b.String(), w.args...)
+	w.args = w.args[:0]
+	return err
 }
 
 // maintain 把完整的 5 分钟窗口降采样，并清理过期数据。
@@ -645,16 +690,19 @@ func (c *Collector) insertWindow(ctx context.Context, from time.Time, rows []nod
 		return err
 	}
 	defer tx.Rollback()
-	q := c.q.WithTx(tx)
+	w := pointWriter{ctx: ctx, tx: tx, table: "metrics_m5"}
 	for _, r := range rows {
 		v := r.Value
 		// 速率序列：窗口里没有采样的时间算 0（见 rateSeries）。
 		if want := float64(bucket / Interval); rateSeries(r.Series) && float64(r.Samples) < want {
 			v *= float64(r.Samples) / want
 		}
-		if err := q.InsertM5(ctx, nodestore.InsertM5Params{Series: r.Series, Ts: from.Unix(), Value: v}); err != nil {
+		if err := w.add(r.Series, from.Unix(), v); err != nil {
 			return err
 		}
+	}
+	if err := w.flush(); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
