@@ -70,13 +70,18 @@ mesh 上的上传下载接口要自己检查调用方：公钥必须属于节点
 
 ## 终端
 
-- **shell**：节点上 root 用户的登录 shell，没有时依次试 `bash`、`sh`。身份就是 nagi 的运行身份（root）。
-- **环境变量**：不继承节点进程的环境变量，只设 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TERM`、`LANG` 和 `NAGI_NODE_SHELL=1`。
-- **cgroup**：节点用 systemd 运行时，shell 用 `systemd-run --scope` 放进单独的 scope，否则 `systemctl restart nagi-agent` 或 Nagi 升级会连带杀掉在 shell 里启动的 `tmux`。没有 systemd（或调用失败）时直接启动。
-- **结束**：连接断开就结束 shell，第一版不做断线续连，长任务用 `tmux` 或 `nohup`。
+- **和 SSH 登录一样**：节点进程是 root、系统里有 `login` 时，经 `login -p -f root` 打开终端，和 SSH 登录 root 一样经过 PAM：`/etc/environment`、`limits.conf`、umask 生效，有 logind 的登录会话（`XDG_RUNTIME_DIR`，`systemctl --user` 能用），`who`、`last` 看得到（来源一栏是空的），auditd 的登录 UID 是 0，显示 MOTD 和上次登录，节点的日志里记 `ROOT LOGIN ON pts/N`。用户固定是 root，不能选别的用户：能选用户就能选 root，有这个权限的人本来也能用文件管理以 root 改任何文件，选用户不是一层权限。
+  - **不带 `-h`**：Debian 没有 `/etc/pam.d/remote`，带了来源地址时 PAM 退回 `other`，`/etc/environment` 又不生效。来源 IP 照旧只记在 Nagi 的审计里。
+  - **环境变量**：`-p` 保留节点给的 `TERM`、`LANG`（节点进程的，没有时 `C.UTF-8`）和 `NAGI_NODE_SHELL=1`，`PATH`、`HOME`、`SHELL` 由 login 设置，节点进程的其他环境变量不带进去。
+  - **起始目录**：login 总是进主目录，从文件页「在此打开终端」时，节点等 shell 拿到终端（终端的前台进程组不再是 login）后替用户输入一条 ` cd -- '<目录>'`（前面有空格，`HISTCONTROL=ignorespace` 时不进历史），终端里看得到这一行。login 登录时会挂断终端再重新打开（`vhangup`），之前输入的内容会被清掉，所以节点等到这时才把终端交给面板，用户第一时间输入的也不会丢；挂断的一瞬间读终端会返回 `EIO`，进程还在就接着读。
+  - **退出码**：shell 是 login 的子进程，login 总是以 0 退出，界面上「进程已退出」的退出码总是 0。
+- **退回原来的方式**：节点进程不是 root、或者没有 `login`（精简的容器镜像）时，直接启动 root 的登录 shell（`/etc/passwd` 里的，没有时依次试 `bash`、`sh`，带 `-l`），不经 PAM：读 `/etc/profile`、`~/.bashrc`，不读 `/etc/environment`、`limits.conf`，没有登录会话，`who`、`last` 看不到。环境变量只设 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TERM`、`LANG` 和 `NAGI_NODE_SHELL=1`。
+- **cgroup**：节点用 systemd 运行时，用 `systemd-run --scope` 启动，否则 `systemctl restart nagi-agent` 或 Nagi 升级会连带杀掉在 shell 里启动的 `tmux`。经 login 时 shell 随后进了 logind 的会话 scope（`user.slice/user-0.slice/session-N.scope`，和 SSH 一样）。没有 systemd（或调用失败）时直接启动。
+- **结束**：连接断开就关掉终端，和 SSH 断开一样：内核挂断终端，shell 结束它的普通后台任务（`cmd &`），`tmux`、`nohup`、`disown`、`setsid` 的进程留下，前台命令一起结束；3 秒没退的强制结束。经 login 时不给 login 发 SIGHUP：login 会马上转给 shell，shell 来不及挂断后台任务就退出了，普通的后台任务反而留下来。第一版不做断线续连，长任务用 `tmux` 或 `nohup`。
 - **时长**：没有输入输出 1 小时后断开，最长 12 小时。每 30 秒重查一次会话和角色，被踢出或者降权就断开。每个节点同时最多 8 个终端。
 - **容器里的节点**：节点跑在容器里时，shell 进的是这个容器，不是主机。节点上报 `in_container`，界面上说明。
 - **局限**：完全依赖 agent，agent 挂了或者节点断开时用不了，机器上的 SSH 要留着救场。
+- **没有实测的系统**：和 SSH 的对比在 Debian 13（systemd 257、util-linux 的 login）上实测，Ubuntu 24.04、Alpine（BusyBox 的 login）只在容器里试过能登录、能进起始目录。RHEL 系（shadow-utils 的 login、`pam_securetty`）和开了 SELinux 的机器没有实测：SELinux 下 shell 的安全上下文按 login 的 PAM 配置切换（`pam_selinux`），应该和 SSH 一样是 `unconfined_t`，以前直接启动时是节点服务的上下文。`/etc/securetty` 限制了 root 能登录的终端、或者 PAM 拒绝登录时，终端显示 login 的提示后结束，不会退回原来的方式。
 
 ## 文件
 

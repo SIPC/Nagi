@@ -4,6 +4,8 @@ package agent
 
 import (
 	"bytes"
+	"fmt"
+	"os/exec"
 	"os/user"
 	"strings"
 	"testing"
@@ -94,7 +96,8 @@ func TestShellExitCode(t *testing.T) {
 			break
 		}
 	}
-	if code := s.Wait(); code != 7 {
+	// 经 login 登录时拿不到 shell 的退出码：shell 是 login 的子进程，util-linux 的 login 总是以 0 退出。
+	if code := s.Wait(); code != 7 && !(s.login && code == 0) {
 		t.Fatalf("退出码 %d", code)
 	}
 }
@@ -114,6 +117,69 @@ func TestShellCloseKillsForeground(t *testing.T) {
 	case <-s.done:
 	case <-time.After(6 * time.Second):
 		t.Fatal("shell 没有结束")
+	}
+}
+
+// 断开时和 SSH 一样：shell 的普通后台任务随挂断结束，disown、nohup 的留下。
+// 经 login 时如果再给 login 发 SIGHUP，login 会抢先结束 shell，普通后台任务常常留下来（时序相关，所以试几次）。
+func TestShellCloseLikeSSH(t *testing.T) {
+	t.Cleanup(func() { _ = exec.Command("pkill", "-f", "^sleep 30[0-9][0-9]$").Run() })
+	alive := func(arg string) bool { return exec.Command("pgrep", "-f", "^sleep "+arg+"$").Run() == nil }
+	for i := range 4 {
+		job, kept, nohup := fmt.Sprint(3000+i*10+1), fmt.Sprint(3000+i*10+2), fmt.Sprint(3000+i*10+3)
+		s, err := startShell("", 80, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Write([]byte("sleep " + kept + " & disown; nohup sleep " + nohup + " >/dev/null 2>&1 &\nsleep " + job + " &\nsleep 0.3; echo STAR''TED\n")); err != nil {
+			t.Fatal(err)
+		}
+		out := readUntil(t, s, "STARTED")
+		s.Close()
+		select {
+		case <-s.done:
+		case <-time.After(6 * time.Second):
+			t.Fatal("shell 没有结束")
+		}
+		time.Sleep(300 * time.Millisecond)
+		if alive(job) {
+			t.Fatalf("第 %d 次：普通的后台任务应该随挂断结束：%q", i+1, out)
+		}
+		if !alive(kept) || !alive(nohup) {
+			t.Fatalf("第 %d 次：disown、nohup 的进程应该留下：%q", i+1, out)
+		}
+	}
+}
+
+// 节点进程是 root、系统有 login 时经 login 登录：PATH、HOME 由 login 设置，NAGI_NODE_SHELL 和起始目录照旧，
+// 登录时清掉的输入不会丢（startShell 返回后马上输入也能执行）。
+func TestShellViaLogin(t *testing.T) {
+	if loginPath() == "" {
+		t.Skip("不是 root 或者没有 login")
+	}
+	dir := t.TempDir()
+	s, err := startShell(dir, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if !s.login {
+		t.Fatal("应该经 login 登录")
+	}
+	if _, err := s.Write([]byte("echo \"cwd=$PWD mark=$NAGI_NODE_SHELL user=$(id -un) home=$HOME\"; echo DO''NE\n")); err != nil {
+		t.Fatal(err)
+	}
+	out := readUntil(t, s, "DONE")
+	for _, want := range []string{"cwd=" + dir + " ", "mark=1 ", "user=root ", "home=/root"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("没有 %q：%q", want, out)
+		}
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	if got := shellQuote("/tmp/it's here"); got != `'/tmp/it'\''s here'` {
+		t.Fatal(got)
 	}
 }
 
