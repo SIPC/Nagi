@@ -635,8 +635,9 @@ export function NodesPage({
 }
 
 // 表头和行共用所选列的网格。窄屏不隐藏数据，改成名称下的带标签摘要。
+// 内存、磁盘要放下「99.9 GB / 99.9 GB」（14 号字、逐位滚动的数字约 117），所以是 7.5rem。
 const nodeCols = "grid grid-cols-[minmax(0,1fr)] items-center gap-x-4 xl:grid-cols-[var(--node-columns)]";
-const nodeGrid = (columns: readonly NodeColumn[]) => ({ "--node-columns": ["minmax(10rem,1fr)", ...columns.map(c => c === "containers" ? "4rem" : c === "diskIO" ? "8rem" : "7rem")].join(" ") }) as React.CSSProperties;
+const nodeGrid = (columns: readonly NodeColumn[]) => ({ "--node-columns": ["minmax(10rem,1fr)", ...columns.map(c => c === "containers" ? "4rem" : c === "diskIO" ? "8rem" : c === "memory" || c === "disk" ? "7.5rem" : "7rem")].join(" ") }) as React.CSSProperties;
 
 // NodeList：节点页的列表。字段多、要横向比较，所以有表头；表头线不超出内容区，行左右外扩 8 只为悬停底色。
 function NodeList({ children, columns }: { children: React.ReactNode; columns: readonly NodeColumn[] }) {
