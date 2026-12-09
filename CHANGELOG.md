@@ -8,7 +8,7 @@
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
-## v0.37.7-pre.2
+## v0.37.7-pre.3
 
 这是预发布版，用于在正式发布前试用，只推送给使用预发布渠道的面板和节点（见 [预发布版本](docs/development.md#预发布版本)）。
 
@@ -19,6 +19,10 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 ### 修复
 
 - 修复概览和节点页的内存、磁盘列截断已用量和总量的问题；概览宽度不够时，数值带标签显示在节点名称下方。
+
+## v0.37.7-pre.2
+
+没有发布：发布前的测试在 GitHub 的构建环境里没有通过，改动都在 v0.37.7-pre.3 中发布。
 
 ## v0.37.7-pre.1
 
