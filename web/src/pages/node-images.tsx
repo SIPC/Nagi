@@ -12,7 +12,7 @@ import { fmtBytes } from "@/components/metrics";
 import { confirmAction } from "@/components/confirm";
 import { isElevationRequired, requireElevation } from "@/components/elevate";
 import { SelectBox, SelectionBar, useSelection } from "@/components/file-manager";
-import { Alert, Button, Check, Collapse, Dialog, DialogActions, EmptyRow, Field, HelpTip, Input, List, Notice, QueryError, ReadOnlyContext, Row, RowMenu, RowsSkeleton, Section, Select } from "@/components/ui";
+import { Alert, Badge, Button, Check, Collapse, Dialog, DialogActions, EmptyRow, Field, HelpTip, Input, List, Notice, QueryError, ReadOnlyContext, Row, RowMenu, RowsSkeleton, Section, Select } from "@/components/ui";
 import type { Node } from "@/gen/nagi/v1/api_pb";
 import type { ImageHold, ImagePullEvent, NodeImage, NodeImages as NodeImageList } from "@/gen/nagi/v1/agent_pb";
 
@@ -39,6 +39,8 @@ async function elevated<T>(fn: () => Promise<T>): Promise<T | undefined> {
 const shortId = (id: string) => id.replace(/^sha256:/, "").slice(0, 12);
 const imageName = (im: NodeImage) => im.tags[0] ?? "";
 const blocked = (im: NodeImage) => im.users.length > 0 || im.holds.length > 0;
+// Nagi 自己生成的镜像（项目内网代理的空镜像 nagi-link:empty），名字后面标「系统」。
+const isSystem = (im: NodeImage) => im.holds.some((h) => h.kind === "system");
 
 function holdLabel(h: ImageHold) {
   const kind = m.holds[h.kind as keyof typeof m.holds] ?? h.kind;
@@ -207,6 +209,7 @@ export function NodeImages({ node }: { node: Node }) {
                       {name || m.untagged}
                     </span>
                     {im.tags.length > 1 && <span className="shrink-0 text-muted-foreground">{m.moreTags(im.tags.length - 1)}</span>}
+                    {isSystem(im) && <Badge title={m.systemTitle}>{m.systemBadge}</Badge>}
                   </>
                 }
                 sub={
