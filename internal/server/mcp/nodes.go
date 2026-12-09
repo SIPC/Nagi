@@ -238,6 +238,9 @@ func peerView(p *nagiv1.MeshPeerStatus) map[string]any {
 	if p.GetQuic() {
 		v["quic"] = true
 	}
+	if p.GetPsk() {
+		v["psk"] = true // 只说明这一对启用了预共享密钥，密钥本身不在 MeshPeerStatus 里
+	}
 	if p.GetTxLossKnown() {
 		v["tx_loss_percent"] = round2(float64(p.GetTxLossPpm()) / 1e4)
 	}

@@ -282,6 +282,50 @@ public  final class MeshConfig extends
     autoRoute_ = false;
   }
 
+  public static final int PSK_EPOCH_FIELD_NUMBER = 5;
+  private long pskEpoch_;
+  /**
+   * <pre>
+   * 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+   * 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+   * 面板自己那一项的 psk 只看这个面板给的。
+   * </pre>
+   *
+   * <code>uint64 psk_epoch = 5 [json_name = "pskEpoch"];</code>
+   * @return The pskEpoch.
+   */
+  @java.lang.Override
+  public long getPskEpoch() {
+    return pskEpoch_;
+  }
+  /**
+   * <pre>
+   * 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+   * 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+   * 面板自己那一项的 psk 只看这个面板给的。
+   * </pre>
+   *
+   * <code>uint64 psk_epoch = 5 [json_name = "pskEpoch"];</code>
+   * @param value The pskEpoch to set.
+   */
+  private void setPskEpoch(long value) {
+    
+    pskEpoch_ = value;
+  }
+  /**
+   * <pre>
+   * 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+   * 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+   * 面板自己那一项的 psk 只看这个面板给的。
+   * </pre>
+   *
+   * <code>uint64 psk_epoch = 5 [json_name = "pskEpoch"];</code>
+   */
+  private void clearPskEpoch() {
+
+    pskEpoch_ = 0L;
+  }
+
   public static ink.sipc.nagi.proto.v1.MeshConfig parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -650,6 +694,52 @@ public  final class MeshConfig extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+     * 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+     * 面板自己那一项的 psk 只看这个面板给的。
+     * </pre>
+     *
+     * <code>uint64 psk_epoch = 5 [json_name = "pskEpoch"];</code>
+     * @return The pskEpoch.
+     */
+    @java.lang.Override
+    public long getPskEpoch() {
+      return instance.getPskEpoch();
+    }
+    /**
+     * <pre>
+     * 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+     * 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+     * 面板自己那一项的 psk 只看这个面板给的。
+     * </pre>
+     *
+     * <code>uint64 psk_epoch = 5 [json_name = "pskEpoch"];</code>
+     * @param value The pskEpoch to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPskEpoch(long value) {
+      copyOnWrite();
+      instance.setPskEpoch(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+     * 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+     * 面板自己那一项的 psk 只看这个面板给的。
+     * </pre>
+     *
+     * <code>uint64 psk_epoch = 5 [json_name = "pskEpoch"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPskEpoch() {
+      copyOnWrite();
+      instance.clearPskEpoch();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.MeshConfig)
   }
   @java.lang.Override
@@ -671,10 +761,11 @@ public  final class MeshConfig extends
             ink.sipc.nagi.proto.v1.MeshPeer.class,
             "isolated_",
             "autoRoute_",
+            "pskEpoch_",
           };
           java.lang.String info =
-              "\u0000\u0004\u0000\u0000\u0001\u0004\u0004\u0000\u0002\u0000\u0001\n\u0002\u001b" +
-              "\u0003\u001c\u0004\u0007";
+              "\u0000\u0005\u0000\u0000\u0001\u0005\u0005\u0000\u0002\u0000\u0001\n\u0002\u001b" +
+              "\u0003\u001c\u0004\u0007\u0005\u0003";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

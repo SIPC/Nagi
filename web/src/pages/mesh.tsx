@@ -81,16 +81,16 @@ function lossText(p: MeshPeerStatus) {
   return parts.length > 0 ? t.mesh.loss(parts.join(" ")) : "";
 }
 
-// PeerSub：第二行写路径、QUIC、纠错（FEC，见 docs/mesh.md#抗丢包）和最近握手；Ping 失败的原因也写在这里，定宽的列放不下。
+// PeerSub：第二行写路径、QUIC、预共享密钥（PSK，见 docs/mesh.md#预共享密钥）、纠错（FEC，见 docs/mesh.md#抗丢包）和最近握手；Ping 失败的原因也写在这里，定宽的列放不下。
 // 完整的地址、丢包率在 title。
 function PeerSub({ peer: p, ping }: { peer: MeshPeerStatus; ping?: Ping }) {
   const handshake = toDate(p.lastHandshake);
   const fecDetail = p.fec && t.mesh.fecDetail(p.fecRecovered.toLocaleString(locale));
   const loss = lossText(p);
-  const where = [pathLabel[p.path] ?? p.path, p.path === "direct" && fmtMs(p.rttMs), p.address, p.endpoint || p.via, p.localPort > 0 && t.mesh.localPort(p.localPort), p.quic && t.mesh.quicHint, fecDetail, loss && t.mesh.lossHint]
+  const where = [pathLabel[p.path] ?? p.path, p.path === "direct" && fmtMs(p.rttMs), p.address, p.endpoint || p.via, p.localPort > 0 && t.mesh.localPort(p.localPort), p.quic && t.mesh.quicHint, p.psk && t.mesh.pskHint, fecDetail, loss && t.mesh.lossHint]
     .filter(Boolean)
     .join(" · ");
-  const path = [pathShort[p.path] ?? p.path, p.quic && t.mesh.quic, p.fec && p.fecParity > 0 && t.mesh.fec(p.fecParity), loss].filter(Boolean).join(" · ");
+  const path = [pathShort[p.path] ?? p.path, p.quic && t.mesh.quic, p.psk && t.mesh.psk, p.fec && p.fecParity > 0 && t.mesh.fec(p.fecParity), loss].filter(Boolean).join(" · ");
   const color = pathClass(p.path);
   const rest = handshake ? t.mesh.lastHandshakeAgo(timeAgo(handshake)) : t.mesh.noHandshake;
   return (

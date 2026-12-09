@@ -68,4 +68,16 @@ public interface MeshConfigOrBuilder extends
    * @return The autoRoute.
    */
   boolean getAutoRoute();
+
+  /**
+   * <pre>
+   * 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+   * 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+   * 面板自己那一项的 psk 只看这个面板给的。
+   * </pre>
+   *
+   * <code>uint64 psk_epoch = 5 [json_name = "pskEpoch"];</code>
+   * @return The pskEpoch.
+   */
+  long getPskEpoch();
 }

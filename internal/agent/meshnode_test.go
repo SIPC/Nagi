@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -341,5 +342,68 @@ func TestMeshIsolationSurvivesRestart(t *testing.T) {
 	}
 	if !has(m2, y) {
 		t.Fatal("重启以后 y 应该照常在 mesh 里")
+	}
+}
+
+// 节点合并几个面板的 PSK（见 docs/mesh.md#预共享密钥）：节点之间的用可信面板里代次最大的那份（主面板轮换后
+// 备用面板还没同步时不用旧的），面板自己那一项只看它自己给的；成员列表连同 PSK 写盘（0600），重启后面板不在照样用。
+func TestMeshMergesPSK(t *testing.T) {
+	newNode := func(file string) (*meshNode, *mesh.Mesh) {
+		m, err := mesh.New(mesh.Config{PrivateKey: randKey(), NoQUIC: true, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(m.Close)
+		return &meshNode{m: m, log: slog.New(slog.NewTextHandler(io.Discard, nil)), panelPeers: map[string][]*nagiv1.MeshPeer{},
+			panelKeys: map[string]mesh.Key{}, panelAddr: map[string]string{}, names: map[mesh.Key]string{}, file: file}, m
+	}
+	file := filepath.Join(t.TempDir(), "mesh-peers.json")
+	n, m := newNode(file)
+	primary, standby := mesh.PublicKey(randKey()), mesh.PublicKey(randKey())
+	x := mesh.PublicKey(randKey())
+	newPSK, oldPSK, pp, sp := randKey(), randKey(), randKey(), randKey()
+	cfg := func(panel mesh.Key, epoch uint64, panelPSK, xPSK mesh.Key) *nagiv1.MeshConfig {
+		return &nagiv1.MeshConfig{PanelKey: panel[:], PskEpoch: epoch, Peers: []*nagiv1.MeshPeer{
+			{PublicKey: panel[:], IsPanel: true, Psk: panelPSK[:]}, {PublicKey: x[:], Psk: xPSK[:]}}}
+	}
+	wgPSK := func(m *mesh.Mesh, k mesh.Key) string {
+		p, ok := m.PSKs()[k]
+		if !ok {
+			return ""
+		}
+		return hex.EncodeToString(p[:])
+	}
+	hexOf := func(k mesh.Key) string { return hex.EncodeToString(k[:]) }
+	n.retain([]string{"p", "s"})
+	n.update("p", "127.0.0.1:2", cfg(primary, 20, pp, newPSK))
+	n.update("s", "127.0.0.1:3", cfg(standby, 10, sp, oldPSK)) // 备用面板还没同步到新的
+	if wgPSK(m, x) != hexOf(newPSK) {
+		t.Fatal("节点之间应该用代次最大的 PSK")
+	}
+	if wgPSK(m, primary) != hexOf(pp) || wgPSK(m, standby) != hexOf(sp) {
+		t.Fatal("面板自己那一项应该用它自己给的 PSK")
+	}
+	// 旧面板（没有代次）不影响。
+	n.update("old", "127.0.0.1:4", &nagiv1.MeshConfig{PanelKey: standby[:], Peers: []*nagiv1.MeshPeer{{PublicKey: x[:]}}})
+	if wgPSK(m, x) != hexOf(newPSK) {
+		t.Fatal("旧面板的成员列表不应去掉 PSK")
+	}
+	// 不再信任主面板：用剩下可信面板的。
+	n.retain([]string{"s"})
+	if wgPSK(m, x) != hexOf(oldPSK) {
+		t.Fatal("不信任的面板的 PSK 不应再用")
+	}
+	// 重启：从文件恢复，面板不在也接着用。
+	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("成员列表文件应为 0600：%v", err)
+	}
+	n2, m2 := newNode(file)
+	n2.retain([]string{"s"})
+	n2.load()
+	if wgPSK(m2, x) != hexOf(oldPSK) || wgPSK(m2, standby) != hexOf(sp) {
+		t.Fatal("重启后应该从文件恢复 PSK")
+	}
+	if !n.info().GetPsk() {
+		t.Fatal("节点应该上报支持 PSK")
 	}
 }

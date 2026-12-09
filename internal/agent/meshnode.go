@@ -41,8 +41,10 @@ type meshNode struct {
 	// autoRoute 是各面板的自动切路总开关（见 docs/mesh.md#自动切路）。不写盘：节点重启后
 	// 等信任的面板重新说打开才运行，不靠旧面板留下的记录打开。
 	autoRoute map[string]bool
-	names     map[mesh.Key]string
-	file      string // 成员列表写在这里，节点重启后面板不在也能联系其他成员（顶替投票要用）
+	// pskEpoch 是各面板给的预共享密钥代次（见 docs/mesh.md#预共享密钥）：节点之间的 PSK 用可信面板里代次最大的那份。
+	pskEpoch map[string]uint64
+	names    map[mesh.Key]string
+	file     string // 成员列表写在这里，节点重启后面板不在也能联系其他成员（顶替投票要用）
 	// trusted 是现在信任的面板。移除的面板告诉我们的成员先留着，直到某个信任的面板给了成员列表：
 	// 移交时新面板批准本节点之前不给成员列表，这期间节点之间照常经 mesh 联系（顶替续约、项目内网）。
 	trusted []string
@@ -71,6 +73,8 @@ type savedPanel struct {
 	// Isolated 是这个面板隔离的节点的公钥，和成员列表一起写盘：节点重启以后主面板不在，
 	// 只剩备用面板（可能还不知道隔离）的成员列表时，被隔离的节点也不能回到 mesh。
 	Isolated [][]byte `json:"isolated,omitempty"`
+	// PSKEpoch 是这份成员列表里 PSK 的代次。成员列表（含 PSK）写盘：节点重启以后面板不在，节点之间照样用 PSK 联系。
+	PSKEpoch uint64 `json:"psk_epoch,omitempty"`
 }
 
 // save 把各面板告诉我们的成员列表写盘。调用方持有 n.mu。
@@ -78,7 +82,7 @@ func (n *meshNode) save() {
 	out := map[string]savedPanel{}
 	for fp, peers := range n.panelPeers {
 		k := n.panelKeys[fp]
-		sp := savedPanel{Key: k[:], Address: n.panelAddr[fp], Isolated: n.isolated[fp]}
+		sp := savedPanel{Key: k[:], Address: n.panelAddr[fp], Isolated: n.isolated[fp], PSKEpoch: n.pskEpoch[fp]}
 		for _, p := range peers {
 			if b, err := protojson.Marshal(p); err == nil {
 				sp.Peers = append(sp.Peers, b)
@@ -117,6 +121,10 @@ func (n *meshNode) load() {
 			}
 		}
 		n.panelPeers[fp], n.panelKeys[fp], n.panelAddr[fp] = peers, k, sp.Address
+		if n.pskEpoch == nil {
+			n.pskEpoch = map[string]uint64{}
+		}
+		n.pskEpoch[fp] = sp.PSKEpoch
 		if len(sp.Isolated) > 0 {
 			if n.isolated == nil {
 				n.isolated = map[string][][]byte{}
@@ -193,7 +201,7 @@ func (n *meshNode) info() *nagiv1.MeshInfo {
 		return nil
 	}
 	k := n.m.PublicKey()
-	out := &nagiv1.MeshInfo{PublicKey: k[:], Port: uint32(n.m.Port()), Relay: n.m.NodeRelay()}
+	out := &nagiv1.MeshInfo{PublicKey: k[:], Port: uint32(n.m.Port()), Relay: n.m.NodeRelay(), Psk: true}
 	for _, e := range n.m.Endpoints() {
 		out.Endpoints = append(out.Endpoints, e.String())
 	}
@@ -221,6 +229,10 @@ func (n *meshNode) update(fingerprint, address string, cfg *nagiv1.MeshConfig) (
 		n.autoRoute = map[string]bool{}
 	}
 	n.autoRoute[fingerprint] = cfg.GetAutoRoute()
+	if n.pskEpoch == nil {
+		n.pskEpoch = map[string]uint64{}
+	}
+	n.pskEpoch[fingerprint] = cfg.GetPskEpoch()
 	n.panelPeers[fingerprint] = cfg.GetPeers()
 	n.panelKeys[fingerprint] = pk
 	n.panelAddr[fingerprint] = address
@@ -253,6 +265,7 @@ func (n *meshNode) prune() bool {
 			delete(n.panelPeers, fp)
 			delete(n.panelKeys, fp)
 			delete(n.panelAddr, fp)
+			delete(n.pskEpoch, fp)
 			changed = true
 		}
 	}
@@ -308,6 +321,21 @@ func (n *meshNode) apply() {
 	poolVotes := map[mesh.Key]int{} // 1：可信面板都列进了中转池；-1：有可信面板没列；0：还没有可信面板说过
 	seen := map[mesh.Key]map[netip.AddrPort]bool{}
 	var order []mesh.Key
+	// 节点之间的 PSK 用可信面板里代次最大的那份成员列表（主面板刚轮换、备用面板还没同步时不用旧的）。
+	// 面板自己那一项的 PSK 只看这个面板给的，和面板的 mesh 用的是同一把。
+	// 还没有可信面板给过 PSK 时（刚移交、新面板还没批准本节点）沿用旧面板的：只关乎加密，不授予任何权限，
+	// 两端各自先后收到移除面板的通知，一端先不用 PSK 的话这一对就握手不上。
+	var pskEpoch, anyEpoch uint64
+	for fp := range n.panelPeers {
+		anyEpoch = max(anyEpoch, n.pskEpoch[fp])
+		if n.trusted == nil || slices.Contains(n.trusted, fp) {
+			pskEpoch = max(pskEpoch, n.pskEpoch[fp])
+		}
+	}
+	pskAny := pskEpoch == 0
+	if pskAny {
+		pskEpoch = anyEpoch
+	}
 	// addEp 加一个直连地址，去重，每个成员最多 mesh.MaxEndpoints 个（多的 mesh 也不用）。
 	addEp := func(k mesh.Key, ap netip.AddrPort) {
 		p := merged[k]
@@ -353,6 +381,10 @@ func (n *meshNode) apply() {
 				if ap, err := netip.ParseAddrPort(e); err == nil {
 					addEp(k, ap)
 				}
+			}
+			if psk, err := mesh.ParseKey(mp.GetPsk()); err == nil && (mp.GetIsPanel() && k == pk ||
+				(trusted || pskAny) && pskEpoch != 0 && n.pskEpoch[fp] == pskEpoch) {
+				p.PSK = psk
 			}
 			if mp.GetIsPanel() && k == pk {
 				// 面板的 UDP 和控制连接用同一个地址和端口。

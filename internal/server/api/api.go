@@ -623,6 +623,10 @@ func (s *nodeService) forgetNode(ctx context.Context, id string) error {
 	s.Projects.ForgetEntryNode(ctx, id)
 	s.Nodes.Disconnect(id)
 	s.Nodes.Forget(id) // 还没恢复的告警不再出现在「需要处理」里
+	// 移除的节点知道它和其他成员之间的 PSK：换掉（见 docs/mesh.md#预共享密钥）。重新加入时用新的。
+	if err := s.Nodes.RotateMeshPSK(ctx, "remove"); err != nil {
+		s.Log.Warn("轮换 mesh 预共享密钥失败", "err", err)
+	}
 	if err := s.Nodes.ForgetNodeAlertRules(ctx, id); err != nil {
 		s.Log.Warn("删除节点的告警规则失败", "node", id, "err", err)
 	}

@@ -819,6 +819,9 @@ message MeshPeer {
   // 这个成员加入了中转池（节点页「加入中转池」，默认关闭）：管理员同意它为直连可用的节点对承担性能中转。
   // 只在 node_relay_enabled 也为 true 时有效；缺失或 false 都不是池成员。关闭后已在用它的性能路线按撤权处理。
   bool relay_pool = 8;
+  // 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+  // 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+  bytes psk = 9;
 }
 
 // MeshPeerStatus 是到一个 mesh 成员的连接状态。
@@ -860,6 +863,8 @@ message MeshPeerStatus {
   bool heard = 21;
   // 直连用的本地 UDP 端口：主端口，或者主端口落在线路的坏链路上时换用的备用端口（见 docs/mesh.md#路径选择）。
   uint32 local_port = 22;
+  // 和对方之间的 WireGuard 用着预共享密钥（只报是否启用，不含密钥）。旧版本不报，为 false。
+  bool psk = 23;
 }
 
 message MeshStatus {

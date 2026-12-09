@@ -346,6 +346,8 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	s.nodes.AlertPrimary = s.alertPrimary
 	if s.standby != nil {
 		s.standby.OnApply = func() { s.nodes.ReloadIsolation(context.Background()) }
+		// 备用面板用同步来的 PSK 根密钥，不自己生成；主面板由 RunMeshPSK 加载和轮换。
+		s.nodes.ReloadIsolation(context.Background())
 	}
 	s.nodes.OnIsolate = func(context.Context) { s.projects.RefreshLinks() }
 	// 会话被盗用这类安全告警由面板发出（备用面板不发告警）。
@@ -699,6 +701,7 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		go s.nodes.RunOfflineAlerts(ctx)
 		go s.runPanelAlerts(ctx)
+		go s.nodes.RunMeshPSK(ctx)
 	}
 	domainDone := make(chan struct{})
 	go func() {

@@ -24,6 +24,7 @@ public  final class MeshPeer extends
     name_ = "";
     nodeId_ = "";
     relays_ = emptyProtobufList();
+    psk_ = com.google.protobuf.ByteString.EMPTY;
   }
   private int bitField0_;
   public static final int PUBLIC_KEY_FIELD_NUMBER = 1;
@@ -515,6 +516,48 @@ public  final class MeshPeer extends
   private void clearRelayPool() {
 
     relayPool_ = false;
+  }
+
+  public static final int PSK_FIELD_NUMBER = 9;
+  private com.google.protobuf.ByteString psk_;
+  /**
+   * <pre>
+   * 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+   * 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+   * </pre>
+   *
+   * <code>bytes psk = 9 [json_name = "psk"];</code>
+   * @return The psk.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString getPsk() {
+    return psk_;
+  }
+  /**
+   * <pre>
+   * 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+   * 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+   * </pre>
+   *
+   * <code>bytes psk = 9 [json_name = "psk"];</code>
+   * @param value The psk to set.
+   */
+  private void setPsk(com.google.protobuf.ByteString value) {
+    java.util.Objects.requireNonNull(value);
+  
+    psk_ = value;
+  }
+  /**
+   * <pre>
+   * 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+   * 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+   * </pre>
+   *
+   * <code>bytes psk = 9 [json_name = "psk"];</code>
+   */
+  private void clearPsk() {
+
+    psk_ = getDefaultInstance().getPsk();
   }
 
   public static ink.sipc.nagi.proto.v1.MeshPeer parseFrom(
@@ -1116,6 +1159,49 @@ public  final class MeshPeer extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+     * 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+     * </pre>
+     *
+     * <code>bytes psk = 9 [json_name = "psk"];</code>
+     * @return The psk.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString getPsk() {
+      return instance.getPsk();
+    }
+    /**
+     * <pre>
+     * 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+     * 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+     * </pre>
+     *
+     * <code>bytes psk = 9 [json_name = "psk"];</code>
+     * @param value The psk to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPsk(com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.setPsk(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+     * 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+     * </pre>
+     *
+     * <code>bytes psk = 9 [json_name = "psk"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPsk() {
+      copyOnWrite();
+      instance.clearPsk();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.MeshPeer)
   }
   @java.lang.Override
@@ -1141,10 +1227,11 @@ public  final class MeshPeer extends
             "relays_",
             "nodeRelayEnabled_",
             "relayPool_",
+            "psk_",
           };
           java.lang.String info =
-              "\u0000\b\u0000\u0001\u0001\b\b\u0000\u0002\u0000\u0001\n\u0002\u021a\u0003\u0208" +
-              "\u0004\u0208\u0005\u0007\u0006\u001c\u0007\u1007\u0000\b\u0007";
+              "\u0000\t\u0000\u0001\u0001\t\t\u0000\u0002\u0000\u0001\n\u0002\u021a\u0003\u0208" +
+              "\u0004\u0208\u0005\u0007\u0006\u001c\u0007\u1007\u0000\b\u0007\t\n";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

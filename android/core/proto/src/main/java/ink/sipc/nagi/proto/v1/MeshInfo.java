@@ -345,6 +345,44 @@ public  final class MeshInfo extends
     relay_ = false;
   }
 
+  public static final int PSK_FIELD_NUMBER = 6;
+  private boolean psk_;
+  /**
+   * <pre>
+   * 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+   * </pre>
+   *
+   * <code>bool psk = 6 [json_name = "psk"];</code>
+   * @return The psk.
+   */
+  @java.lang.Override
+  public boolean getPsk() {
+    return psk_;
+  }
+  /**
+   * <pre>
+   * 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+   * </pre>
+   *
+   * <code>bool psk = 6 [json_name = "psk"];</code>
+   * @param value The psk to set.
+   */
+  private void setPsk(boolean value) {
+    
+    psk_ = value;
+  }
+  /**
+   * <pre>
+   * 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+   * </pre>
+   *
+   * <code>bool psk = 6 [json_name = "psk"];</code>
+   */
+  private void clearPsk() {
+
+    psk_ = false;
+  }
+
   public static ink.sipc.nagi.proto.v1.MeshInfo parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -784,6 +822,46 @@ public  final class MeshInfo extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+     * </pre>
+     *
+     * <code>bool psk = 6 [json_name = "psk"];</code>
+     * @return The psk.
+     */
+    @java.lang.Override
+    public boolean getPsk() {
+      return instance.getPsk();
+    }
+    /**
+     * <pre>
+     * 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+     * </pre>
+     *
+     * <code>bool psk = 6 [json_name = "psk"];</code>
+     * @param value The psk to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPsk(boolean value) {
+      copyOnWrite();
+      instance.setPsk(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+     * </pre>
+     *
+     * <code>bool psk = 6 [json_name = "psk"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPsk() {
+      copyOnWrite();
+      instance.clearPsk();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.MeshInfo)
   }
   @java.lang.Override
@@ -806,10 +884,11 @@ public  final class MeshInfo extends
             "directs_",
             ink.sipc.nagi.proto.v1.MeshDirect.class,
             "relay_",
+            "psk_",
           };
           java.lang.String info =
-              "\u0000\u0005\u0000\u0000\u0001\u0005\u0005\u0000\u0002\u0000\u0001\n\u0002\u000b" +
-              "\u0003\u021a\u0004\u001b\u0005\u0007";
+              "\u0000\u0006\u0000\u0000\u0001\u0006\u0006\u0000\u0002\u0000\u0001\n\u0002\u000b" +
+              "\u0003\u021a\u0004\u001b\u0005\u0007\u0006\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

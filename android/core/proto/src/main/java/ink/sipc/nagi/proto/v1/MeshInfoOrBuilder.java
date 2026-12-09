@@ -82,4 +82,14 @@ public interface MeshInfoOrBuilder extends
    * @return The relay.
    */
   boolean getRelay();
+
+  /**
+   * <pre>
+   * 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+   * </pre>
+   *
+   * <code>bool psk = 6 [json_name = "psk"];</code>
+   * @return The psk.
+   */
+  boolean getPsk();
 }

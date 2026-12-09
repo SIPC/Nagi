@@ -155,4 +155,15 @@ public interface MeshPeerOrBuilder extends
    * @return The relayPool.
    */
   boolean getRelayPool();
+
+  /**
+   * <pre>
+   * 收到这份列表的节点和这个成员之间的 WireGuard 预共享密钥（32 字节，见 docs/mesh.md#预共享密钥）。
+   * 只经控制连接（混合抗量子 TLS）下发，两端都支持时才有；为空表示这一对不用 PSK。不得写进日志、审计或接口回复。
+   * </pre>
+   *
+   * <code>bytes psk = 9 [json_name = "psk"];</code>
+   * @return The psk.
+   */
+  com.google.protobuf.ByteString getPsk();
 }

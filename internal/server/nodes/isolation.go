@@ -165,7 +165,12 @@ func (r *Registry) SetRelayPool(ctx context.Context, nodeID string, on bool) err
 // （见 docs/mesh.md#隔离）：否则主面板隔离或解除隔离的节点，备用面板这边一直不知道。
 func (r *Registry) ReloadIsolation(ctx context.Context) {
 	r.reloadIsolation(ctx)
+	changed := r.reloadMeshPSK(ctx)
 	r.updateMesh()
+	if changed {
+		// 主面板轮换了 PSK：备用面板也马上告诉各节点新的代次和面板自己那一对的新 PSK。
+		r.pushMesh(ctx)
+	}
 }
 
 // Isolated 判断节点有没有被隔离。
@@ -186,6 +191,12 @@ func (r *Registry) SetIsolated(ctx context.Context, nodeID string, on bool) erro
 	r.alerts.mu.Lock()
 	r.reloadIsolation(context.WithoutCancel(ctx))
 	r.alerts.mu.Unlock()
+	if on {
+		// 被隔离的节点知道它和其他成员之间的 PSK：换掉，解除隔离以后用新的。
+		if err := r.RotateMeshPSK(context.WithoutCancel(ctx), "isolate"); err != nil {
+			r.log.Warn("轮换 mesh 预共享密钥失败", "err", err)
+		}
+	}
 	r.updateMesh()
 	r.pushMesh(ctx)
 	if r.OnIsolate != nil {

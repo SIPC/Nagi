@@ -9,10 +9,13 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.zx2c4.com/wireguard/device"
 )
 
 type testNode struct {
@@ -575,4 +578,113 @@ func TestNodeRelay(t *testing.T) {
 		t.Fatalf("failed pin survived candidate removal: %+v", s)
 	}
 	echo(t, b, a)
+}
+
+// 预共享密钥（见 docs/mesh.md#预共享密钥）：两端一致时隧道照常通、状态显示启用；只有一端设了时握手不上，
+// 说明密钥确实参与了握手；运行中换密钥，已有的 TCP 连接不断，WireGuard 里配置的就是新密钥。
+func TestPresharedKey(t *testing.T) {
+	cfg := Config{NoQUIC: true, NoFEC: true}
+	pair := func(t *testing.T, pa, pb Key) (testNode, testNode) {
+		a, b := newNodeConfig(t, cfg), newNodeConfig(t, cfg)
+		_ = a.m.SetPeers([]Peer{{Key: b.m.PublicKey(), Endpoints: local(b.port), PSK: pa}})
+		_ = b.m.SetPeers([]Peer{{Key: a.m.PublicKey(), Endpoints: local(a.port), PSK: pb}})
+		return a, b
+	}
+	var psk, other Key
+	_, _ = rand.Read(psk[:])
+	_, _ = rand.Read(other[:])
+	status := func(m *Mesh, k Key) Status {
+		for _, s := range m.Status() {
+			if s.Key == k {
+				return s
+			}
+		}
+		return Status{}
+	}
+
+	t.Run("mismatch", func(t *testing.T) {
+		t.Parallel()
+		a, b := pair(t, psk, Key{})
+		waitPath(t, a.m, b.m.PublicKey(), "direct")
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		defer cancel()
+		if c, err := a.m.Dial(ctx, b.m.PublicKey(), 7000); err == nil {
+			c.Close()
+			t.Fatal("只有一端设了 PSK 时不应该连得上")
+		}
+		if s := status(a.m, b.m.PublicKey()); s.PSK || !s.LastHandshake.IsZero() {
+			t.Fatalf("握手不应该成功：%+v", s)
+		}
+	})
+
+	t.Run("match and rotate", func(t *testing.T) {
+		t.Parallel()
+		a, b := pair(t, psk, psk)
+		echo(t, a, b)
+		if !status(a.m, b.m.PublicKey()).PSK || !status(b.m, a.m.PublicKey()).PSK {
+			t.Fatal("两端一致、握手成功后应该显示启用了 PSK")
+		}
+		ln, err := b.m.Listen(7001)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		go func() {
+			if c, err := ln.Accept(); err == nil {
+				defer c.Close()
+				_, _ = io.Copy(c, c)
+			}
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		c, err := a.m.Dial(ctx, b.m.PublicKey(), 7001)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		roundtrip := func() {
+			t.Helper()
+			_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+			buf := make([]byte, 4)
+			if _, err := c.Write([]byte("ping")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.ReadFull(c, buf); err != nil || string(buf) != "ping" {
+				t.Fatalf("轮换后已有的连接断了：%q %v", buf, err)
+			}
+		}
+		roundtrip()
+		// 轮换：两端先后换成新密钥，会话保留到下一次握手。
+		_ = a.m.SetPeers([]Peer{{Key: b.m.PublicKey(), Endpoints: local(b.port), PSK: other}})
+		roundtrip()
+		_ = b.m.SetPeers([]Peer{{Key: a.m.PublicKey(), Endpoints: local(a.port), PSK: other}})
+		roundtrip()
+		for _, m := range []*Mesh{a.m, b.m} {
+			cfg, _ := m.dev.IpcGet()
+			if !strings.Contains(cfg, "preshared_key="+other.hex()) || strings.Contains(cfg, psk.hex()) {
+				t.Fatal("WireGuard 里应该换成新密钥")
+			}
+		}
+		if !status(a.m, b.m.PublicKey()).PSK {
+			t.Fatal("轮换后、下一次握手之前仍算启用")
+		}
+		// 不等 2 分钟：作废两端的会话逼它马上重新握手，同一条连接接着能用，说明新握手用的是新密钥。
+		before := status(a.m, b.m.PublicKey()).LastHandshake
+		for _, x := range []struct {
+			m *Mesh
+			k Key
+		}{{a.m, b.m.PublicKey()}, {b.m, a.m.PublicKey()}} {
+			x.m.dev.LookupPeer(device.NoisePublicKey(x.k)).ExpireCurrentKeypairs()
+		}
+		time.Sleep(1100 * time.Millisecond) // 握手时间按秒记
+		roundtrip()
+		if s := status(a.m, b.m.PublicKey()); !s.LastHandshake.After(before) || !s.PSK {
+			t.Fatalf("应该用新密钥重新握手：%v → %v", before, s.LastHandshake)
+		}
+		// 去掉 PSK（对方降级到旧版本）：配置里清零。
+		_ = a.m.SetPeers([]Peer{{Key: b.m.PublicKey(), Endpoints: local(b.port)}})
+		if cfg, _ := a.m.dev.IpcGet(); strings.Contains(cfg, other.hex()) || status(a.m, b.m.PublicKey()).PSK {
+			t.Fatal("去掉 PSK 以后不应再用")
+		}
+	})
 }

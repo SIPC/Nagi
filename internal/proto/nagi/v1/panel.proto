@@ -42,6 +42,8 @@ message MeshInfo {
   repeated MeshDirect directs = 4;
   // 这个节点愿意替别的节点中转（支持而且没在网络设置里关掉）。
   bool relay = 5;
+  // 这个节点支持 WireGuard 预共享密钥（MeshPeer.psk，见 docs/mesh.md#预共享密钥）。旧版本不报，面板不给它和它的对端发 PSK。
+  bool psk = 6;
 }
 
 message MeshDirect {
@@ -57,6 +59,10 @@ message MeshConfig {
   repeated bytes isolated = 3;
   // 面板设置里的自动切路总开关（默认关闭，见 docs/mesh.md#自动切路）。节点在所有可信面板都打开时才运行。
   bool auto_route = 4;
+  // 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
+  // 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
+  // 面板自己那一项的 psk 只看这个面板给的。
+  uint64 psk_epoch = 5;
 }
 
 message RelayAlertRequest {
