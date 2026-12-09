@@ -205,12 +205,9 @@ export default {
     baselines: {
       title: "基线建立进度",
       help: "这些规则要先积累一段历史才能判断（例如突增要和平时比）。基线建立好之前不会触发。",
-      allReady: (n: number) => `${n} 项基线都已可用`,
       hours: (n: number) => `${n} 小时`,
       pending: (n: number) => `${n} 项未就绪`,
       lastSample: (when: string) => `最后一次数据：${when}。`,
-      show: "展开",
-      hide: "收起",
       building: "建立中",
       ready: "可用",
       stalled: "数据中断",
