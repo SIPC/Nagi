@@ -912,6 +912,16 @@ func (s *Store) query(ctx context.Context, f Filter) ([]Event, error) {
 	if f.through > 0 {
 		where, args = append(where, "seq <= ?"), append(args, f.through)
 	}
+	lo, hi, empty, err := s.timeSeqs(ctx, f)
+	if err != nil || empty {
+		return []Event{}, err
+	}
+	if lo > 0 {
+		where, args = append(where, "seq >= ?"), append(args, lo)
+	}
+	if hi > 0 {
+		where, args = append(where, "seq <= ?"), append(args, hi)
+	}
 	args = append(args, f.Limit)
 	rows, err := s.db.QueryContext(ctx, `SELECT seq,time_ns,received_ns,category,kind,project,object,data FROM log_events WHERE `+strings.Join(where, " AND ")+` ORDER BY `+order+` LIMIT ?`, args...)
 	if err != nil {
@@ -930,6 +940,49 @@ func (s *Store) query(ctx context.Context, f Filter) ([]Event, error) {
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// timeSkip is how many records outside a query's time window the query may
+// walk past before timeSeqs bounds it on the time index instead.
+const timeSkip = 10000
+
+// timeSeqs bounds a time-filtered query to the sequence numbers that can hold
+// records in its window, found on the time index: lo is the first record at or
+// after From, hi the last one before To (0 when not needed). Event times are
+// not ordered by seq, so the query still filters by time. Without the bounds a
+// window far from the newest records, or one where nothing matches, read every
+// record of the category under the gate: 13 to 34 s on a 3 GB store with a cold
+// cache. A bound is only looked up when more than timeSkip records lie outside
+// that side of the window, so a recent window costs one short index probe;
+// finding a bound walks the time index on that side (under a second there).
+func (s *Store) timeSeqs(ctx context.Context, f Filter) (lo, hi int64, empty bool, err error) {
+	if f.Search != "" && gapSearch(f) {
+		return 0, 0, false, nil // log_gaps already narrows it to a few records
+	}
+	bound := func(outside, inside, edge string, at time.Time) (int64, bool, error) {
+		var n int64
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM log_events INDEXED BY log_time WHERE `+outside+` LIMIT ?)`, at.UnixNano(), timeSkip).Scan(&n); err != nil || n < timeSkip {
+			return 0, false, err
+		}
+		var seq sql.NullInt64
+		if err := s.db.QueryRowContext(ctx, `SELECT `+edge+`(seq) FROM log_events INDEXED BY log_time WHERE `+inside, at.UnixNano()).Scan(&seq); err != nil {
+			return 0, false, err
+		}
+		return seq.Int64, !seq.Valid, nil
+	}
+	// A cursor already on the side a bound would cut (a later page, or a caller
+	// that started at FirstSeqSince) makes that bound redundant: skip the lookup.
+	if !f.From.IsZero() && (f.NewestFirst || f.After == 0) {
+		if lo, empty, err = bound("time_ns<?", "time_ns>=?", "min", f.From); err != nil || empty {
+			return 0, 0, empty, err
+		}
+	}
+	if !f.To.IsZero() && (!f.NewestFirst || f.After == 0) {
+		if hi, empty, err = bound("time_ns>=?", "time_ns<?", "max", f.To); err != nil || empty {
+			return 0, 0, empty, err
+		}
+	}
+	return lo, hi, false, nil
 }
 
 // FirstSeqSince returns a cursor just below the oldest record whose event time

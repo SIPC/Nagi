@@ -277,3 +277,87 @@ func reversed(s []int64) []int64 {
 	slices.Reverse(out)
 	return out
 }
+
+// A time window reads exactly the records whose event time is in it, in both
+// directions and across pages, even when event times are out of sequence
+// order (imported history, skewed remote clocks) and the window lies far from
+// either end of a long history.
+func TestTimeWindowPagesMatchEveryRecordInWindow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logs.db")
+	s := openStore(t, path, 64<<20)
+	s.Close()
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 60000 records: seq i has event time second i, except every 97th record,
+	// which is 30000 s late (it arrived late), and every 89th, 30000 s early.
+	_, err = d.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60000)
+		INSERT INTO log_events(time_ns,received_ns,category,priority,kind,project,object,data)
+		SELECT (CASE WHEN i%97=0 THEN i-30000 WHEN i%89=0 THEN i+30000 ELSE i END)*1000000000, i*1000000000,
+		CASE WHEN i%3=0 THEN 'runtime' ELSE 'task' END, 0, 'k', '', '', '{}' FROM n`)
+	if err = errors.Join(err, d.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s = openStore(t, path, 64<<20)
+	sec := func(n int64) time.Time { return time.Unix(n, 0) }
+	eventTime := func(i int64) int64 {
+		switch {
+		case i%97 == 0:
+			return i - 30000
+		case i%89 == 0:
+			return i + 30000
+		}
+		return i
+	}
+	for _, c := range []struct {
+		name     string
+		from, to int64 // 0 means unset
+		category string
+	}{
+		{"middle", 25000, 26000, ""},
+		{"middle runtime", 25000, 26000, logstore.Runtime},
+		{"to only", 0, 15000, ""},
+		{"from only", 45000, 0, ""},
+		{"from only runtime", 45000, 0, logstore.Runtime},
+		{"nothing in window", 70000, 80000, ""},
+		{"only late records", -29000, -28000, ""},
+	} {
+		var want []int64
+		for i := int64(1); i <= 60000; i++ {
+			at := eventTime(i)
+			if (c.from == 0 || at >= c.from) && (c.to == 0 || at < c.to) && (c.category == "" || (i%3 == 0) == (c.category == logstore.Runtime)) {
+				want = append(want, i)
+			}
+		}
+		for _, newest := range []bool{false, true} {
+			f := logstore.Filter{Category: c.category, NewestFirst: newest, Limit: 1000}
+			if c.from != 0 {
+				f.From = sec(c.from)
+			}
+			if c.to != 0 {
+				f.To = sec(c.to)
+			}
+			var got []int64
+			for pages := 0; ; pages++ {
+				p, err := s.ReadPage(t.Context(), f)
+				if err != nil || pages > 100 {
+					t.Fatalf("%s: %v after %d pages", c.name, err, pages)
+				}
+				for _, e := range p.Events {
+					got = append(got, e.Seq)
+				}
+				if !p.More {
+					break
+				}
+				f.After = p.Next
+			}
+			if newest {
+				slices.Reverse(got)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s newest=%v: got %d records, want %d", c.name, newest, len(got), len(want))
+			}
+		}
+	}
+}
