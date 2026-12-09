@@ -201,12 +201,9 @@ export default {
     baselines: {
       title: "Baseline progress",
       help: "These rules need some history before they can judge (for example, a surge is compared with normal traffic). They don't fire until the baseline is ready.",
-      allReady: (n) => `All ${n} baselines are ready`,
       hours: (n) => `${n} h`,
       pending: (n) => `${n} not ready`,
       lastSample: (when) => `Last data: ${when}.`,
-      show: "Show",
-      hide: "Hide",
       building: "Building",
       ready: "Ready",
       stalled: "Data interrupted",

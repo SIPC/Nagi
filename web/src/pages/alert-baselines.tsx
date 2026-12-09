@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Button, List, Row, Status } from "@/components/ui";
+import { List, Row, Status } from "@/components/ui";
 import { useRole } from "@/components/role";
 import type { AlertBaselineState } from "@/gen/nagi/v1/alert_state_pb";
 import { alertClient, toDate } from "@/lib/api";
@@ -9,7 +8,7 @@ import { t } from "@/i18n";
 
 // AlertBaselines：日志页「当前告警」下面的基线建立进度（见 docs/monitoring.md#基线）。
 // 突增类规则要先积累一段历史才能判断，这里按规则和对象列出要多久、积累了多少、预计什么时候可用。
-// 全部可用时收成一行，可以展开；没有用到基线的规则时整块不显示。面板按告警权限和访问范围过滤（ListAlertBaselines）。
+// 只在有未就绪的基线时显示（建立中、数据中断、请升级节点）；全部可用或没有用到基线的规则时整块不显示，不占日志页的位置。面板按告警权限和访问范围过滤（ListAlertBaselines）。
 const m = t.alerts.policy.baselines;
 
 const hours = (s: number) => m.hours(Math.round((s / 3600) * 10) / 10);
@@ -26,34 +25,21 @@ export function AlertBaselines() {
   const { can } = useRole();
   const allowed = can("panel.audit") || can("project.alerts");
   const query = useQuery({ queryKey: ["alert-baselines"], queryFn: () => alertClient.listAlertBaselines({}), enabled: allowed, refetchInterval: 60_000 });
-  const [open, setOpen] = useState(false);
   const rows = query.data?.baselines ?? [];
-  if (!allowed || rows.length === 0) return null;
   // 一直没有连接的映射没什么要处理的，不算未就绪。
   const pending = rows.filter((b) => state(b) !== "ready" && state(b) !== "idle").length;
-  const expanded = pending > 0 || open;
+  if (!allowed || pending === 0) return null;
   return (
     <section className="mb-6 flex flex-col gap-4" aria-label={m.title}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">
-          {m.title} <span className="ml-2 text-sm font-normal text-muted-foreground">{pending > 0 ? m.pending(pending) : m.allReady(rows.length)}</span>
-        </h2>
-        {pending === 0 && (
-          <Button variant="ghost" readOnlyOk aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? m.hide : m.show}
-          </Button>
-        )}
-      </div>
-      {expanded && (
-        <>
-          <p className="text-sm text-muted-foreground">{m.help}</p>
-          <List>
-            {rows.map((b) => (
-              <BaselineRow key={`${b.nodeId}/${b.baseline?.rule}/${b.baseline?.projectId}/${b.baseline?.subject}`} b={b} />
-            ))}
-          </List>
-        </>
-      )}
+      <h2 className="text-base font-semibold">
+        {m.title} <span className="ml-2 text-sm font-normal text-muted-foreground">{m.pending(pending)}</span>
+      </h2>
+      <p className="text-sm text-muted-foreground">{m.help}</p>
+      <List>
+        {rows.map((b) => (
+          <BaselineRow key={`${b.nodeId}/${b.baseline?.rule}/${b.baseline?.projectId}/${b.baseline?.subject}`} b={b} />
+        ))}
+      </List>
     </section>
   );
 }

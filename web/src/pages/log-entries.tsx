@@ -11,6 +11,8 @@ import { formatDateTime } from "@/lib/utils";
 import type { LogEntry, LogPage, LogQuery, NodeLogQuery } from "@/gen/nagi/v1/logs_pb";
 import { lacksLogService } from "@/pages/update";
 import { countRecentGaps, gapNotice, recentGapWindowMs } from "@/lib/log-gaps";
+import { pairPanelRelays } from "@/lib/log-access";
+import { fmtBytes, fmtMs } from "@/components/metrics";
 import { t } from "@/i18n";
 
 type Request = Pick<NodeLogQuery, "nodeId" | "panelLocal" | "recentCopy"> & { query: Pick<LogQuery, "category" | "kindPrefix" | "project" | "search" | "limit" | "from" | "to" | "newestFirst"> };
@@ -21,10 +23,40 @@ function body(e: LogEntry): Record<string, unknown> {
   try { const data = JSON.parse(decoder.decode(e.dataJson)); return data && typeof data === "object" ? data : { value: data }; }
   catch { return { value: decoder.decode(e.dataJson) }; }
 }
-function summary(e: LogEntry) {
-  const data = body(e);
-  const text = data.message ?? data.msg ?? data.text ?? data.action ?? data.error ?? data.reason ?? data.value ?? data;
-  return [typeof text === "string" ? text : JSON.stringify(text), e.object].filter(Boolean).join(" · ");
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const hostOf = (addr: string) => addr.replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
+const isScalar = (v: unknown) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+
+// brief：列表里一条记录的两行。访问记录把常用字段写成一行可读的摘要，原文只在详情里；
+// 其余记录用正文里的说明文字，没有时列出前几个字段，不把整段 JSON 放进列表。
+function brief(e: LogEntry, relay?: LogEntry): { title: string; sub: string } {
+  const d = body(e);
+  const a = t.logs.access;
+  const hasBytes = num(d.bytes_in) !== undefined || num(d.bytes_out) !== undefined;
+  const bytes = (fmt: (a: string, b: string) => string) => hasBytes ? fmt(fmtBytes(num(d.bytes_in) ?? 0), fmtBytes(num(d.bytes_out) ?? 0)) : "";
+  if (e.kind === "panel.http" || e.kind === "proxy.http") {
+    const panel = e.kind === "panel.http";
+    const host = str(relay && body(relay).host) || str(d.host);
+    const ms = panel ? num(d.duration_ms) : num(d.duration_seconds) !== undefined ? num(d.duration_seconds)! * 1000 : undefined;
+    const status = num(d.status);
+    return {
+      title: [str(d.method), panel ? str(d.path) : host].filter(Boolean).join(" ") || e.kind,
+      sub: [status ? String(status) : d.interrupted === true ? a.interrupted : "", ms !== undefined ? fmtMs(ms) : "", bytes(a.httpBytes), str(d.client_ip) || hostOf(str(d.remote)), panel ? host : e.object].filter(Boolean).join(" · "),
+    };
+  }
+  if (e.kind === "proxy.l4.open" || e.kind === "proxy.l4.close") {
+    const proto = str(d.protocol).toUpperCase();
+    const seconds = num(d.duration_seconds);
+    const close = e.kind === "proxy.l4.close";
+    return {
+      title: close ? a.l4Close(proto) : a.l4Open(proto),
+      sub: [hostOf(str(d.remote)), close && seconds !== undefined ? fmtMs(seconds * 1000) : "", close ? bytes(a.l4Bytes) : "", str(d.error) || str(d.end_reason), e.object].filter(Boolean).join(" · "),
+    };
+  }
+  const text = d.message ?? d.msg ?? d.text ?? d.action ?? d.error ?? d.reason ?? d.value;
+  const fields = Object.entries(d).filter(([, v]) => isScalar(v) && v !== "").slice(0, 4).map(([k, v]) => `${k} ${v}`).join(" · ");
+  return { title: e.kind, sub: [typeof text === "string" ? text : isScalar(text) ? String(text) : !e.object ? fields : "", e.object].filter(Boolean).join(" · ") };
 }
 
 export function LogEntries() {
@@ -67,7 +99,10 @@ export function LogEntries() {
     enabled: !invalid && !tooOld && (!search.node || !nodes.isPending), retry: false, refetchOnWindowFocus: false,
   });
   const pages = logs.data?.pages ?? [];
-  const events = pages.flatMap((page) => page.entries);
+  const all = useMemo(() => pages.flatMap((page) => page.entries.map((entry) => ({ entry, kind: entry.kind, project: entry.project, time: entry.time && toDate(entry.time), data: entry.kind.endsWith(".http") ? body(entry) : {} }))), [pages]);
+  // 经域名访问面板的一次请求只显示面板那条，入口那条并进它的详情。
+  const relays = useMemo(() => new Map([...pairPanelRelays(all)].map(([p, r]) => [p.entry, r.entry])), [all]);
+  const events = useMemo(() => { const hidden = new Set(relays.values()); return all.map((x) => x.entry).filter((e) => !hidden.has(e)); }, [all, relays]);
   const state = pages.at(-1);
   const data = selected && body(selected);
   const nodeRecording = data?.recording && typeof data.recording === "object" && "id" in data.recording ? data.recording.id : undefined;
@@ -148,18 +183,18 @@ export function LogEntries() {
     {invalid && <Notice tone="danger">{t.logs.invalidTime}</Notice>}
     {tooOld && <Notice tone="warning">{t.logs.tooOld(sourceName)}</Notice>}
     {offline && !request.recentCopy && <Notice tone="warning" actions={<Button readOnlyOk variant="outline" onClick={() => navigate({ search: { ...search, copy: true, category: search.category || "audit" }, replace: true })}>{t.logs.useCopy}</Button>}>{t.logs.offlineHelp}</Notice>}
-    {!invalid && !tooOld && <LogCoverage key={revision} request={request} state={state} onOpen={(e, source) => { setSelected(e); setSelectedSource(source); setReplaying(false); }} />}
+    {!invalid && !tooOld && <LogCoverage key={revision} request={request} state={state} sourceName={sourceName} onOpen={(e, source) => { setSelected(e); setSelectedSource(source); setReplaying(false); }} />}
     {logs.error && <QueryError error={logs.error} onRetry={reset} />}
     {tooOld ? null : !invalid && logs.isPending ? <RowsSkeleton count={5} /> : state && <>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground"><span>{sourceName}</span><span>{t.logs.order}</span></div>
       {!events.length ? <EmptyRow action={<Button readOnlyOk variant="outline" onClick={() => navigate({ search: {}, replace: true })}>{t.audit.clearFilters}</Button>}>{t.logs.empty}</EmptyRow> : <Table compact className="table-fixed">
         <thead><tr><Th className="md:w-1/2">{t.logs.event}</Th><Th className="hidden w-28 lg:table-cell">{t.audit.detail.category}</Th><Th className="hidden w-32 xl:table-cell">{t.audit.detail.project}</Th><Th className="hidden md:table-cell">{t.audit.detail.time}</Th></tr></thead>
         <tbody>{events.map((entry) => {
           const open = () => { setSelected(entry); setSelectedSource(state.source); setReplaying(false); };
+          const { title, sub } = brief(entry, relays.get(entry));
           return <tr key={String(entry.seq)} className="cursor-pointer" onClick={open}>
             <Td className="align-top"><button type="button" className="block w-full rounded-sm py-1 text-left outline-none focus-ring" onClick={(event) => { event.stopPropagation(); open(); }}>
-              <span className="flex min-w-0 items-center gap-2 leading-5"><span className="truncate">{entry.kind}</span>{body(entry).history_complete === false && <Status tone="warning">{t.logs.gap}</Status>}</span>
-              <span className="block truncate text-[13px] leading-5 text-muted-foreground">{summary(entry) || "—"}</span>
+              <span className="flex min-w-0 items-center gap-2 leading-5"><span className="truncate" title={entry.kind}>{title}</span>{body(entry).history_complete === false && <Status tone="warning">{t.logs.gap}</Status>}</span>
+              <span className="block truncate text-[13px] leading-5 text-muted-foreground" title={sub}>{sub || "—"}</span>
               <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 wrap-anywhere text-muted-foreground xl:hidden"><span className="lg:hidden">{categoryName(entry.category)}</span>{entry.project && <span>{projectName(entry.project)}</span>}<span className="tabular-nums md:hidden">{formatDateTime(toDate(entry.time))}</span></span>
             </button></Td>
             <Td className="hidden pt-2 align-top text-muted-foreground lg:table-cell">{categoryName(entry.category)}</Td>
@@ -168,10 +203,7 @@ export function LogEntries() {
           </tr>;
         })}</tbody>
       </Table>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {logs.hasNextPage && <Button readOnlyOk variant="ghost" className="-ml-3" disabled={logs.isFetchingNextPage} onClick={() => logs.fetchNextPage()}>{logs.isFetchingNextPage && <Spinner />}{t.audit.more}</Button>}
-        <p className="min-w-0 wrap-anywhere text-[13px] text-muted-foreground">{t.logs.watermark(state.source, String(state.latestSeq))}</p>
-      </div>
+      {logs.hasNextPage && <div><Button readOnlyOk variant="ghost" className="-ml-3" disabled={logs.isFetchingNextPage} onClick={() => logs.fetchNextPage()}>{logs.isFetchingNextPage && <Spinner />}{t.audit.more}</Button></div>}
     </>}
     <Sheet open={!!selected} onOpenChange={(open) => { if (!open) { setSelected(undefined); setReplaying(false); } }}><SheetContent closeLabel={t.common.actions.close}>
       <SheetHeader><SheetTitle>{t.logs.detail}</SheetTitle><SheetDescription>{selected ? formatDateTime(toDate(selected.time)) : " "}</SheetDescription></SheetHeader>
@@ -182,6 +214,7 @@ export function LogEntries() {
         {typeof recording === "string" && recording && <div><Button readOnlyOk variant="outline" onClick={() => setReplaying(true)}><Play />{t.audit.replay.button}</Button><RecordingDialog id={recording} open={replaying} onClose={() => setReplaying(false)} /></div>}
         {nodeRecording && !recording && <Notice tone="warning">{t.logs.recordingNodeHelp}</Notice>}
         <div className="grid gap-2"><h3 className="text-sm font-medium">{t.logs.payload}</h3><CodeBlock className="max-h-80 overflow-auto">{JSON.stringify(body(selected), null, 2)}</CodeBlock></div>
+        {relays.get(selected) && <div className="grid gap-2"><h3 className="flex items-center gap-1 text-sm font-medium">{t.logs.access.relay}<HelpTip>{t.logs.access.relayHelp}</HelpTip></h3><CodeBlock className="max-h-80 overflow-auto">{JSON.stringify(body(relays.get(selected)!), null, 2)}</CodeBlock></div>}
       </>}</SheetBody>
     </SheetContent></Sheet>
   </div>;
@@ -193,9 +226,10 @@ function MetricsMigration({ request, online }: { request: Request; online: boole
   const status = useQuery({
     queryKey: ["log-migrations", request.nodeId, request.panelLocal],
     queryFn: ({ signal }) => logClient.queryNodeLogs({ nodeId: request.nodeId, panelLocal: request.panelLocal, query: { limit: 1, migrationsOnly: true } }, { signal }),
-    enabled, refetchInterval: 2000, retry: false, refetchOnWindowFocus: false, gcTime: 0,
+    // 迁移、清理都完成以后只偶尔再看一眼，不再每 2 秒查一次。
+    enabled, refetchInterval: (q) => q.state.data && q.state.data.migrations.every((item) => item.phase === "complete") ? 60_000 : 2000, retry: false, refetchOnWindowFocus: false, gcTime: 0,
   });
-  if (request.recentCopy) return <Notice>{t.logs.migration.copyHelp}</Notice>;
+  // 近期副本没有实时迁移状态；上面「近期副本」的警告已经说明它不完整，这里不再多一条。
   if (!enabled) return null;
   if (status.isError) return <Notice tone="warning" title={t.logs.migration.title}>{t.logs.migration.unavailable}<span className="block wrap-anywhere">{errorMessage(status.error)}</span></Notice>;
   const cleanups = (status.data?.migrations ?? []).filter((item) => item.id in t.logs.cleanup.targets && item.phase !== "complete");
@@ -208,14 +242,14 @@ function MetricsMigration({ request, online }: { request: Request; online: boole
     <span className="inline-flex max-w-full items-center gap-2">{verify.phase !== "failed" && <Spinner className="shrink-0" />}{verify.phase === "failed" ? t.logs.cleanup.verifyFailed : t.logs.cleanup.verifying}</span>
     {verify.phase === "failed" && <span className="block whitespace-pre-wrap wrap-anywhere">{verify.error || t.logs.migration.unknownError}</span>}
   </Notice>);
+  // 迁移完成后不再提示，只在进行中或失败时显示。
   const migration = status.data?.migrations?.find((item) => item.id === "metrics");
   if (!migration) return cleanupNotices.length ? <>{cleanupNotices}</> : null;
   const { phase, completed, total, error } = migration;
-  if (phase !== "pending" && phase !== "copying" && phase !== "cleanup" && phase !== "complete" && phase !== "failed") return null;
+  if (phase !== "pending" && phase !== "copying" && phase !== "cleanup" && phase !== "failed") return cleanupNotices.length ? <>{cleanupNotices}</> : null;
   const failed = phase === "failed";
-  const complete = phase === "complete";
-  const running = !failed && !complete;
-  return <><Notice tone={failed ? "danger" : complete ? "success" : "info"} title={<span className="inline-flex items-center gap-1">{t.logs.migration.title}<HelpTip>{t.logs.migration.scope}</HelpTip></span>}>
+  const running = !failed;
+  return <><Notice tone={failed ? "danger" : "info"} title={<span className="inline-flex items-center gap-1">{t.logs.migration.title}<HelpTip>{t.logs.migration.scope}</HelpTip></span>}>
     <span className="inline-flex max-w-full items-center gap-2">{running && <Spinner className="shrink-0" />}{t.logs.migration.phases[phase]}</span>
     {phase === "copying" && <span className="block tabular-nums wrap-anywhere">{total > 0n ? t.logs.migration.progress(String(completed), String(total), String(completed * 100n / total)) : t.logs.migration.copied(String(completed))}</span>}
     {running && <span className="block">{t.logs.migration.background}</span>}
@@ -259,7 +293,8 @@ function useRecentGaps(request: Request) {
   });
 }
 
-function LogCoverage({ request, state, onOpen }: { request: Request; state?: LogPage; onOpen: (entry: LogEntry, source: string) => void }) {
+// LogCoverage：列表上方一行写来源和顺序，右边是「查看采集信息」；只有确实有缺口或读的是近期副本时才多一条警告。
+function LogCoverage({ request, state, sourceName, onOpen }: { request: Request; state?: LogPage; sourceName: string; onOpen: (entry: LogEntry, source: string) => void }) {
   // These queries stay mounted even while the explanation is collapsed, so gaps
   // still surface immediately and are never hidden by the main list's filters.
   const runtime = useGapEvidence(request, "runtime");
@@ -274,14 +309,19 @@ function LogCoverage({ request, state, onOpen }: { request: Request; state?: Log
   const { issues, truncated, warn } = gapNotice(recent.data, lost);
   const issueText = truncated ? t.logs.coverageIssuesAtLeast(issues) : warn ? t.logs.coverageIssues(issues) : "";
   return <div className="grid gap-2">
-    <Notice tone={warn || request.recentCopy ? "warning" : "neutral"} title={<span className="inline-flex items-center gap-1">{request.recentCopy ? t.logs.copy : warn ? t.logs.gap : t.logs.gaps}<HelpTip>{t.logs.coverage}</HelpTip></span>} actions={<Button readOnlyOk variant="ghost" className="-mr-3" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? t.logs.hideCoverage : t.logs.showCoverage}</Button>}>
-      {request.recentCopy ? <>{t.logs.copySummary}{warn && <> {issueText}</>}</> : warn ? issueText : t.logs.coverageSummary}
-    </Notice>
+    {(warn || request.recentCopy) && <Notice tone="warning" title={request.recentCopy ? t.logs.copy : t.logs.gap}>
+      {request.recentCopy ? <>{t.logs.copySummary}{warn && <> {issueText}</>}</> : issueText}
+    </Notice>}
+    <div className="flex flex-wrap items-center justify-between gap-x-2 text-[13px] text-muted-foreground">
+      <span className="inline-flex min-w-0 items-center gap-1">{sourceName} · {t.logs.order}<HelpTip>{t.logs.coverage}</HelpTip></span>
+      <Button readOnlyOk variant="ghost" className="-mr-3 text-[13px] text-muted-foreground" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? t.logs.hideCoverage : t.logs.showCoverage}</Button>
+    </div>
     {recent.error && <QueryError error={recent.error} onRetry={() => recent.refetch()} />}
     {evidence.map(({ category, result }) => result.error && <QueryError key={category} error={result.error} onRetry={() => result.refetch()} />)}
     <Collapse open={open}>
       <div className="grid gap-4 pt-2">
         <p className="text-muted-foreground">{request.recentCopy ? t.logs.copyHelp : t.logs.coverage}</p>
+        {state && <p className="wrap-anywhere text-muted-foreground">{t.logs.watermark(state.source, String(state.latestSeq))}</p>}
         {state?.writeFailures.length ? state.writeFailures.map((f) => <Notice key={f.category} tone={f.lost > 0n ? "danger" : "warning"}>
           {f.lost > 0n ? t.logs.writeLost(categoryName(f.category), String(f.failed), String(f.lost)) : t.logs.writeRetried(categoryName(f.category), String(f.failed))}
           {f.lastTime && <> {t.logs.writeLast(formatDateTime(toDate(f.lastTime)) ?? "", f.lastError)}</>}
