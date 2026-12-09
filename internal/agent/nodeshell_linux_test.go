@@ -203,6 +203,12 @@ func TestShellCloseLikeSSH(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := readUntil(t, s, "STARTED")
+		// 等 shell 回到提示符（readline 开始读输入时打开括号粘贴 \x1b[?2004h）再断开，和人断开时一样。
+		// bash 刚执行完命令、还在跑 PROMPT_COMMAND 时被挂断，会来不及挂断后台任务：纯 bash 在 PTY 里关掉主端也是这样，
+		// 和 Nagi 无关，systemd 的 OSC 3008 提示符钩子（Ubuntu 26.04）让这段时间变长，测试紧接着断开就会撞上。
+		if i := strings.Index(out, "STARTED\r\n"); i < 0 || !strings.Contains(out[i:], "\x1b[?2004h") {
+			out += readUntil(t, s, "\x1b[?2004h")
+		}
 		s.Close()
 		select {
 		case <-s.done:
