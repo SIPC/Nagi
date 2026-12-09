@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/logstore"
 	"github.com/SIPC/nagi/internal/pkg/mesh"
@@ -166,6 +169,87 @@ func (a *API) logConnection(nodeID string) (*grpc.ClientConn, error) {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
 	return cc, nil
+}
+
+// copiedNodeMetrics answers a chart query for an offline node from the metric
+// samples in the panel's recent copy of its logs (at most 24 hours, one point
+// per metrics_every_seconds), so its history before going offline stays
+// visible. ok is false when the panel has no copy of this node's metrics.
+func (a *API) copiedNodeMetrics(ctx context.Context, nodeID string, q *nagiv1.QueryMetricsRequest) (out *nagiv1.QueryMetricsResponse, ok bool, err error) {
+	for _, ts := range []*timestamppb.Timestamp{q.GetFrom(), q.GetTo()} {
+		if ts != nil && ts.CheckValid() != nil {
+			return nil, true, connect.NewError(connect.CodeInvalidArgument, i18n.New("无效的统计时间范围或聚合步长"))
+		}
+	}
+	to := time.Now()
+	if q.GetTo() != nil {
+		to = q.GetTo().AsTime()
+	}
+	from := to.Add(-time.Hour)
+	if q.GetFrom() != nil {
+		from = q.GetFrom().AsTime()
+	}
+	if !from.Before(to) || q.GetStep() < 0 || q.GetStep() > int64((30*24*time.Hour)/time.Second) {
+		return nil, true, connect.NewError(connect.CodeInvalidArgument, i18n.New("无效的统计时间范围或聚合步长"))
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	data := map[string][]metrics.Point{}
+	res := metrics.Interval
+	source := ""
+	// Search skips chunks without any series under the prefix before they are decoded.
+	f := logstore.Filter{Category: logstore.Metrics, KindPrefix: "sample", Search: q.GetPrefix(), From: from, To: to, Limit: 1000}
+	for {
+		// One page per lock: a long read must not hold up copies arriving from online nodes.
+		p, _, err := a.Nodes.LogCopies.Read(ctx, nodeID, source, f)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, true, connect.NewError(connect.CodeUnavailable, err)
+		}
+		source = p.State.Source
+		for _, e := range p.Events {
+			if e.Kind != "sample" {
+				continue
+			}
+			var s struct {
+				Interval int `json:"interval_seconds"`
+				Values   []struct {
+					Series string  `json:"series"`
+					Value  float64 `json:"value"`
+				} `json:"values"`
+			}
+			if raw, _ := e.Data.(json.RawMessage); json.Unmarshal(raw, &s) != nil {
+				continue
+			}
+			res = max(res, time.Duration(s.Interval)*time.Second)
+			for _, v := range s.Values {
+				if strings.HasPrefix(v.Series, q.GetPrefix()) {
+					data[v.Series] = append(data[v.Series], metrics.Point{Time: e.Time.Truncate(time.Second), Value: v.Value})
+				}
+			}
+		}
+		if !p.More || len(p.Events) == 0 {
+			break
+		}
+		f.After = p.Next
+	}
+	for _, points := range data {
+		sort.SliceStable(points, func(i, j int) bool { return points[i].Time.Before(points[j].Time) })
+	}
+	data = metrics.Aggregate(data, time.Duration(q.GetStep())*time.Second, metrics.Window{Res: res, From: from, To: to})
+	out = &nagiv1.QueryMetricsResponse{}
+	for name, points := range data {
+		ser := &nagiv1.MetricSeries{Name: name}
+		for _, p := range points {
+			ser.Times = append(ser.Times, p.Time.Unix())
+			ser.Values = append(ser.Values, p.Value)
+		}
+		out.Series = append(out.Series, ser)
+	}
+	sort.Slice(out.Series, func(i, j int) bool { return out.Series[i].Name < out.Series[j].Name })
+	return out, true, nil
 }
 
 func (a *API) queryNodeMetrics(ctx context.Context, nodeID string, q *nagiv1.QueryMetricsRequest) (*nagiv1.QueryMetricsResponse, error) {

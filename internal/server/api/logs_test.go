@@ -17,6 +17,7 @@ import (
 	"github.com/SIPC/nagi/internal/server/standby"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestNodeLogQueryRequiresAdminAndNeverHidesMeshFailure(t *testing.T) {
@@ -146,5 +147,62 @@ func TestLogErrorOnlyTreatsUnimplementedAsOutdated(t *testing.T) {
 	err = a.logError("n2", status.Error(codes.Unavailable, "connection refused"))
 	if connect.CodeOf(err) != connect.CodeUnavailable || strings.Contains(err.Error(), "版本过旧") {
 		t.Fatalf("新节点的 mesh 错误不能说成版本过旧：%v", err)
+	}
+}
+
+// 离线节点的图表历史读面板近期副本里的指标样本，按前缀筛选、按步长合并；没有副本时照旧报离线。
+func TestOfflineNodeMetricsFromRecentCopy(t *testing.T) {
+	h := newAuditHarness(t)
+	h.a.Nodes = nodes.NewRegistry(h.a.Q, h.a.Log, h.a.Sealer, nil)
+	logs, err := logstore.Open(t.Context(), filepath.Join(t.TempDir(), "logs.db"), 32<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+	copies, err := logs.OpenCopies(t.Context(), logstore.Config{RecentCapacityMiB: 16, RecentHours: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copies.Close()
+	h.a.Nodes.LogCopies = copies
+	// 两次采样相隔一分钟，各自是数据块加结束标记，和节点 CaptureMetrics 发来的一样。
+	t0 := time.Now().Add(-10 * time.Minute).Truncate(2 * time.Minute)
+	sample := func(seq int64, at time.Time, cpu float64) []logstore.Event {
+		return []logstore.Event{
+			{Seq: seq, Time: at, Category: logstore.Metrics, Kind: "sample", Data: map[string]any{"interval_seconds": 60, "values": []map[string]any{{"series": "node:cpu", "value": cpu}, {"series": "c:p1/web/web:cpu", "value": 99}}}},
+			{Seq: seq + 1, Time: at, Category: logstore.Metrics, Kind: "sample.end", Data: map[string]any{"interval_seconds": 60, "points": 2, "chunks": 1}},
+		}
+	}
+	events := append(sample(1, t0, 10), sample(3, t0.Add(time.Minute), 30)...)
+	if _, err := copies.Receive(t.Context(), "offline-node", logstore.CopyBatch{Source: "s", Category: logstore.Metrics, Through: 4, Events: events}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.a.Auth.CreateUser(t.Context(), "admin", "password-for-metrics", auth.AdminRoleID); err != nil {
+		t.Fatal(err)
+	}
+	jar, _ := cookiejar.New(nil)
+	hc := *h.srv.Client()
+	hc.Jar = jar
+	if _, err := nagiv1connect.NewAuthServiceClient(&hc, h.srv.URL).Login(t.Context(), connect.NewRequest(&nagiv1.LoginRequest{Username: "admin", Password: "password-for-metrics"})); err != nil {
+		t.Fatal(err)
+	}
+	nc := nagiv1connect.NewNodeServiceClient(&hc, h.srv.URL)
+	from := timestamppb.New(t0.Add(-time.Hour))
+	raw, err := nc.QueryNodeMetrics(t.Context(), connect.NewRequest(&nagiv1.QueryNodeMetricsRequest{NodeId: "offline-node", Prefix: "node:", From: from}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := raw.Msg.GetSeries(); len(s) != 1 || s[0].GetName() != "node:cpu" || len(s[0].GetValues()) != 2 || s[0].GetValues()[0] != 10 || s[0].GetValues()[1] != 30 || s[0].GetTimes()[1] != t0.Add(time.Minute).Unix() {
+		t.Fatalf("raw history: %v", s)
+	}
+	merged, err := nc.QueryNodeMetrics(t.Context(), connect.NewRequest(&nagiv1.QueryNodeMetricsRequest{NodeId: "offline-node", Prefix: "node:", From: from, Step: 120}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := merged.Msg.GetSeries(); len(s) != 1 || len(s[0].GetValues()) != 1 || s[0].GetValues()[0] != 20 || s[0].GetTimes()[0] != t0.Unix() {
+		t.Fatalf("aggregated history: %v", s)
+	}
+	if _, err := nc.QueryNodeMetrics(t.Context(), connect.NewRequest(&nagiv1.QueryNodeMetricsRequest{NodeId: "never-copied", Prefix: "node:", From: from})); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("node without a copy should still report offline: %v", err)
 	}
 }

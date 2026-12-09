@@ -119,7 +119,8 @@ export default {
   pendingAddress: "Source address",
   offlineTitle: "Node offline",
   noContainers: "No containers",
-  offlineNotice: "Only the container list is available while the node is offline.",
+  offlineNotice: "Only the container list and metric history are available while the node is offline.",
+  offlineMetrics: (lastSeen) => `The node is offline (${lastSeen}). This is what the panel saved before it went offline: only data received in the last 24 hours, one point per minute. The full history comes back when the node reconnects.`,
   channelHelp: "The stable channel upgrades only to stable releases. The pre-release channel can also upgrade to pre-releases; while the panel runs a pre-release, only nodes on the pre-release channel can be upgraded.",
   channelPanelPre: "The panel runs a pre-release, so this node won't be upgraded to it.",
   upgrade: {
