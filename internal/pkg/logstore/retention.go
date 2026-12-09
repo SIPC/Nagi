@@ -3,6 +3,7 @@ package logstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
@@ -23,7 +24,9 @@ const expireBatch = 20000
 // before. Walking the whole category each time read gigabytes on a large store
 // (7 s with a cold cache), past the callers' deadlines. A long walk, such as
 // the first one on an old store, is split into short steps; later calls do the
-// rest.
+// rest. A record received at or after before (the clock went back after it was
+// written) does not hold the walk back: its sequence number is kept in log_meta
+// and checked again on each call until it expires.
 func (s *Store) ExpireObject(ctx context.Context, category, object string, before time.Time) error {
 	if err := s.lock(ctx); err != nil {
 		return err
@@ -37,55 +40,149 @@ func (s *Store) ExpireObject(ctx context.Context, category, object string, befor
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	if err := s.expireLater(ctx, category, object, before, key); err != nil {
+		return err
+	}
 	bound, err := s.lastReceivedBefore(ctx, before)
 	if err != nil {
 		return err
 	}
 	stop := time.Now().Add(cleanupStep)
-	for from < bound {
+	for from < bound && time.Now().Before(stop) {
 		to := min(from+expireBatch, bound)
-		next, err := s.expireRange(ctx, category, object, before, from, to, key)
-		if err != nil {
+		if err := s.expireRange(ctx, category, object, before, from, to, key); err != nil {
 			return err
 		}
-		if next < to || time.Now().After(stop) {
-			return nil
-		}
-		from = next
+		from = to
 	}
 	return nil
 }
 
-// expireRange expires the object's records in (from, to] and returns how far
-// the walk got: a record received at or after before (the clock went back)
-// stops it there, so it is checked again next time instead of being skipped.
-func (s *Store) expireRange(ctx context.Context, category, object string, before time.Time, from, to int64, key string) (int64, error) {
+// maxLater bounds the records received "in the future" an owner remembers.
+// Past it the oldest are forgotten and left to the capacity cleanup.
+const maxLater = 1000
+
+// laterKey holds the sequence numbers of records the walk passed although they
+// were not expired yet, received at or after the cutoff of that walk.
+func laterKey(key string) string { return key + ":later" }
+
+func (s *Store) loadLater(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, key string) ([]int64, error) {
+	var v string
+	err := q.QueryRowContext(ctx, `SELECT value FROM log_meta WHERE key=?`, laterKey(key)).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var seqs []int64
+	if err := json.Unmarshal([]byte(v), &seqs); err != nil {
+		return nil, nil // unreadable: start over; the records stay until capacity cleanup
+	}
+	return seqs, nil
+}
+
+func saveLater(ctx context.Context, tx *sql.Tx, key string, seqs []int64) error {
+	if len(seqs) > maxLater {
+		seqs = seqs[len(seqs)-maxLater:]
+	}
+	b, _ := json.Marshal(seqs)
+	_, err := tx.ExecContext(ctx, `INSERT INTO log_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, laterKey(key), string(b))
+	return err
+}
+
+// expireLater expires the remembered records that are now older than before
+// and forgets those that are gone.
+func (s *Store) expireLater(ctx context.Context, category, object string, before time.Time, key string) error {
+	seqs, err := s.loadLater(ctx, s.db, key)
+	if err != nil || len(seqs) == 0 {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO log_pruned(category,first_seq,last_seq,count)
-		SELECT category,min(seq),max(seq),count(*) FROM log_events WHERE category=? AND seq>? AND seq<=? AND object=? AND received_ns<? GROUP BY category
-		ON CONFLICT(category) DO UPDATE SET first_seq=min(first_seq,excluded.first_seq),last_seq=max(last_seq,excluded.last_seq),count=count+excluded.count`, category, from, to, object, before.UnixNano())
+	var keep []int64
+	for _, seq := range seqs {
+		var received int64
+		err := tx.QueryRowContext(ctx, `SELECT received_ns FROM log_events WHERE seq=? AND category=? AND object=?`, seq, category, object).Scan(&received)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if received >= before.UnixNano() {
+			keep = append(keep, seq)
+			continue
+		}
+		if err := pruneSeqs(ctx, tx, category, `seq=?`, seq); err != nil {
+			return err
+		}
+	}
+	if err := saveLater(ctx, tx, key, keep); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// pruneSeqs deletes the matching records and adds them to the category's
+// pruning envelope.
+func pruneSeqs(ctx context.Context, tx *sql.Tx, category, where string, args ...any) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO log_pruned(category,first_seq,last_seq,count)
+		SELECT category,min(seq),max(seq),count(*) FROM log_events WHERE category=? AND `+where+` GROUP BY category
+		ON CONFLICT(category) DO UPDATE SET first_seq=min(first_seq,excluded.first_seq),last_seq=max(last_seq,excluded.last_seq),count=count+excluded.count`, append([]any{category}, args...)...)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM log_events WHERE category=? AND seq>? AND seq<=? AND object=? AND received_ns<?`, category, from, to, object, before.UnixNano()); err != nil {
-		return 0, err
+	_, err = tx.ExecContext(ctx, `DELETE FROM log_events WHERE category=? AND `+where, append([]any{category}, args...)...)
+	return err
+}
+
+// expireRange expires the object's records in (from, to] that were received
+// before before, remembers the ones that were not (see laterKey), and moves the
+// walk to to.
+func (s *Store) expireRange(ctx context.Context, category, object string, before time.Time, from, to int64, key string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
 	}
-	var kept sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT min(seq) FROM log_events WHERE category=? AND seq>? AND seq<=? AND object=?`, category, from, to, object).Scan(&kept); err != nil {
-		return 0, err
+	defer tx.Rollback()
+	if err := pruneSeqs(ctx, tx, category, `seq>? AND seq<=? AND object=? AND received_ns<?`, from, to, object, before.UnixNano()); err != nil {
+		return err
 	}
-	next := to
-	if kept.Valid {
-		next = kept.Int64 - 1
+	rows, err := tx.QueryContext(ctx, `SELECT seq FROM log_events WHERE category=? AND seq>? AND seq<=? AND object=? ORDER BY seq`, category, from, to, object)
+	if err != nil {
+		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO log_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, strconv.FormatInt(next, 10)); err != nil {
-		return 0, err
+	var later []int64
+	for rows.Next() {
+		var seq int64
+		if err := rows.Scan(&seq); err != nil {
+			rows.Close()
+			return err
+		}
+		later = append(later, seq)
 	}
-	return next, tx.Commit()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	if len(later) > 0 {
+		seqs, err := s.loadLater(ctx, tx, key)
+		if err != nil {
+			return err
+		}
+		if err := saveLater(ctx, tx, key, append(seqs, later...)); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO log_meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, strconv.FormatInt(to, 10)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // lastReceivedBefore finds the last sequence number received before t by
