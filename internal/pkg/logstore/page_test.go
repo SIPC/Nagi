@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -358,6 +359,154 @@ func TestTimeWindowPagesMatchEveryRecordInWindow(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Fatalf("%s newest=%v: got %d records, want %d", c.name, newest, len(got), len(want))
 			}
+		}
+	}
+}
+
+// A project filter returns exactly the project's records before, during and
+// after the background backfill of log_projects, in both directions and
+// across pages; records written meanwhile are found too.
+func TestProjectFilterMatchesBeforeDuringAndAfterBackfill(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logs.db")
+	s := openStore(t, path, 64<<20)
+	s.Close()
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 60000 records from before the index existed, every one in project
+	// p<i%7> except every 11th (no project), so every backfill batch edge holds
+	// a project record; drop the index so it is rebuilt on open.
+	_, err = d.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60000)
+		INSERT INTO log_events(time_ns,received_ns,category,priority,kind,project,object,data)
+		SELECT i*1000000000, i*1000000000, CASE WHEN i%2=0 THEN 'runtime' ELSE 'task' END, 0, 'k',
+		CASE WHEN i%11!=0 THEN 'p' || (i%7) ELSE '' END, '', '{}' FROM n;
+		DROP TABLE log_projects; DELETE FROM log_meta WHERE key='projects_from'`)
+	if err = errors.Join(err, d.Close()); err != nil {
+		t.Fatal(err)
+	}
+	want := func(project, category string, from, to int64) []int64 {
+		var out []int64
+		for i := int64(1); i <= 60000; i++ {
+			if i%11 != 0 && "p"+strconv.FormatInt(i%7, 10) == project && (category == "" || (i%2 == 0) == (category == logstore.Runtime)) && (from == 0 || i >= from) && (to == 0 || i < to) {
+				out = append(out, i)
+			}
+		}
+		return out
+	}
+	check := func(s *logstore.Store, extra []int64) {
+		t.Helper()
+		for _, c := range []struct {
+			project, category string
+			from, to          int64
+		}{{"p3", "", 0, 0}, {"p3", logstore.Runtime, 0, 0}, {"p5", "", 20000, 21000}, {"p0", "", 0, 9000}, {"nope", "", 0, 0}} {
+			w := want(c.project, c.category, c.from, c.to)
+			if c == (struct {
+				project, category string
+				from, to          int64
+			}{project: "p3"}) {
+				w = append(w, extra...) // the new records are p3 task records with today's time
+			}
+			for _, newest := range []bool{false, true} {
+				f := logstore.Filter{Project: c.project, Category: c.category, NewestFirst: newest, Limit: 1000}
+				if c.from != 0 {
+					f.From = time.Unix(c.from, 0)
+				}
+				if c.to != 0 {
+					f.To = time.Unix(c.to, 0)
+				}
+				var got []int64
+				for pages := 0; ; pages++ {
+					p, err := s.ReadPage(t.Context(), f)
+					if err != nil || pages > 100 {
+						t.Fatalf("%+v: %v", c, err)
+					}
+					for _, e := range p.Events {
+						if e.Project != c.project {
+							t.Fatalf("%+v: got project %q", c, e.Project)
+						}
+						got = append(got, e.Seq)
+					}
+					if !p.More {
+						break
+					}
+					f.After = p.Next
+				}
+				if newest {
+					slices.Reverse(got)
+				}
+				if !slices.Equal(got, w) {
+					t.Fatalf("%+v newest=%v: got %d records, want %d", c, newest, len(got), len(w))
+				}
+			}
+		}
+	}
+	s = openStore(t, path, 64<<20)
+	check(s, nil) // the backfill may be anywhere here
+	// New records are indexed by the trigger; deletions leave the index.
+	var extra []int64
+	for range 3 {
+		record(t, s, logstore.Event{Category: logstore.Task, Kind: "k", Project: "p3"})
+	}
+	last := query(t, s, logstore.Filter{NewestFirst: true, Limit: 3})
+	for _, e := range last {
+		extra = append([]int64{e.Seq}, extra...)
+	}
+	check(s, extra)
+	deadline := time.Now().Add(10 * time.Second)
+	for !logstore.ProjectsIndexed(t, s) {
+		if time.Now().After(deadline) {
+			t.Fatal("backfill did not finish")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	check(s, extra)
+	// An interrupted backfill resumes after reopening.
+	s.Close()
+	s = openStore(t, path, 64<<20)
+	check(s, extra)
+}
+
+// Records an older version writes or deletes after this version created
+// log_projects (it keeps the table and its triggers) are still found by a
+// project filter when this version opens the store again.
+func TestProjectIndexFollowsOlderVersionWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logs.db")
+	s := openStore(t, path, 64<<20)
+	for i := range 30 {
+		record(t, s, logstore.Event{Category: logstore.Task, Kind: "new", Project: "p" + strconv.Itoa(i%3), Data: "x"})
+	}
+	for !logstore.ProjectsIndexed(t, s) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	s.Close()
+	// What pre.4 does on its own connection: plain inserts and deletes on
+	// log_events, no knowledge of log_projects.
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.Exec(`INSERT INTO log_events(time_ns,received_ns,category,priority,kind,project,object,data)
+		VALUES (1,1,'task',3,'old','p1','','{}'), (2,2,'task',3,'old','p2','','{}');
+		DELETE FROM log_events WHERE seq IN (2, 5)`)
+	if err = errors.Join(err, d.Close()); err != nil {
+		t.Fatal(err)
+	}
+	s = openStore(t, path, 64<<20)
+	all := query(t, s, logstore.Filter{Limit: 1000})
+	for _, p := range []string{"p0", "p1", "p2"} {
+		var want []int64
+		for _, e := range all {
+			if e.Project == p {
+				want = append(want, e.Seq)
+			}
+		}
+		var got []int64
+		for _, e := range query(t, s, logstore.Filter{Project: p, Limit: 1000}) {
+			got = append(got, e.Seq)
+		}
+		if len(want) == 0 || !slices.Equal(got, want) {
+			t.Fatalf("%s: got %v, want %v", p, got, want)
 		}
 	}
 }

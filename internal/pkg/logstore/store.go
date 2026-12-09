@@ -176,6 +176,9 @@ type Store struct {
 	// pruneRate is the time per record (ns) the last journal prune batch
 	// took; it sizes the background cleanup's batches (batchFor).
 	pruneRate atomic.Int64
+	// backfillRate is the time per sequence number (ns) the last
+	// log_projects backfill batch took (see backfillStep).
+	backfillRate atomic.Int64
 	// cleanup wakes cleanupLoop once a write reaches the cleanup line.
 	cleanup     chan struct{}
 	cleanupOnce sync.Once
@@ -270,6 +273,12 @@ func open(ctx context.Context, path string, budget int64, pruneOnOpen bool) (*St
 	if err := indexGaps(ctx, d); err != nil {
 		return fail(err)
 	}
+	// recent.db (pruneOnOpen false) is read through copy_origins, not by project.
+	if pruneOnOpen {
+		if err := indexProjects(ctx, d); err != nil {
+			return fail(err)
+		}
+	}
 	var source [16]byte
 	if _, err := rand.Read(source[:]); err != nil {
 		return fail(err)
@@ -305,6 +314,9 @@ func open(ctx context.Context, path string, budget int64, pruneOnOpen bool) (*St
 	}
 	if _, err := d.ExecContext(ctx, fmt.Sprintf("PRAGMA max_page_count = %d", s.dbLimit/pageSize)); err != nil {
 		return fail(err)
+	}
+	if pruneOnOpen {
+		go s.backfillProjects()
 	}
 	return s, nil
 }
@@ -875,55 +887,75 @@ func (s *Store) query(ctx context.Context, f Filter) ([]Event, error) {
 	if f.Limit == 0 {
 		f.Limit = 100
 	}
-	where, args := []string{"seq > ?"}, []any{f.After}
-	order := "seq"
+	// seq is the column cursors and bounds apply to: with the project index
+	// it is log_projects' (equal to the record's), so the walk uses its key order.
+	from, seq := "log_events e", "seq"
+	if f.Project != "" {
+		indexed, err := s.projectsIndexed(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if indexed {
+			// Walk the project's records in seq order on log_projects instead
+			// of every record of the window (see log_projects).
+			from, seq = "log_projects p CROSS JOIN log_events e ON e.seq=p.seq", "p.seq"
+		}
+	}
+	where, args := []string{seq + " > ?"}, []any{f.After}
+	order := seq
 	if f.NewestFirst {
-		order = "seq DESC"
+		order = seq + " DESC"
 		where, args = []string{"1=1"}, nil
 		if f.After > 0 {
-			where, args = []string{"seq < ?"}, []any{f.After}
+			where, args = []string{seq + " < ?"}, []any{f.After}
+		}
+	}
+	if seq != "seq" {
+		where, args = append(where, "p.project=?"), append(args, f.Project)
+		if f.Category != "" {
+			where, args = append(where, "p.category=?"), append(args, f.Category)
 		}
 	}
 	for _, v := range []struct{ col, value string }{{"category", f.Category}, {"project", f.Project}, {"object", f.Object}} {
 		if v.value != "" {
-			where, args = append(where, v.col+"=?"), append(args, v.value)
+			where, args = append(where, "e."+v.col+"=?"), append(args, v.value)
 		}
 	}
 	if !f.From.IsZero() {
-		where, args = append(where, "time_ns>=?"), append(args, f.From.UnixNano())
+		where, args = append(where, "e.time_ns>=?"), append(args, f.From.UnixNano())
 	}
 	if !f.To.IsZero() {
-		where, args = append(where, "time_ns<?"), append(args, f.To.UnixNano())
+		where, args = append(where, "e.time_ns<?"), append(args, f.To.UnixNano())
 	}
 	if f.Search != "" {
-		where = append(where, "instr(lower(kind || ' ' || project || ' ' || object || ' ' || CAST(data AS TEXT)),lower(?))>0")
+		where = append(where, "instr(lower(e.kind || ' ' || e.project || ' ' || e.object || ' ' || CAST(e.data AS TEXT)),lower(?))>0")
 		args = append(args, f.Search)
 		if gapSearch(f) {
-			where = append(where, "seq IN (SELECT seq FROM log_gaps)")
+			where = append(where, seq+" IN (SELECT seq FROM log_gaps)")
 		}
 	}
 	if f.KindPrefix != "" {
-		where = append(where, "substr(kind,1,length(?))=?")
+		where = append(where, "substr(e.kind,1,length(?))=?")
 		args = append(args, f.KindPrefix, f.KindPrefix)
 	}
 	if f.Live {
-		where = append(where, "seq NOT IN (SELECT seq FROM log_imported)")
+		where = append(where, seq+" NOT IN (SELECT seq FROM log_imported)")
 	}
 	if f.through > 0 {
-		where, args = append(where, "seq <= ?"), append(args, f.through)
+		where, args = append(where, seq+" <= ?"), append(args, f.through)
 	}
 	lo, hi, empty, err := s.timeSeqs(ctx, f)
 	if err != nil || empty {
 		return []Event{}, err
 	}
 	if lo > 0 {
-		where, args = append(where, "seq >= ?"), append(args, lo)
+		where, args = append(where, seq+" >= ?"), append(args, lo)
 	}
 	if hi > 0 {
-		where, args = append(where, "seq <= ?"), append(args, hi)
+		where, args = append(where, seq+" <= ?"), append(args, hi)
 	}
 	args = append(args, f.Limit)
-	rows, err := s.db.QueryContext(ctx, `SELECT seq,time_ns,received_ns,category,kind,project,object,data FROM log_events WHERE `+strings.Join(where, " AND ")+` ORDER BY `+order+` LIMIT ?`, args...)
+	rows, err := s.db.QueryContext(ctx, `SELECT e.seq,e.time_ns,e.received_ns,e.category,e.kind,e.project,e.object,e.data FROM `+from+` WHERE `+strings.Join(where, " AND ")+` ORDER BY `+order+` LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
