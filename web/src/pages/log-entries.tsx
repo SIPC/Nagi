@@ -1,11 +1,10 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { ListFilter, Play, RefreshCw, Search, X } from "lucide-react";
 import { Badge, Button, CodeBlock, Collapse, Dialog, DialogActions, EmptyRow, Field, FormBody, FormRow, HelpTip, Input, KeyValue, List, Notice, QueryError, Row, RowsSkeleton, Select, Spinner, Status, Table, Td, Th } from "@/components/ui";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { RecordingDialog } from "@/components/recording";
 import { errorMessage, logClient, nodeClient, projectClient, toDate } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 import type { LogEntry, LogPage, LogQuery, NodeLogQuery } from "@/gen/nagi/v1/logs_pb";
@@ -14,6 +13,9 @@ import { countRecentGaps, gapNotice, recentGapWindowMs } from "@/lib/log-gaps";
 import { pairPanelRelays } from "@/lib/log-access";
 import { fmtBytes, fmtMs } from "@/components/metrics";
 import { t } from "@/i18n";
+
+// 录制回放（asciinema-player）只在打开带录制的详情时下载，不进首屏脚本。
+const RecordingDialog = lazy(() => import("@/components/recording").then((m) => ({ default: m.RecordingDialog })));
 
 type Request = Pick<NodeLogQuery, "nodeId" | "panelLocal" | "recentCopy"> & { query: Pick<LogQuery, "category" | "kindPrefix" | "project" | "search" | "limit" | "from" | "to" | "newestFirst"> };
 const categories = ["audit", "access", "container", "task", "security", "alert", "runtime", "host", "metrics", "logstore"] as const;
@@ -211,7 +213,7 @@ export function LogEntries() {
         {body(selected).history_complete === false && <Notice tone="warning">{t.logs.gapHelp}</Notice>}
         {body(selected).truncated === true && <Notice tone="warning">{t.logs.truncated}</Notice>}
         <KeyValue items={[[t.logs.event, selected.kind], [t.logs.source, <span className="font-mono text-[13px]">{selectedSource}</span>], [t.logs.sequence, <span className="tabular-nums">{String(selected.seq)}</span>], [t.audit.detail.category, categoryName(selected.category)], [t.audit.detail.project, selected.project || "—"], [t.audit.detail.target, selected.object || "—"], [t.logs.received, <span className="tabular-nums">{formatDateTime(toDate(selected.received))}</span>]]} />
-        {typeof recording === "string" && recording && <div><Button readOnlyOk variant="outline" onClick={() => setReplaying(true)}><Play />{t.audit.replay.button}</Button><RecordingDialog id={recording} open={replaying} onClose={() => setReplaying(false)} /></div>}
+        {typeof recording === "string" && recording && <div><Button readOnlyOk variant="outline" onClick={() => setReplaying(true)}><Play />{t.audit.replay.button}</Button><Suspense fallback={null}><RecordingDialog id={recording} open={replaying} onClose={() => setReplaying(false)} /></Suspense></div>}
         {nodeRecording && !recording && <Notice tone="warning">{t.logs.recordingNodeHelp}</Notice>}
         <div className="grid gap-2"><h3 className="text-sm font-medium">{t.logs.payload}</h3><CodeBlock className="max-h-80 overflow-auto">{JSON.stringify(body(selected), null, 2)}</CodeBlock></div>
         {relays.get(selected) && <div className="grid gap-2"><h3 className="flex items-center gap-1 text-sm font-medium">{t.logs.access.relay}<HelpTip>{t.logs.access.relayHelp}</HelpTip></h3><CodeBlock className="max-h-80 overflow-auto">{JSON.stringify(body(relays.get(selected)!), null, 2)}</CodeBlock></div>}

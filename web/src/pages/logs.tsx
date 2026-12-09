@@ -1,12 +1,11 @@
 // 日志入口（见 docs/logging.md）：统一日志仅管理员可查，原审计能力沿用 panel.audit。
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, lazy, Suspense } from "react";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { ChevronDown, ChevronRight, Download, ListFilter, Play, X } from "lucide-react";
 import { AutoHeight, Badge, Button, Check, CodeBlock, Collapse, Dialog, DialogActions, EmptyRow, Field, FormBody, HelpTip, Input, KeyValue, List, Notice, QueryError, Row, RowsSkeleton, Select, Spinner, Status, Tabs } from "@/components/ui";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { RecordingDialog } from "@/components/recording";
 import { PageHeader } from "@/pages/layout";
 import { useRole } from "@/components/role";
 import type { ActivityEntry, AuditEvent, AuditFilter, Node, PanelUser } from "@/gen/nagi/v1/api_pb";
@@ -18,6 +17,9 @@ import { toast } from "sonner";
 import { LogEntries } from "@/pages/log-entries";
 import { CurrentAlerts } from "@/pages/current-alerts";
 import { AlertBaselines } from "@/pages/alert-baselines";
+
+// 录制回放（asciinema-player）只在打开带录制的详情时下载，不进首屏脚本。
+const RecordingDialog = lazy(() => import("@/components/recording").then((m) => ({ default: m.RecordingDialog })));
 
 const pageSize = 50;
 
@@ -409,7 +411,7 @@ function AuditSheet({ id, onOpen }: { id?: number; onOpen: (id: bigint | undefin
                       <Play />
                       {t.audit.replay.button}
                     </Button>
-                    <RecordingDialog id={e.recordingId} open={replaying} onClose={() => setReplaying(false)} />
+                    <Suspense fallback={null}><RecordingDialog id={e.recordingId} open={replaying} onClose={() => setReplaying(false)} /></Suspense>
                   </div>
                 )}
                 <div className="grid gap-2">
