@@ -546,9 +546,18 @@ func (s *nodeService) QueryNodeMetrics(ctx context.Context, req *connect.Request
 	if req.Msg.GetNodeId() == "" {
 		return s.hiddenNodeMetrics(ctx, req.Msg)
 	}
-	resp, err := s.queryNodeMetrics(ctx, req.Msg.GetNodeId(), &nagiv1.QueryMetricsRequest{
-		Prefix: req.Msg.GetPrefix(), From: req.Msg.GetFrom(), To: req.Msg.GetTo(), Step: req.Msg.GetStep(),
-	})
+	q := &nagiv1.QueryMetricsRequest{Prefix: req.Msg.GetPrefix(), From: req.Msg.GetFrom(), To: req.Msg.GetTo(), Step: req.Msg.GetStep()}
+	// 离线节点的历史在节点上取不到，改读面板近期副本里的指标样本（离线前最多 24 小时）。
+	if _, err := s.Nodes.Peek(req.Msg.GetNodeId()); errors.Is(err, nodes.ErrOffline) && s.Nodes.LogCopies != nil {
+		resp, ok, cerr := s.copiedNodeMetrics(ctx, req.Msg.GetNodeId(), q)
+		if cerr != nil {
+			return nil, cerr
+		}
+		if ok {
+			return connect.NewResponse(resp), nil
+		}
+	}
+	resp, err := s.queryNodeMetrics(ctx, req.Msg.GetNodeId(), q)
 	if err != nil {
 		return nil, err
 	}

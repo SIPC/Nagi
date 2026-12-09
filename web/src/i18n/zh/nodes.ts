@@ -121,7 +121,8 @@ export default {
   pendingAddress: "来源地址",
   offlineTitle: "节点离线",
   noContainers: "暂无容器",
-  offlineNotice: "节点离线时只能查看容器列表。",
+  offlineNotice: "节点离线时只能查看容器列表和监控历史。",
+  offlineMetrics: (lastSeen: string) => `节点离线（${lastSeen}），这里是面板保存的离线前的数据：只保留最近 24 小时内收到的，每分钟一个点。节点重新连上后恢复完整历史。`,
   channelHelp: "正式版渠道只升级到正式版。预发布渠道还可以升级到预发布版，面板是预发布版时只有预发布渠道的节点可以升级。",
   channelPanelPre: "面板当前是预发布版，本节点不会升级到该版本。",
   upgrade: {

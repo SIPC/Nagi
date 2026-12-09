@@ -154,10 +154,13 @@ const fmtPercent = fmtCpuShort;
 function NodeResources({ n }: { n: Node }) {
   const [range, setRange] = useRangeSearch();
   const r = metricRanges.find((x) => x.value === range)!;
+  // 离线节点的数据来自面板近期副本：离线前最多 24 小时，默认每分钟一个点，不再更新（docs/monitoring.md「存储」的离线节点）。
+  const offline = !n.online;
+  const step = offline ? Math.max(r.step, 60) : r.step;
   const q = useQuery({
-    queryKey: ["node-metrics", n.id, range],
-    queryFn: () => nodeClient.queryNodeMetrics({ nodeId: n.id, prefix: "node:", from: ago(r.seconds), step: BigInt(r.step) }),
-    refetchInterval: 10_000,
+    queryKey: ["node-metrics", n.id, range, offline],
+    queryFn: () => nodeClient.queryNodeMetrics({ nodeId: n.id, prefix: "node:", from: ago(r.seconds), step: BigInt(step) }),
+    refetchInterval: offline ? false : 10_000,
     placeholderData: (prev) => prev,
     // 已知版本过旧的节点没有图表历史，不去查，直接说明需要升级。
     enabled: !lacksLogService(n.info?.version),
@@ -211,7 +214,7 @@ function NodeResources({ n }: { n: Node }) {
           <div className="truncate text-xl leading-7 font-medium tracking-tight" title={it.title}>
             <Roll value={it.value} n={it.n} />
           </div>
-          <TimeChart className="mt-2" series={it.series} from={now - r.seconds} to={now} step={r.step} format={it.format} height={40} axis={false} minMax={it.minMax} />
+          <TimeChart className="mt-2" series={it.series} from={now - r.seconds} to={now} step={step} format={it.format} height={40} axis={false} minMax={it.minMax} />
         </div>
       ))}
     </div>
@@ -226,6 +229,7 @@ function NodeResources({ n }: { n: Node }) {
         <QueryError error={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : (
         <>
+          {offline && <Notice className="mb-6">{t.nodes.offlineMetrics(lastSeenText(n))}</Notice>}
           {grid(tiles)}
           {lacksDiskIO(n.info?.version) ? <Notice tone="warning">{t.metrics.diskIOTooOld}</Notice> : grid(diskTiles)}
         </>
@@ -940,6 +944,8 @@ export function NodePage({ nodeId, tab, path, onTab, onFilePath, onOpenTerminal 
                 <NodeContainers nodeId={n.id} online={n.online} />
               ) : !tabAllowed[tab] ? (
                 <Notice title={t.nodeAccess.gate.adminOnly} />
+              ) : !n.online && tab === "metrics" ? (
+                <NodeResources n={n} />
               ) : !n.online ? (
                 <Notice title={t.nodes.offlineTitle}>{t.nodes.offlineNotice}</Notice>
               ) : tab === "terminal" || tab === "files" ? (
