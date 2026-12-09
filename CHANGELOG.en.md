@@ -8,6 +8,14 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.7-pre.5
+
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+
+### Fixes
+
+- Fixed model summary reports failing to collect evidence and the report list failing to load when there are many logs.
+
 ## v0.37.7-pre.4
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).

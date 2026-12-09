@@ -8,6 +8,14 @@
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.7-pre.5
+
+这是预发布版，用于在正式发布前试用，只推送给使用预发布渠道的面板和节点（见 [预发布版本](docs/development.md#预发布版本)）。
+
+### 修复
+
+- 修复日志较多时，生成模型综合报告提示收集失败、报告列表无法加载的问题。
+
 ## v0.37.7-pre.4
 
 这是预发布版，用于在正式发布前试用，只推送给使用预发布渠道的面板和节点（见 [预发布版本](docs/development.md#预发布版本)）。
