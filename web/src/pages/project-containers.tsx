@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpCircle, Plus, X } from "lucide-react";
@@ -16,7 +16,6 @@ import { HealthChecks } from "@/components/health-check";
 import { ask, confirmAction } from "@/components/confirm";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ContainerAction } from "@/gen/nagi/v1/agent_pb";
-import { TerminalView } from "@/components/terminal";
 import { composeInputClass, formToCompose, useImageForm, useContainerForm } from "@/components/container-form";
 import { useNodeChoice } from "@/pages/projects";
 import { Breadcrumb, MobileBar, PageHeader } from "@/pages/layout";
@@ -71,6 +70,9 @@ import { ConfigDiff } from "@/components/config-diff";
 import { WriteGate } from "@/components/perm";
 import { canProjectSettings, useRole } from "@/components/role";
 import { actionLabel } from "@/pages/logs";
+
+// 终端（xterm）只在打开终端标签时下载，不进首屏脚本。
+const TerminalView = lazy(() => import("@/components/terminal").then((m) => ({ default: m.TerminalView })));
 
 // 项目「概览」：容器列表、批量部署、添加容器、项目的监控；以及容器页（概览、配置、版本、日志、终端、数据）。
 // 宽屏时容器列在项目栏里（含状态、CPU、内存），概览里不再重复这张表，只保留添加和部署的按钮。
@@ -825,7 +827,7 @@ function ContainerDetail({
           />
         )}
         {view === "terminal" && (
-          <TerminalView projectId={project.id} container={container.name} services={[...new Set(services.filter((s) => s.state === "running").map((s) => s.name))]} service={service} onService={onService} />
+          <Suspense fallback={null}><TerminalView projectId={project.id} container={container.name} services={[...new Set(services.filter((s) => s.state === "running").map((s) => s.name))]} service={service} onService={onService} /></Suspense>
         )}
         {view === "network" && <ContainerNetwork project={project} container={container} services={services} />}
         {view === "storage" && <ContainerStorage project={project} container={container} />}

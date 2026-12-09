@@ -315,6 +315,13 @@ func (c *call) listProjects() ([]*nagiv1.ProjectSummary, error) {
 
 // project 按 ID、网络名或名称（不重名时）找项目，返回项目和它的状态。
 func (c *call) project(ref string) (*nagiv1.ProjectSummary, error) {
+	// 多数调用直接给项目 ID：先按 ID 读这一个项目，不必组装全部项目。没有这个项目、
+	// 或者不在调用者的范围内时接口一样回答「不存在」，再按网络名、名称在列表里找。
+	if s, err := c.getProject(ref); err == nil && s.GetProject().GetId() == ref {
+		return s, nil
+	} else if err != nil && connect.CodeOf(err) != connect.CodeNotFound {
+		return nil, err
+	}
 	list, err := c.listProjects()
 	if err != nil {
 		return nil, err

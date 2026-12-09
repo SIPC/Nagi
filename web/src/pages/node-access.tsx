@@ -4,7 +4,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useDownloads } from "@/components/download-links";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { File, Folder, Link as LinkIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { toast } from "sonner";
 import { LineDiff } from "@/components/config-diff";
 import { ask, confirmAction } from "@/components/confirm";
@@ -12,7 +12,6 @@ import { isElevationRequired, requireElevation } from "@/components/elevate";
 import { ClipboardBar, DirSizeText, formatModified, useDirSizes, type FileOpsAdapter, freeName, isArchive, PendingUploads, SelectBox, SelectionBar, streamOp, UploadList, useFileOps, useSelection, useUploads } from "@/components/file-manager";
 import type { UploadTarget } from "@/lib/chunked-upload";
 import { fmtBytes } from "@/components/metrics";
-import { TerminalSession } from "@/components/terminal";
 import { Alert, Button, Collapse, Dialog, EmptyRow, HelpTip, Input, List, Menu, Notice, QueryError, Row, RowMenu, RowsSkeleton, Spinner, Textarea, CodeBlock } from "@/components/ui";
 import { useUnsaved } from "@/components/unsaved";
 import { MobileBar, mobileBarText } from "@/pages/layout";
@@ -22,6 +21,9 @@ import type { NodeFileEntry, ReadNodeFileResponse } from "@/gen/nagi/v1/agent_pb
 import { locale, t } from "@/i18n";
 import { errorMessage, nodeClient, toDate } from "@/lib/api";
 import { cn, eachLimit, formatDateTime, uploadConcurrency } from "@/lib/utils";
+
+// 终端（xterm）只在打开终端标签时下载，不进首屏脚本。
+const TerminalSession = lazy(() => import("@/components/terminal").then((m) => ({ default: m.TerminalSession })));
 
 const pageSize = 200;
 const maxEditBytes = 1 << 20;
@@ -58,16 +60,18 @@ export function NodeTerminal({ node, cwd }: { node: Node; cwd?: string }) {
     <div className="grid gap-4">
       <ContainerHint n={node} />
       {connected && cwd && cwd !== opened && <p className="leading-5 text-muted-foreground">{m.otherCwd(cwd)}</p>}
-      <TerminalSession
-        url={() => `/ws/node-shell?${new URLSearchParams({ node: node.id, cwd: cwdRef.current ?? "" })}`}
-        beforeConnect={requireElevation}
-        intro={m.intro}
-        label={`root · ${node.name}`}
-        onSession={() => {
-          setOpened(cwdRef.current);
-          setConnected(true);
-        }}
-      />
+      <Suspense fallback={null}>
+        <TerminalSession
+          url={() => `/ws/node-shell?${new URLSearchParams({ node: node.id, cwd: cwdRef.current ?? "" })}`}
+          beforeConnect={requireElevation}
+          intro={m.intro}
+          label={`root · ${node.name}`}
+          onSession={() => {
+            setOpened(cwdRef.current);
+            setConnected(true);
+          }}
+        />
+      </Suspense>
     </div>
   );
 }

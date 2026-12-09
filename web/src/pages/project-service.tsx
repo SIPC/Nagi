@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { errorMessage, orOther, knownNodes, nodeClient, projectClient } from "@/lib/api";
@@ -6,7 +7,6 @@ import { useRun } from "@/components/run";
 import { confirmAction } from "@/components/confirm";
 import { ContainerMetrics, projectMetricNodes, useProjectMetrics, useRange } from "@/components/metrics";
 import { serviceDetail, ServiceState, stateOf } from "@/components/status";
-import { TerminalView } from "@/components/terminal";
 import { useRole } from "@/components/role";
 import { ContainerAction } from "@/gen/nagi/v1/agent_pb";
 import type { Container, Project, ServiceStatus } from "@/gen/nagi/v1/common_pb";
@@ -15,6 +15,9 @@ import { containerLabel, ContainerSkeleton, displayImage, KvItem, Logs, uptime }
 import { ServiceRoutes } from "@/pages/project-network";
 import { HealthChecks } from "@/components/health-check";
 import { Button, ButtonLink, List, Menu, Notice, QueryError, Roll, Row, Section, Slide, Spinner, Status, Tabs, textLink } from "@/components/ui";
+
+// 终端（xterm）只在打开终端标签时下载，不进首屏脚本。
+const TerminalView = lazy(() => import("@/components/terminal").then((m) => ({ default: m.TerminalView })));
 
 // 服务页：容器组里一个服务自己的页（项目 / 容器组 / 服务），标签是概览、日志、终端、监控；当前标签记在地址的 view 参数里。
 // 配置、版本、存储、高可用和告警按整个容器组算，在容器组的页里。重启、停止、启动只动这个服务，其他服务继续运行。
@@ -163,7 +166,7 @@ function ServiceDetail({ project, container, service, list, view: viewProp, onVi
         {view === "logs" && (
           <Logs projectId={project.id} container={container.name} services={[service]} containers={list.map((x) => x.containerId).filter(Boolean).join(",")} fixed={service} />
         )}
-        {view === "terminal" && <TerminalView projectId={project.id} container={container.name} services={runningNames} />}
+        {view === "terminal" && <Suspense fallback={null}><TerminalView projectId={project.id} container={container.name} services={runningNames} /></Suspense>}
         {view === "metrics" && <ServiceMetrics project={project} container={container} service={service} />}
       </Slide>
     </>
