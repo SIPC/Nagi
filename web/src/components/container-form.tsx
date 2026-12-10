@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { ChevronRight, Terminal } from "lucide-react";
 import { Button, Collapse, Dialog, DialogActions, Field, FormRow, Input, Notice, oneLineTextarea, Segmented, Select, Textarea } from "@/components/ui";
-import { DockerRunError, parseDockerRun, type DockerRun, type DockerRunNote } from "@/lib/docker-run";
+import { DockerRunError, parseDockerRun, type ComposePaste, type DockerRun, type DockerRunNote } from "@/lib/docker-run";
 import { cn } from "@/lib/utils";
 import { checkEnv, checkPorts, envToText, lines, portsToText, textToEnv, textToPorts } from "@/lib/config";
 import { t } from "@/i18n";
@@ -306,20 +306,23 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
 }
 
 // DockerRunImport：「从 docker run 填入」的按钮和对话框。命令只在浏览器里解析（lib/docker-run），不发给面板。
-export function DockerRunImport({ onFill }: { onFill: (r: DockerRun) => void }) {
+// 粘贴的是 compose 片段或 docker compose 命令时交给 onCompose（切到容器组）。
+export function DockerRunImport({ onFill, onCompose }: { onFill: (r: DockerRun) => void; onCompose: (c: ComposePaste) => void }) {
   const m = t.containerForm.dockerRun;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const submit = () => {
     try {
-      onFill(parseDockerRun(text));
+      const r = parseDockerRun(text);
+      if (r.kind === "compose") onCompose(r);
+      else onFill(r);
       setOpen(false);
       setText("");
       setError("");
     } catch (err) {
       if (!(err instanceof DockerRunError)) throw err;
-      setError(err.code === "missingValue" ? m.errors.missingValue(err.arg) : m.errors[err.code]);
+      setError(m.errors[err.code]);
     }
   };
   return (
@@ -449,6 +452,8 @@ export function useContainerForm(
   const [compose, setCompose] = useState(exampleCompose);
   const [dependsOn, setDependsOn] = useState("");
   const [notes, setNotes] = useState<DockerRunNote[]>([]);
+  // 粘贴了 docker compose 命令（没有 compose 内容）：在容器组里提示粘贴 compose 文件。
+  const [composeHint, setComposeHint] = useState(false);
   const deps = !first && (
     <Field label={t.containerForm.dependsOn} htmlFor="deps" help={`${t.containerForm.dependsOnHint}${t.common.sentenceEnd}${t.containerForm.dependsOnHelp}`}>
       <Input id="deps" value={dependsOn} onChange={(e) => setDependsOn(e.target.value)} placeholder="db, cache" autoComplete="off" spellCheck={false} />
@@ -497,6 +502,16 @@ export function useContainerForm(
             imageForm.fill(r);
             onName?.(r.name);
             setNotes(r.notes);
+            setComposeHint(false);
+          }}
+          onCompose={(c) => {
+            setMode("compose");
+            setNotes([]);
+            setComposeHint(!c.compose);
+            if (c.compose) {
+              setCompose(c.compose);
+              if (c.name) onName?.(c.name);
+            }
           }}
         />
       )}
@@ -505,6 +520,17 @@ export function useContainerForm(
   const body =
     mode === "dir" ? null : mode === "compose" ? (
       <>
+        {composeHint && (
+          <Notice
+            tone="warning"
+            title={t.containerForm.dockerRun.composeCommand}
+            actions={
+              <Button variant="ghost" onClick={() => setComposeHint(false)}>
+                {t.common.actions.close}
+              </Button>
+            }
+          />
+        )}
         {top?.("compose")}
         <Field label={t.containerForm.compose} htmlFor="compose" help={t.containerForm.composeHelp} error={composeError}>
           <Textarea id="compose" value={compose} onChange={(e) => setCompose(e.target.value)} spellCheck={false} className={composeInputClass} />
