@@ -192,6 +192,8 @@ type nodeState struct {
 	seen     bool
 	seenInfo [sha256.Size]byte
 	seenAt   time.Time
+	// address：上次存进数据库的来源地址（见 noteAddress）。
+	address string
 	// 同一个节点同时只跑一个 OnReport，跑的时候来的上报只留最新的一份和它所在的连接（见 runOnReport）。
 	syncing  bool
 	syncConn *Conn
@@ -677,6 +679,34 @@ func (r *Registry) touch(ctx context.Context, c *Conn, report *nagiv1.ReportRequ
 	}
 }
 
+// SettingNodeAddressPrefix 是节点最后一次的来源地址在 settings 表里的键前缀（node_address:<节点 ID>）。
+// 节点离线后列表照样显示它的 IP；面板重启后还在，随备用面板同步。存在 settings 表里，不改表结构，
+// 回退到旧版本时旧面板不认识这些键，照常运行。
+const SettingNodeAddressPrefix = "node_address:"
+
+// noteAddress 在节点上报时记下它这条连接的来源地址，变了才写库。本机连来的（面板自带的节点）不记。
+func (r *Registry) noteAddress(ctx context.Context, c *Conn) {
+	ip, ok := c.Source()
+	if !ok || r.ReadOnly {
+		return
+	}
+	addr := ip.String()
+	st := r.state(c.NodeID)
+	st.mu.Lock()
+	same := st.address == addr
+	st.address = addr
+	st.mu.Unlock()
+	if same {
+		return
+	}
+	if err := r.q.SetSetting(ctx, store.SetSettingParams{Key: SettingNodeAddressPrefix + c.NodeID, Value: addr}); err != nil {
+		r.log.Warn("保存节点地址失败", "node", c.NodeID, "err", err)
+		st.mu.Lock()
+		st.address = "" // 下次再写
+		st.mu.Unlock()
+	}
+}
+
 // 节点上报的限制。节点每 15 秒上报一次；容器状态变了、备份同步有进度（每 5 秒）时马上再报，
 // 相邻两次至少隔 300 毫秒。令牌桶能攒 reportBurst 次，每 reportRefill 补一次：正常节点远远用不完，
 // 不停上报的节点每秒最多处理一次，超出的丢弃（回复空的结果，不断开连接）。额度按节点记，重连不会补满。
@@ -815,6 +845,7 @@ func (p *panelService) Report(ctx context.Context, req *nagiv1.ReportRequest) (*
 	}
 
 	p.r.touch(ctx, p.conn, req, false)
+	p.r.noteAddress(ctx, p.conn)
 	p.r.Changes.Bump()
 	if t := req.GetNodeTime(); t != nil && !pending {
 		go p.r.checkClock(context.WithoutCancel(ctx), p.conn, t.AsTime(), time.Now())

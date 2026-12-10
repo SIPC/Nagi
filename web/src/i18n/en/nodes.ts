@@ -31,6 +31,7 @@ export default {
     panels: "Trusted panels",
     mesh: "Node network",
   },
+  networkError: "Unavailable",
   approveConfirm: (name, address) => `Approve node ${name} (${address})? It'll join the node network and be managed by this panel. Make sure it's your machine.`,
   title: "Nodes",
   columns: { node: "Node", containers: "Containers", network: "Network", diskIO: "Disk I/O", select: "Columns", upload: "Upload", download: "Download" },

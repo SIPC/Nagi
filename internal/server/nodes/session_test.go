@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"log/slog"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -239,5 +240,33 @@ func TestDisconnectClosesAllSessions(t *testing.T) {
 	waitClosed(t, "移除以后的新连接", again.closed)
 	if p.r.Online(p.nodeID) {
 		t.Fatal("移除的节点又上线了")
+	}
+}
+
+// 节点的来源地址存进数据库：离线、面板重启后列表照样能显示；换了地址时更新，本机连来的不记。
+func TestNoteAddressPersists(t *testing.T) {
+	p := newSessionPanel(t)
+	ctx := context.Background()
+	key := SettingNodeAddressPrefix + p.nodeID
+	get := func() string {
+		v, _ := p.q.GetSetting(ctx, key)
+		return v
+	}
+	p.r.noteAddress(ctx, &Conn{NodeID: p.nodeID, remote: netip.MustParseAddr("127.0.0.1")})
+	if v := get(); v != "" {
+		t.Fatalf("本机连来的不记，得到 %q", v)
+	}
+	p.r.noteAddress(ctx, &Conn{NodeID: p.nodeID, remote: netip.MustParseAddr("203.0.113.7")})
+	if v := get(); v != "203.0.113.7" {
+		t.Fatalf("address = %q", v)
+	}
+	// 面板重启：新的注册表没有内存里的记录，库里的还在；节点从新地址连上后更新。
+	r2 := NewRegistry(p.q, slog.Default(), nil, p.ca)
+	if v := get(); v != "203.0.113.7" {
+		t.Fatalf("重启后 address = %q", v)
+	}
+	r2.noteAddress(ctx, &Conn{NodeID: p.nodeID, remote: netip.MustParseAddr("2001:db8::9")})
+	if v := get(); v != "2001:db8::9" {
+		t.Fatalf("重连后 address = %q", v)
 	}
 }

@@ -441,6 +441,13 @@ func (s *nodeService) ListNodes(ctx context.Context, req *connect.Request[nagiv1
 			channels[strings.TrimPrefix(kv.Key, nodeChannelPrefix)] = kv.Value
 		}
 	}
+	// 离线节点显示最后一次连接时的来源地址（见 nodes.SettingNodeAddressPrefix）。
+	addresses := map[string]string{}
+	if list, err := s.Q.ListSettingsWithPrefix(ctx, nodes.SettingNodeAddressPrefix); err == nil {
+		for _, kv := range list {
+			addresses[strings.TrimPrefix(kv.Key, nodes.SettingNodeAddressPrefix)] = kv.Value
+		}
+	}
 	policy, policyErr := s.Nodes.AlertPolicy(ctx)
 	for _, row := range rows {
 		n := &nagiv1.Node{Id: row.ID, Name: row.Name, Online: s.Nodes.Online(row.ID), Pending: row.Pending != 0}
@@ -462,10 +469,13 @@ func (s *nodeService) ListNodes(ctx context.Context, req *connect.Request[nagiv1
 			n.Usage = conn.LastReport().GetUsage()
 			n.Address = s.nodeAddress(ctx, conn)
 			n.OwnEmbedded = conn.OwnEmbedded()
-		} else if len(row.Info) > 0 {
-			info := &nagiv1.NodeInfo{}
-			if proto.Unmarshal(row.Info, info) == nil {
-				n.Info = info
+		} else {
+			n.Address = addresses[row.ID]
+			if len(row.Info) > 0 {
+				info := &nagiv1.NodeInfo{}
+				if proto.Unmarshal(row.Info, info) == nil {
+					n.Info = info
+				}
 			}
 		}
 		n.Info = egressSupport(n.Info)
@@ -645,6 +655,9 @@ func (s *nodeService) forgetNode(ctx context.Context, id string) error {
 	}
 	// 重新加入时回到正式版渠道（见 channels.go）。
 	if err := s.Q.DeleteSetting(ctx, nodeChannelPrefix+id); err != nil {
+		return err
+	}
+	if err := s.Q.DeleteSetting(ctx, nodes.SettingNodeAddressPrefix+id); err != nil {
 		return err
 	}
 	s.Projects.ForgetEntryNode(ctx, id)

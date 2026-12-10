@@ -31,6 +31,8 @@ export default {
     files: "文件",
     images: "镜像",
   },
+  // 节点列表、概览节点表的「网络」一格：这个节点的网速没取到（悬停看原因），和没有数据的「—」区分开。
+  networkError: "读取失败",
   approveConfirm: (name: string, address: string) => `批准节点 ${name}（${address}）？节点将加入节点网络并接受面板管理，请确认是自有机器。`,
   title: "节点",
   columns: { node: "节点", containers: "容器", network: "网络", diskIO: "磁盘读写", select: "显示列", upload: "上传", download: "下载" },

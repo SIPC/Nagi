@@ -215,3 +215,40 @@ func TestListNodesPerNodeFields(t *testing.T) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 }
+
+// 离线节点显示最后一次的来源地址；没有记录的留空；移除节点时一起删掉，重新加入后不沿用。
+func TestListNodesOfflineAddress(t *testing.T) {
+	a, q := scopeTestAPI(t, `INSERT INTO settings (key, value) VALUES ('`+nodes.SettingNodeAddressPrefix+`n1', '203.0.113.7')`)
+	ctx := auth.WithUser(context.Background(), auth.User{ID: 2, Role: auth.RoleAdmin})
+	key, err := sealer.Load(filepath.Join(t.TempDir(), "master.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Nodes = nodes.NewRegistry(q, slog.Default(), key, nil)
+	a.Projects = &projects.Service{Q: q, Nodes: a.Nodes, Sealer: key, Log: slog.Default()}
+	a.Log = slog.Default()
+	addrs := func() map[string]string {
+		t.Helper()
+		r, err := (&nodeService{a}).ListNodes(ctx, connect.NewRequest(&nagiv1.ListNodesRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, n := range r.Msg.GetNodes() {
+			if n.GetOnline() {
+				t.Fatalf("%s 不应在线", n.GetId())
+			}
+			out[n.GetId()] = n.GetAddress()
+		}
+		return out
+	}
+	if got := addrs(); got["n1"] != "203.0.113.7" || got["n2"] != "" {
+		t.Fatalf("addresses = %v", got)
+	}
+	if err := (&nodeService{a}).forgetNode(ctx, "n1"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := q.GetSetting(ctx, nodes.SettingNodeAddressPrefix+"n1"); v != "" {
+		t.Fatalf("移除后还留着地址 %q", v)
+	}
+}

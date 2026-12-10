@@ -68,7 +68,7 @@ import { stateOf } from "@/components/status";
 import { NodeFiles, NodeTerminal, nodeAccessBlock } from "@/pages/node-access";
 import { NodeImages } from "@/pages/node-images";
 import { NodeConnections } from "@/pages/node-connections";
-import { NodeColumnPicker, nodeColumnLabel, useNodeColumns, useNodeNetwork, NetworkValue, type NodeColumn } from "@/components/node-columns";
+import { NodeColumnPicker, nodeColumnLabel, useNodeColumns, useNodeNetwork, NetworkValue, type NodeColumn, type NodeNetwork } from "@/components/node-columns";
 
 export type NodeTab = "metrics" | "connections" | "containers" | "terminal" | "files" | "images" | "panels" | "mesh" | "settings" | "replicas";
 
@@ -678,7 +678,7 @@ function SortableNodeRow(props: React.ComponentProps<typeof NodeRow>) {
 
 // NodeRow：一个节点一行，整行可点。链接铺满整行，「批准」按钮叠在链接上面，不放进链接里（链接里不能嵌按钮）。
 // 状态只用名称前的圆点，在线时不写字；离线和待批准时在名称后面写灰字。
-function NodeRow({ n, columns, net, canUpgrade, upgrade, onApproved }: { n: Node; columns: readonly NodeColumn[]; net?: { rx?: number; tx?: number }; canUpgrade: boolean; upgrade?: UpdateState; onApproved: () => void }) {
+function NodeRow({ n, columns, net, canUpgrade, upgrade, onApproved }: { n: Node; columns: readonly NodeColumn[]; net?: NodeNetwork; canUpgrade: boolean; upgrade?: UpdateState; onApproved: () => void }) {
   const usage = n.online && !n.pending ? nodeUsage(n.usage, n.info) : undefined;
   const io = diskIOCell({ online: n.online, pending: n.pending, version: n.info?.version, read: n.usage?.diskRead, write: n.usage?.diskWrite });
   const tone = n.pending ? "warning" : n.online ? "success" : "neutral";
