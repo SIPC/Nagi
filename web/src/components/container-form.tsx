@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { ChevronRight } from "lucide-react";
-import { Collapse, Field, FormRow, Input, oneLineTextarea, Segmented, Select, Textarea } from "@/components/ui";
+import { ChevronRight, Terminal } from "lucide-react";
+import { Button, Collapse, Dialog, DialogActions, Field, FormRow, Input, Notice, oneLineTextarea, Segmented, Select, Textarea } from "@/components/ui";
+import { DockerRunError, parseDockerRun, type DockerRun, type DockerRunNote } from "@/lib/docker-run";
 import { cn } from "@/lib/utils";
 import { checkEnv, checkPorts, envToText, lines, portsToText, textToEnv, textToPorts } from "@/lib/config";
 import { t } from "@/i18n";
@@ -129,6 +130,29 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
   const [healthRetries, setHealthRetries] = useState(initial?.healthRetries ? String(initial.healthRetries) : "");
   const [healthStart, setHealthStart] = useState(initial?.healthStartPeriodSeconds ? String(initial.healthStartPeriodSeconds) : "");
   const healthArgsError = healthMode === "cmd" ? checkArgs(healthArgs) : "";
+  // 从 docker run 填入时整个替换表单（名称由调用方填）。环境变量编辑器按行编辑时自己存着各行，换 key 让它重新读。
+  const [envKey, setEnvKey] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(!!(initial?.command || initial?.workdir || initial?.memoryMb || initial?.cpus || initial?.healthCommand || initial?.healthMode));
+  const fill = (r: DockerRun) => {
+    setImage(r.image);
+    setCommand(r.command);
+    setPorts(r.ports.join(" "));
+    setVolumes(r.volumes.join("\n"));
+    setWorkdir("");
+    setEnv(r.env.map(([k, v]) => `${k}=${v}`).join("\n"));
+    setEnvKey((k) => k + 1);
+    setMemory(r.memoryMb ? String(r.memoryMb) : "");
+    setCpus(r.cpus ? String(r.cpus) : "");
+    const h = r.health;
+    setHealthMode(h.mode);
+    setHealth(h.command);
+    setHealthArgs("");
+    setHealthInterval(h.interval ? String(h.interval) : "");
+    setHealthTimeout(h.timeout ? String(h.timeout) : "");
+    setHealthRetries(h.retries ? String(h.retries) : "");
+    setHealthStart(h.start ? String(h.start) : "");
+    if (r.command || r.memoryMb || r.cpus || h.mode !== "inherit" || h.interval || h.timeout || h.retries || h.start) setMoreOpen(true);
+  };
   const volumesField = (
     <Field label={t.containerForm.volumes} htmlFor={prefix + "volumes"} help={`${t.containerForm.volumesHint}${t.common.sentenceEnd}${t.containerForm.volumesHelp}`}>
       <Textarea id={prefix + "volumes"} rows={Math.max(1, volumes.split("\n").length)} value={volumes} onChange={(e) => setVolumes(e.target.value)} className={cn(oneLineTextarea, monoInput)} placeholder="/data" spellCheck={false} />
@@ -208,7 +232,6 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
       )}
     </>
   );
-  const hasMore = !!(initial?.command || initial?.workdir || initial?.memoryMb || initial?.cpus || initial?.healthCommand || initial?.healthMode);
 
   const buildHealth = (): ImageFormInit => {
     const timeout = Number(healthTimeout) || 0;
@@ -265,9 +288,9 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
         {volumesField}
       </FormRow>
       <Field label={t.containerForm.env} htmlFor={prefix + "env"} error={checkEnv(env)}>
-        <EnvEditor id={prefix + "env"} value={env} onChange={setEnv} />
+        <EnvEditor key={envKey} id={prefix + "env"} value={env} onChange={setEnv} />
       </Field>
-      <MoreSettings label={t.containerForm.moreImage(hasDeps)} labelOpen={t.containerForm.more} labelPhone={t.containerForm.more} defaultOpen={hasMore}>
+      <MoreSettings label={t.containerForm.moreImage(hasDeps)} labelOpen={t.containerForm.more} labelPhone={t.containerForm.more} open={moreOpen} onOpenChange={setMoreOpen}>
         <FormRow>
           {commandField}
           {workdirField}
@@ -279,7 +302,101 @@ export function useImageForm(initial?: ImageForm, prefix = "", top?: ReactNode, 
     </>
   );
   const parts = { image: imageField, command: commandField, volumes: volumesField, workdir: workdirField, limits, health: healthFields };
-  return { fields, build, parts, env, setEnv, validate };
+  return { fields, build, parts, env, setEnv, validate, fill };
+}
+
+// DockerRunImport：「从 docker run 填入」的按钮和对话框。命令只在浏览器里解析（lib/docker-run），不发给面板。
+export function DockerRunImport({ onFill }: { onFill: (r: DockerRun) => void }) {
+  const m = t.containerForm.dockerRun;
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const submit = () => {
+    try {
+      onFill(parseDockerRun(text));
+      setOpen(false);
+      setText("");
+      setError("");
+    } catch (err) {
+      if (!(err instanceof DockerRunError)) throw err;
+      setError(err.code === "missingValue" ? m.errors.missingValue(err.arg) : m.errors[err.code]);
+    }
+  };
+  return (
+    <>
+      <Button variant="ghost" className="-mr-3 max-md:-ml-3 max-md:mr-0 max-md:self-start" onClick={() => setOpen(true)}>
+        <Terminal />
+        {m.button}
+      </Button>
+      <Dialog open={open} onClose={() => setOpen(false)} title={m.title} description={m.description} className="max-w-[560px]">
+        <form
+          className="grid gap-4"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <Field label={m.label} htmlFor="docker-run" error={error}>
+            <Textarea
+              id="docker-run"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setError("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              placeholder={"docker run -d --name web \\\n  -p 8080:80 \\\n  nginx:alpine"}
+              spellCheck={false}
+              className={cn(composeInputClass, "h-48 max-md:h-48")}
+            />
+          </Field>
+          <DialogActions>
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              {t.common.actions.cancel}
+            </Button>
+            <Button type="submit">{m.fill}</Button>
+          </DialogActions>
+        </form>
+      </Dialog>
+    </>
+  );
+}
+
+// DockerRunNotes：填入后列出没有按原样填进表单的参数。
+export function DockerRunNotes({ notes, onClose }: { notes: DockerRunNote[]; onClose: () => void }) {
+  const m = t.containerForm.dockerRun;
+  // 同一个参数的几条原因合成一行（例如 -v /srv/a:/a:ro 既是主机目录又带选项）。
+  const rows = new Map<string, string[]>();
+  for (const n of notes) rows.set(n.arg, [...(rows.get(n.arg) ?? []), m.reasons[n.reason]]);
+  return (
+    <div className="grid gap-2">
+      <Notice
+        tone="warning"
+        title={m.notesTitle(rows.size)}
+        actions={
+          <Button variant="ghost" onClick={onClose}>
+            {t.common.actions.close}
+          </Button>
+        }
+      />
+      <ul className="grid gap-1 pl-3.5">
+        {[...rows].map(([arg, reasons]) => (
+          <li key={arg} className="grid gap-x-2 leading-5 md:grid-cols-[minmax(0,auto)_1fr] md:items-baseline">
+            <code className="truncate font-mono text-[13px]" title={arg}>
+              {arg}
+            </code>
+            <span className="text-muted-foreground">{reasons.join(t.common.sentenceEnd)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 // composeInputClass：compose 编辑框的样式（添加容器组和配置页共用）。
@@ -326,10 +443,12 @@ export function useContainerForm(
   top?: (mode: "compose" | "image") => ReactNode,
   moreTop?: ReactNode,
   dir = false,
+  onName?: (name: string) => void,
 ): { switcher: ReactNode; body: ReactNode; build: () => ContainerConfigInit; validate: () => boolean; mode: "compose" | "image" | "dir"; image: () => string } {
   const [mode, setMode] = useState<"compose" | "image" | "dir">("image");
   const [compose, setCompose] = useState(exampleCompose);
   const [dependsOn, setDependsOn] = useState("");
+  const [notes, setNotes] = useState<DockerRunNote[]>([]);
   const deps = !first && (
     <Field label={t.containerForm.dependsOn} htmlFor="deps" help={`${t.containerForm.dependsOnHint}${t.common.sentenceEnd}${t.containerForm.dependsOnHelp}`}>
       <Input id="deps" value={dependsOn} onChange={(e) => setDependsOn(e.target.value)} placeholder="db, cache" autoComplete="off" spellCheck={false} />
@@ -362,7 +481,7 @@ export function useContainerForm(
   };
 
   const switcher = (
-    <div className="max-md:[&>*]:w-full">
+    <div className="flex items-center justify-between gap-2 max-md:flex-col max-md:items-stretch">
       <Segmented
         value={mode}
         onChange={setMode}
@@ -372,6 +491,15 @@ export function useContainerForm(
           ...(dir ? [{ value: "dir" as const, label: t.containerForm.typeDir }] : []),
         ]}
       />
+      {mode === "image" && (
+        <DockerRunImport
+          onFill={(r) => {
+            imageForm.fill(r);
+            onName?.(r.name);
+            setNotes(r.notes);
+          }}
+        />
+      )}
     </div>
   );
   const body =
@@ -389,7 +517,10 @@ export function useContainerForm(
         </MoreSettings>
       </>
     ) : (
-      imageForm.fields
+      <>
+        {notes.length > 0 && <DockerRunNotes notes={notes} onClose={() => setNotes([])} />}
+        {imageForm.fields}
+      </>
     );
   return { switcher, body, build, validate, mode, image: () => (mode === "image" ? imageForm.build().image ?? "" : "") };
 }

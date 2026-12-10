@@ -1710,7 +1710,7 @@ function AddContainer({ project }: { project: Project }) {
   );
   // 现有目录、项目根目录以外的目录要「特权配置」。
   const isAdmin = useRole().can("project.privileged");
-  const form = useContainerForm(project.containers.length === 0, top, node.dirField, isAdmin);
+  const form = useContainerForm(project.containers.length === 0, top, node.dirField, isAdmin, setName);
   formRef.current = form;
   useUnsaved({ name, config: form.mode === "dir" ? {} : form.build() });
 
