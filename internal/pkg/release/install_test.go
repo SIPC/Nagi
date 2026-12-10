@@ -128,16 +128,27 @@ func TestLatestInPre(t *testing.T) {
 	feed := `<feed><link type="text/html" rel="alternate" href="https://github.com/SIPC/Nagi/releases"/>` +
 		entry("v0.38.0-pre.2") + entry("v0.38.0-pre.10") + entry("v0.37.0") +
 		`<content type="html">&lt;a href=&quot;https://github.com/SIPC/Nagi/releases/tag/v9.0.0&quot;&gt;</content></feed>`
+	// released 是有发布文件的版本；不在里面的只有标签（发布流程失败），SHA256SUMS 是 404。
+	released := map[string]bool{"v0.38.0-pre.2": true, "v0.38.0-pre.10": true, "v0.37.0": true, "v0.38.0": true}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/latest" {
 			w.Header().Set("Location", "https://github.com/SIPC/Nagi/releases/tag/v0.37.0")
 			w.WriteHeader(http.StatusFound)
 			return
 		}
+		if tag, ok := strings.CutPrefix(r.URL.Path, "/releases/download/"); ok {
+			tag, ok = strings.CutSuffix(tag, "/SHA256SUMS")
+			if !ok || !released[tag] {
+				http.NotFound(w, r)
+				return
+			}
+			w.Write([]byte(sum(tag) + "  nagi-linux-amd64\n"))
+			return
+		}
 		w.Write([]byte(feed))
 	}))
 	defer srv.Close()
-	feedURL, latestURL = srv.URL+"/feed", srv.URL+"/latest"
+	feedURL, latestURL = srv.URL+"/releases.atom", srv.URL+"/latest"
 	if v, _, err := LatestIn(context.Background(), ChannelPre, ""); v != "v0.38.0-pre.10" || err != nil {
 		t.Errorf("预发布渠道：%q、%v", v, err)
 	}
@@ -148,6 +159,66 @@ func TestLatestInPre(t *testing.T) {
 	feed = `<feed>` + entry("v0.38.0") + entry("v0.38.0-pre.10") + `</feed>`
 	if v, _, _ := LatestIn(context.Background(), ChannelPre, ""); v != "v0.38.0" {
 		t.Errorf("正式版发布后：%q", v)
+	}
+	// 只有标签、没有发布文件的版本（v0.38.0-pre.1 推了标签、发布流程失败）跳过，退回到下一个已经发布的版本，
+	// 连着几个都没有发布时一直往下找；正式版渠道不受影响。
+	feed = `<feed>` + entry("v0.38.0-pre.11") + entry("v0.38.0-pre.10") + entry("v0.37.0") + `</feed>`
+	if v, _, err := LatestIn(context.Background(), ChannelPre, ""); v != "v0.38.0-pre.10" || err != nil {
+		t.Errorf("跳过没有发布的 pre.11：%q、%v", v, err)
+	}
+	feed = `<feed>` + entry("v0.39.0-pre.1") + entry("v0.38.0-pre.11") + entry("v0.37.0") + `</feed>`
+	if v, _, err := LatestIn(context.Background(), ChannelPre, ""); v != "v0.37.0" || err != nil {
+		t.Errorf("连续两个没有发布：%q、%v", v, err)
+	}
+	feed = `<feed>` + entry("v0.39.0-pre.1") + entry("v0.38.0-pre.11") + `</feed>`
+	if v, _, err := LatestIn(context.Background(), ChannelPre, ""); v != "" || err == nil {
+		t.Errorf("都没有发布时应报错：%q、%v", v, err)
+	}
+	if v, _, err := LatestIn(context.Background(), ChannelStable, ""); v != "v0.37.0" || err != nil {
+		t.Errorf("正式版渠道：%q、%v", v, err)
+	}
+}
+
+// 查发布文件出错（不是 404）时不能当作没有发布、悄悄退回旧版本，也不能当作已经发布：报错，经代理再查。
+func TestLatestInPreChecksumError(t *testing.T) {
+	noKnownProxies(t)
+	old := feedURL
+	t.Cleanup(func() { feedURL = old })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/SHA256SUMS") {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(`<feed><link href="https://github.com/SIPC/Nagi/releases/tag/v0.38.0-pre.2"/><link href="https://github.com/SIPC/Nagi/releases/tag/v0.37.0"/></feed>`))
+	}))
+	defer srv.Close()
+	feedURL = srv.URL + "/releases.atom"
+	if v, _, err := LatestIn(context.Background(), ChannelPre, ""); v != "" || err == nil {
+		t.Fatalf("查发布文件出错时应报错：%q、%v", v, err)
+	}
+}
+
+// 经加速代理查发布列表时，发布文件也经同一个代理查。
+func TestLatestInPreViaProxy(t *testing.T) {
+	noKnownProxies(t)
+	old := feedURL
+	t.Cleanup(func() { feedURL = old })
+	feedURL = "http://127.0.0.1:1/SIPC/Nagi/releases.atom" // 直接连不上
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		switch r.URL.Path {
+		case "/" + feedURL:
+			w.Write([]byte(`<feed><link href="https://github.com/SIPC/Nagi/releases/tag/v0.38.0-pre.2"/><link href="https://github.com/SIPC/Nagi/releases/tag/v0.38.0-pre.1"/></feed>`))
+		case "/http://127.0.0.1:1/SIPC/Nagi/releases/download/v0.38.0-pre.1/SHA256SUMS":
+			w.Write([]byte("x  nagi-linux-amd64\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	if v, via, err := LatestIn(context.Background(), ChannelPre, srv.URL+"/"); v != "v0.38.0-pre.1" || via != hostOf(srv.URL) || err != nil {
+		t.Fatalf("得到 %q、%q、%v；代理收到 %v", v, via, err, asked)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -483,7 +484,9 @@ func viaProxies(ctx context.Context, proxy, url string, get func(context.Context
 // feedTagRe 只认每一项的链接属性：正文是转义过的 HTML（引号写成 &quot;），更新说明里提到的版本链接不会被当成发布。
 var feedTagRe = regexp.MustCompile(`href="https://github\.com/` + regexp.QuoteMeta(Repo) + `/releases/tag/([^"]+)"`)
 
-// newestInFeed 取发布列表里版本号最大的版本。
+// newestInFeed 取发布列表里版本号最大、已经发布的版本。发布列表也列出没有 Release 的标签（推送了标签、发布流程
+// 失败的版本，例如 v0.38.0-pre.1）：从大到小逐个看 releases/download/<版本>/SHA256SUMS，没有（404）就跳过，
+// 不然面板会提示一个下载不了的版本。经加速代理查时，SHA256SUMS 也经同一个代理查。
 func newestInFeed(ctx context.Context, url string, timeout time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -491,16 +494,30 @@ func newestInFeed(ctx context.Context, url string, timeout time.Duration) (strin
 	if err != nil {
 		return "", i18n.Detail(i18n.New("无法连接 GitHub，请检查面板的网络后重试"), err)
 	}
-	best := ""
+	var tags []string
 	for _, m := range feedTagRe.FindAllStringSubmatch(string(b), -1) {
-		if IsVersion(m[1]) && (best == "" || compare(best, m[1]) < 0) {
-			best = m[1]
+		if IsVersion(m[1]) && !slices.Contains(tags, m[1]) {
+			tags = append(tags, m[1])
 		}
 	}
-	if best == "" {
+	if len(tags) == 0 {
 		return "", i18n.New("GitHub 没有返回发布列表，请稍后重试")
 	}
-	return best, nil
+	slices.SortFunc(tags, func(a, b string) int { return compare(b, a) })
+	download := strings.TrimSuffix(url, "releases.atom") + "releases/download/"
+	for _, tag := range tags {
+		_, err := fetch(ctx, download+tag+"/SHA256SUMS", 64<<10, nil, nil)
+		var se statusError
+		switch {
+		case err == nil:
+			return tag, nil
+		case errors.As(err, &se) && se.code == http.StatusNotFound:
+			continue
+		default:
+			return "", i18n.Detail(i18n.Errorf("无法确认 %s 是否已经发布，请稍后重试", tag), err)
+		}
+	}
+	return "", i18n.New("发布列表里的版本都还没有发布文件，请稍后重试")
 }
 
 func latest(ctx context.Context, url string, timeout time.Duration) (string, error) {
