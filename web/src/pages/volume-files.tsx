@@ -10,6 +10,7 @@ import { ElevationRequiredError, isElevationRequired, requireElevation, response
 import { useDownloads } from "@/components/download-links";
 import { ClipboardBar, DirSizeText, formatModified, useDirSizes, type FileOpsAdapter, freeName, isArchive, PendingUploads, SelectBox, SelectionBar, streamOp, UploadList, useFileOps, useSelection, useUploads } from "@/components/file-manager";
 import type { UploadTarget } from "@/lib/chunked-upload";
+import { volumeCrumbs } from "@/lib/volume-crumbs";
 import { Alert, Button, Collapse, EmptyRow, HelpTip, Input, List, Menu, Notice, QueryError, Row, RowMenu, RowsSkeleton, Select, Spinner, Textarea } from "@/components/ui";
 import { MobileBar, mobileBarText } from "@/pages/layout";
 import { fmtBytes } from "@/components/metrics";
@@ -306,12 +307,12 @@ export function VolumeFiles({ project, container, volume, label, onClose, unmoun
   // 面包屑。guard：编辑页有未保存的修改时先确认。回到列表走路由，由 useUnsaved 拦截。
   const trail = (guard: (fn: () => void) => void = (fn) => fn(), dirs = parts): Crumb[] => [
     { label: m.storage, onClick: onClose },
-    ...[label, ...dirs].map((text, i) => ({
-      label: text,
+    ...volumeCrumbs(label, dirs).map((c) => ({
+      label: c.label,
       onClick: () =>
         guard(() => {
           setEditing(null);
-          setPath(dirs.slice(0, i).join("/"));
+          setPath(c.path);
         }),
     })),
   ];
@@ -359,8 +360,8 @@ export function VolumeFiles({ project, container, volume, label, onClose, unmoun
     <section className="grid gap-4">
       <MobileBar
         back={() => (path ? setPath(parts.slice(0, -1).join("/")) : onClose())}
-        title={current?.label ?? label}
-        right={snapshot ? undefined : <Menu ghost title={current?.label ?? label} items={moreItems} />}
+        title={path ? (current?.label ?? label) : label}
+        right={snapshot ? undefined : <Menu ghost title={path ? (current?.label ?? label) : label} items={moreItems} />}
       />
       <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2 max-md:hidden">
