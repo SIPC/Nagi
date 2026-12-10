@@ -25,6 +25,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 ### Fixes
 
+- Fixed node and container charts showing only the last day or two. Nodes keep 10-second points for 24 hours and 5-minute points for 30 days, and after upgrading clear the earlier backlog in the background in small batches.
 - Fixed duplicate slashes in the storage file path.
 
 ### Upgrade notes

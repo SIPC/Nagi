@@ -25,6 +25,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 ### 修复
 
+- 修复节点和容器的监控图表只能查看最近一两天的问题，现保留 24 小时的 10 秒数据和 30 天的 5 分钟数据；升级后节点会在后台分批清理以前积压的数据。
 - 修复存储文件路径中重复显示斜杠的问题。
 
 ### 升级说明
