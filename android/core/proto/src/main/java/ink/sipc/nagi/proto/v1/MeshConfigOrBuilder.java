@@ -80,4 +80,16 @@ public interface MeshConfigOrBuilder extends
    * @return The pskEpoch.
    */
   long getPskEpoch();
+
+  /**
+   * <pre>
+   * 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+   * 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+   * 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+   * </pre>
+   *
+   * <code>bool panel_watch = 6 [json_name = "panelWatch"];</code>
+   * @return The panelWatch.
+   */
+  boolean getPanelWatch();
 }

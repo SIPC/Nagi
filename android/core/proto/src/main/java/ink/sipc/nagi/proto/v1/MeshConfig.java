@@ -326,6 +326,50 @@ public  final class MeshConfig extends
     pskEpoch_ = 0L;
   }
 
+  public static final int PANEL_WATCH_FIELD_NUMBER = 6;
+  private boolean panelWatch_;
+  /**
+   * <pre>
+   * 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+   * 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+   * 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+   * </pre>
+   *
+   * <code>bool panel_watch = 6 [json_name = "panelWatch"];</code>
+   * @return The panelWatch.
+   */
+  @java.lang.Override
+  public boolean getPanelWatch() {
+    return panelWatch_;
+  }
+  /**
+   * <pre>
+   * 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+   * 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+   * 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+   * </pre>
+   *
+   * <code>bool panel_watch = 6 [json_name = "panelWatch"];</code>
+   * @param value The panelWatch to set.
+   */
+  private void setPanelWatch(boolean value) {
+    
+    panelWatch_ = value;
+  }
+  /**
+   * <pre>
+   * 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+   * 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+   * 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+   * </pre>
+   *
+   * <code>bool panel_watch = 6 [json_name = "panelWatch"];</code>
+   */
+  private void clearPanelWatch() {
+
+    panelWatch_ = false;
+  }
+
   public static ink.sipc.nagi.proto.v1.MeshConfig parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -740,6 +784,52 @@ public  final class MeshConfig extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+     * 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+     * 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+     * </pre>
+     *
+     * <code>bool panel_watch = 6 [json_name = "panelWatch"];</code>
+     * @return The panelWatch.
+     */
+    @java.lang.Override
+    public boolean getPanelWatch() {
+      return instance.getPanelWatch();
+    }
+    /**
+     * <pre>
+     * 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+     * 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+     * 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+     * </pre>
+     *
+     * <code>bool panel_watch = 6 [json_name = "panelWatch"];</code>
+     * @param value The panelWatch to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPanelWatch(boolean value) {
+      copyOnWrite();
+      instance.setPanelWatch(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+     * 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+     * 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+     * </pre>
+     *
+     * <code>bool panel_watch = 6 [json_name = "panelWatch"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPanelWatch() {
+      copyOnWrite();
+      instance.clearPanelWatch();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.MeshConfig)
   }
   @java.lang.Override
@@ -762,10 +852,11 @@ public  final class MeshConfig extends
             "isolated_",
             "autoRoute_",
             "pskEpoch_",
+            "panelWatch_",
           };
           java.lang.String info =
-              "\u0000\u0005\u0000\u0000\u0001\u0005\u0005\u0000\u0002\u0000\u0001\n\u0002\u001b" +
-              "\u0003\u001c\u0004\u0007\u0005\u0003";
+              "\u0000\u0006\u0000\u0000\u0001\u0006\u0006\u0000\u0002\u0000\u0001\n\u0002\u001b" +
+              "\u0003\u001c\u0004\u0007\u0005\u0003\u0006\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

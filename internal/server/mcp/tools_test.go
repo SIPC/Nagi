@@ -18,11 +18,15 @@ import (
 // 每个工具声明的权限要和它用到的接口一致：查看类的工具只能用查询接口，修改类的至少用到一个修改接口；
 // 用到的接口都存在，操作员能调用（只读成员调不了修改接口，由令牌权限挡住）。新增工具时这里会检查。
 func TestToolDeclarations(t *testing.T) {
-	file := nagiv1.File_nagi_v1_api_proto
 	exists := func(procedure string) bool {
 		parts := strings.Split(strings.TrimPrefix(procedure, "/nagi.v1."), "/")
-		svc := file.Services().ByName(protoreflect.Name(parts[0]))
-		return svc != nil && svc.Methods().ByName(protoreflect.Name(parts[1])) != nil
+		// AlertService 在 alert_state.proto 里，其余在 api.proto。
+		for _, file := range []protoreflect.FileDescriptor{nagiv1.File_nagi_v1_api_proto, nagiv1.File_nagi_v1_alert_state_proto} {
+			if svc := file.Services().ByName(protoreflect.Name(parts[0])); svc != nil {
+				return svc.Methods().ByName(protoreflect.Name(parts[1])) != nil
+			}
+		}
+		return false
 	}
 	// 数修改接口用的令牌：除了「可修改」都勾上（节点文件这类接口还要「节点终端」）。
 	readOnly := auth.User{TokenID: 1, AllowExec: true, AllowNodeExec: true, AllowPanel: true}
@@ -322,6 +326,8 @@ func TestNewToolsAllowedFor(t *testing.T) {
 		{"set_alert_rules", op, false, false},
 		{"set_alert_rules", viewer, false, false},
 		{"set_node_alert_rules", op, false, false},
+		{"get_alert_rules", adminRead, false, true},
+		{"get_alert_rules", adminRead, true, true},
 		{"move_files", op, false, true},
 		{"move_files", opNoExec, false, false},
 		{"move_files", viewer, false, false},

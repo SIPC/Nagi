@@ -3,7 +3,7 @@
 //
 // 序列名：
 //   - node:cpu、node:mem（百分比），node:mem_used、node:disk_free（字节），node:disk（百分比），
-//     node:net_rx、node:net_tx（字节/秒），node:disk_read、node:disk_write（物理磁盘合计，字节/秒）、
+//     node:net_rx、node:net_tx（字节/秒），node:net_rx_packets（收包/秒），node:disk_read、node:disk_write（物理磁盘合计，字节/秒）、
 //     node:disk_read_ops、node:disk_write_ops（次/秒）
 //   - node:disk@<挂载点>（百分比）：项目目录所在、和节点目录不是同一块的磁盘
 //   - c:<项目 ID>/<容器>/<服务>:cpu（百分比）、:mem（字节）、:net_rx、:net_tx、:disk_read、:disk_write（字节/秒）、
@@ -80,6 +80,7 @@ type Collector struct {
 	prevCPUIdle       uint64
 	prevNetRx         uint64
 	prevNetTx         uint64
+	prevNetRxPackets  uint64
 	prevDiskIO        map[string]diskIO
 	prevContainer     map[string]docker.Stats
 	lastDownsampledTo time.Time
@@ -395,12 +396,15 @@ func (c *Collector) collect(ctx context.Context, now time.Time) map[string]float
 	c.mu.Lock()
 	c.disks = disks
 	c.mu.Unlock()
-	if rx, tx, ok := readNet(); ok {
+	if rx, tx, packets, ok := readNet(); ok {
 		if !first && elapsed > 0 && rx >= c.prevNetRx && tx >= c.prevNetTx {
 			v["node:net_rx"] = float64(rx-c.prevNetRx) / elapsed
 			v["node:net_tx"] = float64(tx-c.prevNetTx) / elapsed
 		}
-		c.prevNetRx, c.prevNetTx = rx, tx
+		if !first && elapsed > 0 && packets >= c.prevNetRxPackets {
+			v["node:net_rx_packets"] = float64(packets-c.prevNetRxPackets) / elapsed
+		}
+		c.prevNetRx, c.prevNetTx, c.prevNetRxPackets = rx, tx, packets
 	}
 	diskIO, diskOK := readDiskIO()
 	if diskOK {

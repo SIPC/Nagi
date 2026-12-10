@@ -226,6 +226,9 @@ func (e *Engine) panelOrder() []string {
 	return panels
 }
 
+// Language 是通知语言（zh-CN 或 en）。
+func (e *Engine) Language() string { return e.language() }
+
 // language 是通知语言。
 func (e *Engine) language() string {
 	e.mu.Lock()

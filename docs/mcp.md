@@ -149,6 +149,7 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | `inspect_node_storage` | 只给管理员（内容涉及节点上所有项目）：Docker 镜像、容器可写层、数据卷、构建缓存的占用和可回收空间，最大的镜像，每个容器的 data、volumes、快照占用。只读，不清理 | `GetNodeStorage`（节点的 `GetStorage`） |
 | `list_versions` | 容器的全部版本：创建和部署时间、镜像、git 提交、是否保存了文件、回滚自哪个版本（`get_container` 只给最近 5 个） | `ListVersions` |
 | `get_node` | 一个节点的详情：系统和版本、占用、标签、告警规则、项目根目录、节点访问是否可用、面板不认识的容器和以节点为准的项目（见下面的 `adopt_*`）、信任的面板、节点上保存的副本 | `ListNodes`、`ListNodePanels`、`ListNodeReplicas` |
+| `get_alert_rules` | 「设置 → 告警」里的全部规则和全局生效值（内置默认值盖上全局设置）：开关、阈值、单位、持续和恢复时间、作用在节点、面板、容器还是端口映射上，包括节点网络（入站带宽和包速率突增、SYN cookie、监听队列溢出、UDP 收包错误）、面板不可达和多个节点同时断开；覆盖只列调用者能管的对象和规则名。只读，规则在网页上改 | `GetAlertRules` |
 | `check_mesh` | 一个节点（或面板自己）看到的节点网络：每个成员的路径（直连、中转）、延迟、丢包、最近握手；带 `peer` 时让节点立即 ping 这个成员（`peer` 写名称或公钥；有不止一个成员叫这个名称时报错，要求改用公钥，`test_mesh_speed` 同样） | `GetNodeMesh`、`GetPanelMesh`、`PingNodeMesh` |
 | `get_node_mirrors` | 只给管理员：节点的镜像加速地址、Docker 当前生效的和默认的加速地址 | `GetNodeMirrors` |
 | `list_node_images` | 只给管理员：节点上的镜像（标签、ID、大小、创建时间、使用它的容器、Nagi 需要它的原因），一键清理会删除几个、至少释放多少，可回收的构建缓存。可以按文字筛选，最多列 300 个 | `ListNodeImages` |

@@ -11,6 +11,7 @@ import (
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/server/sealer"
 	"github.com/SIPC/nagi/internal/server/store"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -247,5 +248,107 @@ func TestAlertNotificationSwitches(t *testing.T) {
 	}
 	if !r.NoticeOn(ctx, "ratelimit:hour") {
 		t.Fatal("登录限速的迁移只做一次")
+	}
+}
+
+// v0.37.6、v0.37.7 认识的规则名（两个版本相同）。它们保存规则时整层检查规则名，见到不认识的就拒绝；
+// 回退以后旧面板读 alert_policy 和覆盖表，所以那里只能出现这些名字。
+var rulesV037 = map[string]bool{"mem": true, "disk": true, "offline": true, "cert": true, "restart": true, "errors": true, "health": true,
+	"snapshot": true, "backup": true, "cpu": true, "container_cpu": true, "traffic": true, "4xx": true, "egress": true, "inode": true,
+	"node_cert": true, "upgrade": true, "logstore_write": true, "logstore_full": true, "migration": true, "mesh_peer": true, "mesh_loss": true,
+	"mesh_rtt": true, "witness": true, "kernel_storage": true, "kernel_oom": true, "nic_errors": true, "conntrack": true, "clock_skew": true,
+	"container_oom": true, "snapshot_stale": true, "backup_lag": true, "l4_conn_surge": true, "l4_active": true, "l4_fail": true,
+	"l4_bandwidth": true, "l4_listen": true, "audit_verify": true, "token_expiry": true}
+
+// 回退到 v0.37.x：新增规则在全局和节点上改过以后，旧版本读得到的地方只有它认识的规则名（它保存时原样带回，
+// 见到新规则名会整层拒绝，回退后就改不了告警设置）；新版本读回来新旧规则都在，只改新增规则的节点也有修订号。
+// 用 v0.37.6、v0.37.7 的代码直接读写这样的数据库验证过（见 docs/monitoring.md#回退）。
+func TestNewRulesInvisibleToV037(t *testing.T) {
+	ctx := context.Background()
+	r, q := newTestRegistry(t)
+	for _, id := range []string{"n1", "n2"} {
+		if err := q.CreateNode(ctx, store.CreateNodeParams{ID: id, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name := range alert.Since038 {
+		if rulesV037[name] {
+			t.Fatalf("%s 是旧版本就有的规则，不该单独存", name)
+		}
+	}
+	for _, d := range alert.Defs {
+		if !rulesV037[d.Name] && !alert.Since038[d.Name] {
+			t.Fatalf("新规则 %s 没有加进 alert.Since038：回退到 v0.37.x 后会让告警设置保存不了", d.Name)
+		}
+	}
+	hi, low := 95.0, 25.0
+	if _, err := r.SetAlertPolicy(ctx, &nagiv1.AlertPolicy{Rules: map[string]*nagiv1.AlertRule{
+		alert.RuleDisk: {Threshold: &hi}, alert.RuleSYNCookies: {Threshold: &low}, alert.RuleOfflineBurst: {Enabled: new(false)}}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.SetAlertOverride(ctx, &nagiv1.AlertOverride{Scope: "node", NodeId: "n1", Rules: map[string]*nagiv1.AlertRule{
+		alert.RuleMem: {Threshold: &hi}, alert.RuleNetRxSurge: {Enabled: new(false)}}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	o2, err := r.SetAlertOverride(ctx, &nagiv1.AlertOverride{Scope: "node", NodeId: "n2", Rules: map[string]*nagiv1.AlertRule{alert.RuleUDPErrors: {Enabled: new(false)}}}, 0)
+	if err != nil || o2.GetRevision() != 1 {
+		t.Fatalf("只改新增规则的节点也要有修订号：%v %v", o2, err)
+	}
+	if _, err := r.SetAlertOverride(ctx, &nagiv1.AlertOverride{Scope: "node", NodeId: "n2", Rules: map[string]*nagiv1.AlertRule{}}, 0); err != ErrAlertConflict {
+		t.Fatalf("拿旧修订号保存应该冲突：%v", err)
+	}
+
+	// 旧版本读到的：alert_policy 和覆盖表（和 v0.37.x 的 AlertPolicy、overrideProto 读法一样）。
+	raw, _ := q.GetSetting(ctx, settingAlertPolicy)
+	stored := &nagiv1.AlertPolicy{}
+	if err := protojson.Unmarshal([]byte(raw), stored); err != nil {
+		t.Fatal(err)
+	}
+	if err := alert.CheckLayer(stored.GetRules(), ""); err != nil || len(stored.GetRules()) != 1 || stored.GetRules()[alert.RuleDisk].GetThreshold() != 95 {
+		t.Fatalf("alert_policy 里只该有 disk：%v %v", stored.GetRules(), err)
+	}
+	rows, _ := q.ListAlertOverrides(ctx)
+	if len(rows) != 2 {
+		t.Fatalf("两个节点都该有一行：%v", rows)
+	}
+	for _, row := range rows {
+		o := &nagiv1.AlertOverride{}
+		if err := proto.Unmarshal(row.Rules, o); err != nil {
+			t.Fatal(err)
+		}
+		for name := range o.GetRules() {
+			if !rulesV037[name] {
+				t.Fatalf("节点 %s 的覆盖表里有旧版本不认识的 %s", row.NodeID, name)
+			}
+		}
+		if want := map[string]int{"n1": 1, "n2": 0}[row.NodeID]; len(o.GetRules()) != want {
+			t.Fatalf("节点 %s 的覆盖表：%v", row.NodeID, o.GetRules())
+		}
+	}
+
+	// 新版本读回来：合在一起生效。
+	p, _ := r.AlertPolicy(ctx)
+	if p.GetRules()[alert.RuleSYNCookies].GetThreshold() != 25 || alert.On(p.GetRules()[alert.RuleOfflineBurst]) || p.GetRules()[alert.RuleDisk].GetThreshold() != 95 {
+		t.Fatalf("全局设置：%v", p.GetRules())
+	}
+	e1, _ := r.NodeAlertEffective(ctx, "n1")
+	e2, _ := r.NodeAlertEffective(ctx, "n2")
+	if alert.On(e1.GetRules()[alert.RuleNetRxSurge]) || e1.GetRules()[alert.RuleMem].GetThreshold() != 95 || e1.GetRules()[alert.RuleSYNCookies].GetThreshold() != 25 ||
+		alert.On(e2.GetRules()[alert.RuleUDPErrors]) || !alert.On(e2.GetRules()[alert.RuleNetRxSurge]) {
+		t.Fatalf("节点生效规则：n1 %v；n2 %v", e1.GetRules(), e2.GetRules())
+	}
+	// 旧接口（Android、MCP 的 set_node_alert_rules）改节点规则：新增规则的覆盖照留。
+	if err := r.SetNodeAlertRules(ctx, "n1", &nagiv1.AlertRules{MemPercent: 80}); err != nil {
+		t.Fatal(err)
+	}
+	if e1, _ = r.NodeAlertEffective(ctx, "n1"); alert.On(e1.GetRules()[alert.RuleNetRxSurge]) {
+		t.Fatalf("旧接口不该清掉新增规则的覆盖：%v", e1.GetRules())
+	}
+	// 移除节点：两边都删。
+	if err := r.ForgetNodeAlertRules(ctx, "n2"); err != nil {
+		t.Fatal(err)
+	}
+	if e2, _ = r.NodeAlertEffective(ctx, "n2"); !alert.On(e2.GetRules()[alert.RuleUDPErrors]) {
+		t.Fatalf("移除节点后它的新增规则覆盖还在：%v", e2.GetRules())
 	}
 }

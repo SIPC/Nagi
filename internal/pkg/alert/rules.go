@@ -53,7 +53,37 @@ const (
 	RuleL4Listen      = "l4_listen"
 	RuleAuditVerify   = "audit_verify"
 	RuleTokenExpiry   = "token_expiry"
+
+	// v0.38.0 新增（见 docs/monitoring.md#网络和面板）：节点入站带宽和包速率突增、SYN cookie、TCP 全连接队列溢出、
+	// UDP 收包异常，节点连不上面板（节点判断，面板挂了也能发），多个节点同时断开（面板判断）。
+	RuleNetRxSurge       = "net_rx_surge"
+	RuleNetPPSSurge      = "net_pps_surge"
+	RuleSYNCookies       = "syn_cookies"
+	RuleListenDrops      = "listen_drops"
+	RuleUDPErrors        = "udp_errors"
+	RulePanelUnreachable = "panel_unreachable"
+	RuleOfflineBurst     = "offline_burst"
 )
+
+// Since038 是 v0.38.0 新增的规则。v0.37.x 的面板保存规则时检查规则名，不认识的整层拒绝；所以面板把这些规则的设置
+// 单独存（见 nodes 的 alert_policy.go），alert_policy 和覆盖表里只有旧版本认识的规则，回退以后照常能改。
+var Since038 = map[string]bool{RuleNetRxSurge: true, RuleNetPPSSurge: true, RuleSYNCookies: true, RuleListenDrops: true,
+	RuleUDPErrors: true, RulePanelUnreachable: true, RuleOfflineBurst: true}
+
+// SplitSince038 把一层规则分成旧版本认识的和 v0.38.0 新增的，两边都可能为 nil。
+func SplitSince038(layer map[string]*nagiv1.AlertRule) (old, added map[string]*nagiv1.AlertRule) {
+	for k, r := range layer {
+		dst := &old
+		if Since038[k] {
+			dst = &added
+		}
+		if *dst == nil {
+			*dst = map[string]*nagiv1.AlertRule{}
+		}
+		(*dst)[k] = r
+	}
+	return old, added
+}
 
 // NodeRules、ContainerRules 是旧版本（AlertRules）认识的规则。
 var (

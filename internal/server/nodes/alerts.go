@@ -414,6 +414,14 @@ func (r *Registry) RunOfflineAlerts(ctx context.Context) {
 			st.notified = now
 			r.sendLogged(ctx, a)
 		}
+		names := map[string]string{}
+		for _, n := range list {
+			names[n.ID] = n.Name
+			if names[n.ID] == "" {
+				names[n.ID] = n.ID
+			}
+		}
+		r.CheckOfflineBurst(ctx, now, names)
 		// 已被移除的节点不再跟踪。
 		for id := range firing {
 			if !seen[id] {
@@ -497,7 +505,12 @@ func (r *Registry) SetNodeAlertRules(ctx context.Context, nodeID string, rules *
 		return err
 	}
 	layer := DiffRules(alert.Merge(policy.GetRules()), alert.FromLegacy(rules, alert.NodeRules), alert.NodeRules)
-	return r.ReplaceAlertOverride(ctx, &nagiv1.AlertOverride{Scope: "node", NodeId: nodeID, Rules: layer})
+	// 旧格式里没有 v0.38.0 新增的规则：节点上已有的这部分覆盖照留。
+	added, err := r.alertRules038(ctx, settingNodeOverrides038)
+	if err != nil {
+		return err
+	}
+	return r.ReplaceAlertOverride(ctx, &nagiv1.AlertOverride{Scope: "node", NodeId: nodeID, Rules: withRules038(layer, added[nodeID])})
 }
 
 // NodeAlertLegacy 返回节点生效的规则，换成旧格式（节点列表、MCP 显示用）。全局设置 policy 由调用方读好

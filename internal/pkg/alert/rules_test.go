@@ -62,3 +62,32 @@ func TestNoticeCatalog(t *testing.T) {
 		}
 	}
 }
+
+// 新增的网络和面板规则：只能在全局和节点上设置（项目、容器、映射拒绝）；同时断开的节点数至少 2 个，
+// 每秒的阈值可以小于 1 但不能是 0。
+func TestNetworkRuleScopesAndBounds(t *testing.T) {
+	v := func(x float64) *float64 { return &x }
+	for _, name := range []string{RuleNetRxSurge, RuleSYNCookies, RulePanelUnreachable} {
+		if err := CheckLayer(map[string]*nagiv1.AlertRule{name: {Enabled: on(false)}}, "node"); err != nil {
+			t.Errorf("%s 应该能在节点上设置：%v", name, err)
+		}
+		if CheckLayer(map[string]*nagiv1.AlertRule{name: {Enabled: on(false)}}, "project") == nil {
+			t.Errorf("%s 不能在项目上设置", name)
+		}
+	}
+	if CheckLayer(map[string]*nagiv1.AlertRule{RuleOfflineBurst: {Enabled: on(false)}}, "node") == nil {
+		t.Error("多个节点同时断开是面板规则，不能在节点上设置")
+	}
+	for th, ok := range map[float64]bool{1: false, 2: true, 100: true, 101: false} {
+		if err := CheckLayer(map[string]*nagiv1.AlertRule{RuleOfflineBurst: {Threshold: v(th)}}, ""); (err == nil) != ok {
+			t.Errorf("同时断开 %v 个节点：%v", th, err)
+		}
+	}
+	for th, ok := range map[float64]bool{0: false, 0.5: true, 1e7: true} {
+		if err := CheckLayer(map[string]*nagiv1.AlertRule{RuleSYNCookies: {Threshold: v(th), RecoverThreshold: v(min(th, 0.1))}}, ""); (err == nil) != ok {
+			t.Errorf("SYN cookie 每秒 %v：%v", th, err)
+		}
+	}
+}
+
+func on(b bool) *bool { return &b }

@@ -82,6 +82,11 @@ func unitOf(a *nagiv1.Alert, v float64) string {
 			return Num(v) + " times"
 		}
 		return Num(v) + " 次"
+	case "nodes":
+		if en {
+			return Num(v) + " nodes"
+		}
+		return Num(v) + " 个节点"
 	case "ratio":
 		if en {
 			return Num(v) + "×"
@@ -101,6 +106,11 @@ func unitOf(a *nagiv1.Alert, v float64) string {
 			return Num(v) + " s"
 		}
 		return Num(v) + " 秒"
+	case "per_second":
+		if en {
+			return Num(v) + "/s"
+		}
+		return "每秒 " + Num(v) + " 次"
 	}
 	return Num(v)
 }
@@ -154,6 +164,16 @@ func what(a *nagiv1.Alert) string {
 		return pick("映射 "+s+" 的连接失败比例（连不上容器或转发出错）", "Failed connection share of mapping "+s+" (container unreachable or forwarding error)")
 	case RuleL4Bandwidth:
 		return pick("映射 "+s+" 的带宽", "Bandwidth of mapping "+s)
+	case RuleNetRxSurge:
+		return pick("节点入站带宽（相对过去 24 小时平均）", "Node inbound bandwidth (vs. 24 h average)")
+	case RuleNetPPSSurge:
+		return pick("节点入站包速率（相对过去 24 小时平均）", "Node inbound packet rate (vs. 24 h average)")
+	case RuleSYNCookies:
+		return pick("SYN cookie 发送（SYN 队列已满，可能是 SYN flood）", "SYN cookies sent (SYN queue full, possible SYN flood)")
+	case RuleListenDrops:
+		return pick("TCP 连接被丢弃（监听队列已满）", "TCP connections dropped (listen queue full)")
+	case RuleUDPErrors:
+		return pick("UDP 收包错误", "UDP receive errors")
 	}
 	return s
 }
@@ -210,7 +230,7 @@ func Render(a *nagiv1.Alert) (title, detail string) {
 		return a.GetTitle(), a.GetMessage()
 	}
 	valueless := map[string]bool{RuleHealth: true, RuleOffline: true, RuleL4Listen: true, RuleMeshPeer: true, RuleWitness: true,
-		RuleUpgrade: true, RuleAuditVerify: true, RuleMigration: true}
+		RuleUpgrade: true, RuleAuditVerify: true, RuleMigration: true, RulePanelUnreachable: true, RuleOfflineBurst: true}
 	if a.GetRule() == "" || a.Value == nil && !valueless[a.GetRule()] {
 		if isEn(a) {
 			return i18n.Text(i18n.En, a.GetTitle()), a.GetMessage()
@@ -234,7 +254,7 @@ func Render(a *nagiv1.Alert) (title, detail string) {
 	lasted := ""
 	if resolved {
 		lasted = pick("本次持续 ", "Lasted ") + dur
-		if a.Peak != nil && a.GetRule() != RuleOffline && a.GetRule() != RuleHealth && a.GetRule() != RuleRestart {
+		if a.Peak != nil && a.GetRule() != RuleOffline && a.GetRule() != RuleHealth && a.GetRule() != RuleRestart && a.GetRule() != RulePanelUnreachable {
 			if a.GetRule() == RuleCert {
 				lasted += pick("，最少 ", ", lowest ") + unitOf(a, a.GetPeak())
 			} else {
@@ -283,6 +303,18 @@ func Render(a *nagiv1.Alert) (title, detail string) {
 			return pick("到 "+a.GetSubject()+" 的节点网络已恢复", "Node network to "+a.GetSubject()+" restored") + stable, lasted
 		}
 		return pick("到 "+a.GetSubject()+" 的节点网络不通已 "+dur+"（双方都连着面板）", "No node network path to "+a.GetSubject()+" for "+dur+" (both connected to the panel)"), a.GetMessage()
+	case RulePanelUnreachable:
+		// 主语是节点（a.Node）：哪个节点连不上面板。subject 是面板地址。
+		if resolved {
+			return pick("节点已重新连上面板 "+a.GetSubject(), "Node reached the panel "+a.GetSubject()+" again") + stable, lasted
+		}
+		down := Duration(time.Duration(v)*time.Second, en)
+		return pick("节点连不上面板 "+a.GetSubject()+" 已 "+down+"（节点之间的网络正常）", "Node cannot reach the panel "+a.GetSubject()+" for "+down+" (node network is up)"), a.GetMessage()
+	case RuleOfflineBurst:
+		if resolved {
+			return pick("同时断开的节点已重新连上面板", "Nodes that dropped together are back") + stable, lasted
+		}
+		return pick(Num(v)+" 个节点在 30 秒内同时和面板断开，多半是面板这边的网络问题", Num(v)+" nodes dropped from the panel within 30 s, most likely a network problem on the panel side"), a.GetMessage()
 	case RuleWitness:
 		if resolved {
 			return pick(a.GetSubject()+" 的见证人已恢复回应", "Witness for "+a.GetSubject()+" responds again") + stable, lasted

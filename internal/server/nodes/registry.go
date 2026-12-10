@@ -123,6 +123,8 @@ type Registry struct {
 	policyMu sync.Mutex
 	// panelRules 是面板判断的规则的状态（见 panel_rules.go）。
 	panelRules panelRules
+	// outages 记着最近断开的节点，判断多个节点同时断开（见 outage.go）。
+	outages outages
 
 	// OnReport 在节点上报后调用（不阻塞上报）：面板据此给缓存过时的容器补推配置。
 	OnReport func(c *Conn, req *nagiv1.ReportRequest)
@@ -597,6 +599,7 @@ func (r *Registry) Handle(ctx context.Context, conn *tls.Conn) {
 	defer srv.Stop()
 
 	r.Changes.Bump()
+	r.nodeBack(nodeID)
 	r.log.Info("节点已连接", "node", nodeID, "remote", conn.RemoteAddr())
 
 	select {
@@ -607,6 +610,7 @@ func (r *Registry) Handle(ctx context.Context, conn *tls.Conn) {
 	// 被替换的旧连接不写：它的节点信息是旧的，最后在线时间由新连接记。
 	if ctx.Err() == nil && r.current(c) {
 		r.touch(context.Background(), c, c.LastReport(), true)
+		r.nodeDropped(nodeID, time.Now())
 	}
 	r.log.Info("节点已断开", "node", nodeID)
 }
@@ -863,6 +867,9 @@ func (p *panelService) Report(ctx context.Context, req *nagiv1.ReportRequest) (*
 		return &nagiv1.ReportResponse{}, nil
 	}
 	resp := &nagiv1.ReportResponse{Mesh: p.r.meshConfig(p.conn)}
+	if resp.Mesh != nil && !p.r.ReadOnly && p.r.watchers()[p.conn.NodeID] {
+		resp.Mesh.PanelWatch = true
+	}
 	if !p.r.ReadOnly && accepts && !p.r.Isolated(ctx, p.conn.NodeID) && req.GetAlerts() != nil && p.r.AlertLogs != nil {
 		resp.AlertHandling = p.r.reportAlerts(p.conn.NodeID, req.Alerts)
 	}

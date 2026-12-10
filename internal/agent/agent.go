@@ -301,6 +301,7 @@ func Run(ctx context.Context, cfg Config) (runErr error) {
 	a.alerts.ContainerRules = a.containerAlertRules
 	a.alerts.RouteRules = a.routeAlertRules
 	a.alerts.Probes = a.alertProbes
+	a.watch = newPanelWatch(filepath.Join(cfg.DataDir, "identity"))
 	a.alerts.Domains = func() map[string]bool {
 		routes, err := a.allRoutes(context.Background())
 		if err != nil {
@@ -481,7 +482,9 @@ type agent struct {
 	subs   []chan struct{}
 	panels map[string]nagiv1.PanelServiceClient // 面板指纹 → 当前连接，用于请面板代发告警
 	// facts 是状态类告警的事实（见 alert_probes.go）。
-	facts    alertFacts
+	facts alertFacts
+	// watch 记着各面板最近一次成功上报，判断面板不可达（见 panelwatch.go）。
+	watch    *panelWatch
 	sessions map[string]context.CancelFunc // 面板指纹 → 停止连接
 	connErrs map[string]string             // 面板指纹 → 最近一次连接失败的原因
 	reload   chan struct{}
@@ -566,8 +569,20 @@ func (a *agent) relayAlert(ctx context.Context, panel string, al *nagiv1.Alert, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	_, err := c.RelayAlert(ctx, &nagiv1.RelayAlertRequest{Alert: al, ChannelIds: channelIDs})
+	_, err := c.RelayAlert(ctx, &nagiv1.RelayAlertRequest{Alert: forOldPanel(al), ChannelIds: channelIDs})
 	return err
+}
+
+// forOldPanel：面板按 rule 和数值重新拼通知文字，v0.37.x 的面板不认识 v0.38.0 新增的规则，拼出来没有主语和单位
+// （「🔴  11，超过 10」）。这类告警代发时带上节点拼好的标题和说明、去掉 rule，各版本的面板都照原文发送。
+func forOldPanel(al *nagiv1.Alert) *nagiv1.Alert {
+	if !alert.Since038[al.GetRule()] {
+		return al
+	}
+	out := proto.CloneOf(al)
+	out.Title, out.Message = alert.Render(al)
+	out.Rule, out.Value, out.Threshold, out.RecoverThreshold, out.Peak = "", nil, nil, nil, nil
+	return out
 }
 
 // reportAlert 把发出的告警告诉所有连着的面板。旧版面板没有这个接口，失败就算了。
@@ -705,6 +720,7 @@ func (a *agent) nodeInfo(ctx context.Context) *nagiv1.NodeInfo {
 		ReportsCerts:    true,
 		Connections:     connsSupported,
 		HealthModes:     true,
+		PanelWatch:      true,
 
 		DeleteUnusedVolume: true,
 
@@ -850,6 +866,9 @@ func (a *agent) session(ctx context.Context, p trustedPanel) error {
 			continue
 		}
 		busy = 0
+		if a.watch != nil {
+			a.watch.reported(p.Fingerprint, resp.GetMesh().GetPanelWatch(), time.Now())
+		}
 		switched := a.applyCluster(p, resp.GetCluster())
 		if a.role(p) != "standby" && a.alerts != nil {
 			a.alerts.ApplyHandling(resp.GetAlertHandling())

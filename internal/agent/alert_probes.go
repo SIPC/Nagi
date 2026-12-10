@@ -49,6 +49,7 @@ func (a *agent) alertProbes(ctx context.Context, now time.Time) []alerts.Fact {
 	out = append(out, a.certFacts(now)...)
 	out = append(out, a.listenFacts()...)
 	out = append(out, a.snapshotFacts(ctx, now)...)
+	out = append(out, a.panelFacts(now)...)
 	a.pollLogEvents(ctx, now)
 	return out
 }

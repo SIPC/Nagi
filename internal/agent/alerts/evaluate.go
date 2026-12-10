@@ -25,6 +25,10 @@ type loadState struct {
 	baseline   map[string]routeBaseline
 	l4Base     map[string]routeBaseline
 	baselineAt time.Time
+	// netBase：网卡入站带宽、包速率的基线（见 network.go）；counters：按每秒增量判断的内核计数器上一次的值。
+	netBase   map[string]routeBaseline
+	netBaseAt time.Time
+	counters  map[string]counterSample
 }
 
 type restartSample struct {
@@ -72,6 +76,7 @@ func (e *Engine) observe(ctx context.Context, now time.Time) map[string]*obs {
 	}
 
 	observeHost(latest, node, out)
+	e.observeNetwork(ctx, now, latest, out)
 	e.mu.Lock()
 	e.observeRestarts(now, latest, out)
 	e.observeContainerCPU(latest, out)

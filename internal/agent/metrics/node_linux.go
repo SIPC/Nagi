@@ -129,11 +129,11 @@ func readDiskIO() (map[string]diskIO, bool) {
 	}), true
 }
 
-// readNet 返回物理网卡累计收发的字节数，不算回环、Docker 网桥、容器虚拟网卡和 WireGuard。
-func readNet() (rx, tx uint64, ok bool) {
+// readNet 返回物理网卡累计收的字节数、发的字节数和收的包数，不算回环、Docker 网桥、容器虚拟网卡和 WireGuard。
+func readNet() (rx, tx, rxPackets uint64, ok bool) {
 	f, err := os.Open("/proc/net/dev")
 	if err != nil {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
@@ -152,9 +152,11 @@ func readNet() (rx, tx uint64, ok bool) {
 			continue
 		}
 		r, _ := strconv.ParseUint(fields[0], 10, 64)
+		p, _ := strconv.ParseUint(fields[1], 10, 64)
 		t, _ := strconv.ParseUint(fields[8], 10, 64)
 		rx += r
+		rxPackets += p
 		tx += t
 	}
-	return rx, tx, true
+	return rx, tx, rxPackets, true
 }

@@ -583,6 +583,9 @@ message NodeInfo {
   // 节点上能登录的普通用户（UID ≥ 1000、有可用的 shell，按 /etc/passwd 的顺序，最多 50 个），不含 root。
   // 只给有「节点终端和文件」权限的成员。
   repeated string shell_users = 47;
+  // 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+  // 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+  bool panel_watch = 48;
 }
 
 // DirectDownload 是节点直连下载的状态：浏览器直接从节点下载文件，不经面板和 mesh。
