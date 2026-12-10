@@ -33,6 +33,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 - 删除不再使用的卷需将容器所在节点升级到本版本。
 - 在节点终端选择 root 以外的用户需将该节点升级到本版本。
+- 升级后节点会在后台分批清理以前积压的监控明细，期间磁盘写入增加。实测约 3 GB 的积压需要约 40 分钟，期间容器日志照常写入。
 
 ## v0.37.7
 

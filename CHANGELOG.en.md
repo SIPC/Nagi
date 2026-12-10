@@ -33,6 +33,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 - Upgrade the container's node to this version to delete unused volumes.
 - Upgrade a node to this version to log in to its terminal as a user other than root.
+- After upgrading, nodes clear the earlier backlog of detailed monitoring data in the background, which increases disk writes for a while. A backlog of about 3 GB took about 40 minutes in testing, and container logs kept being written throughout.
 
 ## v0.37.7
 
