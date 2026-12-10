@@ -8,6 +8,38 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.37.7
+
+### New features
+
+- Added four health check modes in the image form: inherit from image, CMD, CMD-SHELL, and disabled, with configurable interval, timeout, retries, and start period.
+- Added the effective health check configuration and the latest result to container and service pages, with the reason when a check fails.
+- Added viewing a node's monitoring for the last 24 hours before it went offline.
+
+### Improvements
+
+- Added pre-shared keys to encrypted connections between nodes for stronger long-term confidentiality. The node page's "Network" tab shows which connections use them.
+- Improved node terminals, which now open through the system login, so environment variables, resource limits, and login records match an SSH login. Ordinary background jobs end when the connection closes.
+- Added Ctrl+Shift+C to copy selected text in container and node terminals.
+- Improved the speed of filtering logs by time and by project, so viewing earlier time ranges no longer takes a long wait.
+- Improved access records on the Logs page. The list shows a summary with the request method, path, status code, and duration, and the raw content is moved to the details.
+- Improved notices on the Logs page. Metrics history migration and baseline progress appear only while incomplete.
+- Improved how fast the panel first opens, and the loading speed of the project list, project pages, and the node list when there are many nodes.
+- Improved how efficiently nodes report status and save monitoring data, reducing resource use on nodes with many containers.
+- Added a "System" badge to the image used by the project network proxy in the node image list.
+
+### Fixes
+
+- Fixed generating a model summary report sometimes staying in a loading state, and failing to collect evidence or load the report list when there are many logs.
+- Fixed opening a container terminal in an image without a Shell showing only a low-level error.
+- Fixed the memory and disk columns on the overview and node pages not showing used and total amounts in full.
+
+### Upgrade notes
+
+- Upgrade the container's node and its failover node to this version before using the new health check modes.
+- Upgrade the panel and nodes to this version to enable pre-shared keys between nodes. Older nodes keep connecting as before.
+- Panels and nodes on either the stable or pre-release channel can upgrade to this stable release. The Android app can be installed directly over a pre-release of the same version.
+
 ## v0.37.7-pre.5
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
