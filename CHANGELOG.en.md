@@ -16,6 +16,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 - Added filling in the image form from a pasted docker run command when adding a container. Options that cannot be filled in are listed with the reason.
 - Added deleting volumes that are no longer used in the configuration. Snapshots are not affected.
+- Added choosing the login user for the node terminal. It is still root by default, and you can pick or type a regular user on the node. Each node remembers the last choice.
 
 ### Improvements
 
@@ -31,6 +32,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 ### Upgrade notes
 
 - Upgrade the container's node to this version to delete unused volumes.
+- Upgrade a node to this version to log in to its terminal as a user other than root.
 
 ## v0.37.7
 

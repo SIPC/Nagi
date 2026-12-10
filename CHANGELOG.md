@@ -16,6 +16,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 - 支持在添加容器时粘贴 docker run 命令填入镜像表单，未能填入的参数会逐条列出原因。
 - 支持删除配置中已不再使用的卷，快照不受影响。
+- 支持在节点终端选择登录用户，默认仍为 root，也可选择或输入节点上的普通用户，每个节点记住上次的选择。
 
 ### 改进
 
@@ -31,6 +32,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 ### 升级说明
 
 - 删除不再使用的卷需将容器所在节点升级到本版本。
+- 在节点终端选择 root 以外的用户需将该节点升级到本版本。
 
 ## v0.37.7
 
