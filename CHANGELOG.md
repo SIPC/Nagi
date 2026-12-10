@@ -20,6 +20,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 - 改进项目列表和项目页的加载速度。
 - 改进日志页按项目筛选的速度。
 - 改进节点上报状态和保存监控数据的效率，降低容器较多的节点的资源占用。
+- 改进节点较多时节点列表的加载速度。
 - 新增节点镜像列表中项目内网代理镜像的「系统」标签。
 
 ### 修复

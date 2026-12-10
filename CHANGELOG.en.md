@@ -20,6 +20,7 @@ This is a pre-release for trying out changes before the stable release. Only pan
 - Improved loading speed of the project list and project pages.
 - Improved the speed of filtering logs by project on the Logs page.
 - Improved how efficiently nodes report status and save monitoring data, reducing resource use on nodes with many containers.
+- Improved loading speed of the node list when there are many nodes.
 - Added a "System" badge to the image used by the project network proxy in the node image list.
 
 ### Fixes
