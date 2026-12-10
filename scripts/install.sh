@@ -391,12 +391,29 @@ TARGET=""
 if [ -n "$DOWNLOAD_URL" ]; then
   BASE=${DOWNLOAD_URL%/}
 elif [ -z "$VERSION_SET" ] && [ "$CHANNEL" = pre ]; then
-  # 预发布渠道：从发布列表（Atom，含预发布版）里取版本号最大的一个，正式版发布后也是它。查不到就停下，不退回正式版。
+  # 预发布渠道：从发布列表（Atom，含预发布版）里取版本号最大、已经发布的一个，正式版发布后也是它。查不到就停下，不退回正式版。
+  # 发布列表也列出没有 Release 的标签（发布流程失败的版本）：从大到小看 releases/download/<版本>/SHA256SUMS，
+  # 没有（404）就跳过；查不了（连不上、其他错误）时换下一个地址，不悄悄退回旧版本。和 internal/pkg/release.newestInFeed 一致。
+  FEED_OK=""
   for U in $(gh_urls "https://github.com/$REPO/releases.atom"); do
-    TARGET=$(curl -fsSL --retry 2 --max-time 15 "$U" 2>/dev/null | grep -o "href=\"https://github.com/$REPO/releases/tag/[^\"]*\"" | sed 's|.*/tag/||; s|"$||' | newest_version || true)
+    TAGS=$(curl -fsSL --retry 2 --max-time 15 "$U" 2>/dev/null | grep -o "href=\"https://github.com/$REPO/releases/tag/[^\"]*\"" | sed 's|.*/tag/||; s|"$||' || true)
+    [ -n "$TAGS" ] || continue
+    FEED_OK=1
+    DL=${U%releases.atom}releases/download
+    while [ -z "$TARGET" ]; do
+      T=$(printf '%s\n' "$TAGS" | newest_version)
+      [ -n "$T" ] || break
+      CODE=$(curl -sSL --retry 2 --max-time 15 -o /dev/null -w '%{http_code}' "$DL/$T/SHA256SUMS" 2>/dev/null || true)
+      case "$CODE" in
+        200) TARGET=$T ;;
+        404) TAGS=$(printf '%s\n' "$TAGS" | grep -vxF "$T" || true) ;;
+        *) break ;;
+      esac
+    done
     [ -z "$TARGET" ] || break
   done
-  [ -n "$TARGET" ] || fail "无法从 GitHub 获取发布列表，请稍后重试，或用 --version 指定版本"
+  [ -n "$FEED_OK" ] || fail "无法从 GitHub 获取发布列表，请稍后重试，或用 --version 指定版本"
+  [ -n "$TARGET" ] || fail "无法确认发布列表里的版本是否已经发布，请稍后重试，或用 --version 指定版本"
   BASE="https://github.com/$REPO/releases/download/$TARGET"
 elif [ "$VERSION" = latest ]; then
   BASE="https://github.com/$REPO/releases/latest/download"
