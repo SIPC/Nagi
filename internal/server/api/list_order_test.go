@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -14,6 +16,7 @@ import (
 	"github.com/SIPC/nagi/internal/server/projects"
 	"github.com/SIPC/nagi/internal/server/sealer"
 	"github.com/SIPC/nagi/internal/server/store"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestListOrders(t *testing.T) {
@@ -161,4 +164,54 @@ func TestNodeColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 	get(ctx, nil)
+}
+
+// The node list reads counts, tags, groups, update channels and alert rules for
+// all nodes at once; each node still gets exactly its own values.
+func TestListNodesPerNodeFields(t *testing.T) {
+	a, q := scopeTestAPI(t,
+		`INSERT INTO nodes (id, name, created_at, mesh_key) VALUES ('n3', 'three', 30, x'03'), ('n10', 'ten', 40, x'10')`,
+		`INSERT INTO containers (project_id, name, position, node_id, dir, revision, created_at, webhook_hash, secrets, deploy_key_pub)
+			VALUES ('p1','a',1,'n2','/a',1,0,'ha',x'',''), ('p1','b',2,'n2','/b',1,0,'hb',x'',''), ('p2','c',1,'n10','/c',1,0,'hc',x'','')`,
+		`INSERT INTO node_tags (node_id, tag) VALUES ('n2','zeta'), ('n2','alpha'), ('n10','x')`,
+		`INSERT INTO settings (key, value) VALUES ('node_update_channel:n1','pre'), ('node_update_channel:n10','garbage'), ('node_update_channel:n1x','pre')`,
+		`INSERT INTO settings (key, value) VALUES ('alert_policy', '{"rules":{"disk":{"threshold":70}}}')`,
+	)
+	ctx := auth.WithUser(context.Background(), auth.User{ID: 2, Role: auth.RoleAdmin})
+	key, err := sealer.Load(filepath.Join(t.TempDir(), "master.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Nodes = nodes.NewRegistry(q, slog.Default(), key, nil)
+	a.Projects = &projects.Service{Q: q, Nodes: a.Nodes, Sealer: key, Log: slog.Default()}
+	if err := q.SetNodeGroup(ctx, "n3", "edge"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Nodes.SetAlertOverride(ctx, &nagiv1.AlertOverride{Scope: "node", NodeId: "n10", Rules: map[string]*nagiv1.AlertRule{"disk": {Threshold: proto.Float64(85)}}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	res, err := (&nodeService{a}).ListNodes(ctx, connect.NewRequest(&nagiv1.ListNodesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		containers int32
+		tags       string
+		group      string
+		channel    string
+		disk       uint32
+	}
+	got := map[string]row{}
+	for _, n := range res.Msg.GetNodes() {
+		got[n.GetId()] = row{n.GetContainers(), strings.Join(n.GetTags(), ","), n.GetGroup(), n.GetUpdateChannel(), n.GetAlertRules().GetDiskPercent()}
+	}
+	want := map[string]row{
+		"n1":  {0, "", "", "pre", 70},
+		"n2":  {2, "alpha,zeta", "", "stable", 70},
+		"n3":  {0, "", "edge", "stable", 70},
+		"n10": {1, "x", "", "stable", 85},
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
 }

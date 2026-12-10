@@ -500,13 +500,14 @@ func (r *Registry) SetNodeAlertRules(ctx context.Context, nodeID string, rules *
 	return r.ReplaceAlertOverride(ctx, &nagiv1.AlertOverride{Scope: "node", NodeId: nodeID, Rules: layer})
 }
 
-// NodeAlertLegacy 返回节点生效的规则，换成旧格式（节点列表、MCP 显示用）。
-func (r *Registry) NodeAlertLegacy(ctx context.Context, nodeID string) *nagiv1.AlertRules {
-	eff, err := r.NodeAlertEffective(ctx, nodeID)
+// NodeAlertLegacy 返回节点生效的规则，换成旧格式（节点列表、MCP 显示用）。全局设置 policy 由调用方读好
+// （节点列表只读、只解析一次），不改它。
+func (r *Registry) NodeAlertLegacy(ctx context.Context, policy *nagiv1.AlertPolicy, nodeID string) *nagiv1.AlertRules {
+	node, err := r.alertOverride(ctx, store.AlertOverride{Scope: "node", NodeID: nodeID})
 	if err != nil {
 		return nil
 	}
-	return alert.Legacy(eff)
+	return alert.Legacy(alert.Effective(policy, true, node))
 }
 
 // MigrateAlertRules 把旧版本的全局告警规则搬到各个节点上（节点的规则），返回其中容器的规则，

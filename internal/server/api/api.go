@@ -419,26 +419,44 @@ func (s *nodeService) ListNodes(ctx context.Context, req *connect.Request[nagiv1
 		return nil, err
 	}
 	out := &nagiv1.ListNodesResponse{}
+	// 各节点的容器数、标签、分组、更新渠道和全局告警设置各读一次，不按节点逐个查。
+	// 和以前逐个查一样：读不到容器数时容器数留空，其他照常。
+	counts := map[string]int64{}
+	if list, err := s.Q.CountContainersByNode(ctx); err == nil {
+		for _, c := range list {
+			counts[c.NodeID] = c.Count
+		}
+	}
+	tags, err := s.Q.AllNodeTags(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := s.Q.AllNodeGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	channels := map[string]string{}
+	if list, err := s.Q.ListSettingsWithPrefix(ctx, nodeChannelPrefix); err == nil {
+		for _, kv := range list {
+			channels[strings.TrimPrefix(kv.Key, nodeChannelPrefix)] = kv.Value
+		}
+	}
+	policy, policyErr := s.Nodes.AlertPolicy(ctx)
 	for _, row := range rows {
 		n := &nagiv1.Node{Id: row.ID, Name: row.Name, Online: s.Nodes.Online(row.ID), Pending: row.Pending != 0}
 		if row.LastSeen > 0 {
 			n.LastSeen = timestamppb.New(time.Unix(row.LastSeen, 0))
 		}
-		if c, err := s.Q.CountNodeContainers(ctx, row.ID); err == nil {
-			n.Containers = int32(c)
-		}
+		n.Containers = int32(counts[row.ID])
 		n.UnknownContainers = s.Projects.UnknownContainers(ctx, row.ID)
 		n.StaleProjects = s.Projects.StaleProjects(ctx, row.ID)
-		n.AlertRules = s.Nodes.NodeAlertLegacy(ctx, row.ID)
-		if n.Tags, err = s.Q.NodeTags(ctx, row.ID); err != nil {
-			return nil, err
+		if policyErr == nil {
+			n.AlertRules = s.Nodes.NodeAlertLegacy(ctx, policy, row.ID)
 		}
-		if n.Group, err = s.Q.NodeGroup(ctx, row.ID); err != nil {
-			return nil, err
-		}
+		n.Tags, n.Group = tags[row.ID], groups[row.ID]
 		n.Isolated = s.Nodes.Isolated(ctx, row.ID)
 		n.RelayPool = s.Nodes.InRelayPool(ctx, row.ID)
-		n.UpdateChannel = s.nodeChannel(ctx, row.ID)
+		n.UpdateChannel = channelOrStable(channels[row.ID])
 		if conn, err := s.Nodes.Peek(row.ID); err == nil && conn.LastReport() != nil {
 			n.Info = conn.LastReport().GetNode()
 			n.Usage = conn.LastReport().GetUsage()
