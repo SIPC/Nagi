@@ -8,6 +8,29 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.1
+
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+
+### New features
+
+- Added filling in the image form from a pasted docker run command when adding a container. Options that cannot be filled in are listed with the reason.
+- Added deleting volumes that are no longer used in the configuration. Snapshots are not affected.
+
+### Improvements
+
+- Improved drag-and-drop ordering of nodes and projects, which can now be dropped directly into another group and no longer snap back before moving.
+- Improved baseline progress on the Logs page, which is now collapsed by default and expands automatically when a baseline is interrupted or a node needs upgrading.
+- Improved the network column on the node page and overview. A node that fails to load shows an error only in its own row, and offline nodes show their last known IP.
+
+### Fixes
+
+- Fixed duplicate slashes in the storage file path.
+
+### Upgrade notes
+
+- Upgrade the container's node to this version to delete unused volumes.
+
 ## v0.37.7
 
 ### New features
