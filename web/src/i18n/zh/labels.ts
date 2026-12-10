@@ -40,6 +40,8 @@ export default {
   mergeProjectTag: (from: string, to: string) => `将标签 ${from} 合并到 ${to}？已有名为 ${to} 的标签，带 ${from} 的项目改为带 ${to}。`,
   deleteProjectTagConfirm: (name: string, n: number) => `删除标签 ${name}？将从 ${n} 个项目上移除。`,
   nodeGroupHint: "只用来整理节点页，不影响成员的访问范围。",
+  moveNodeGroupDenied: "没有「节点管理」权限，不能更改节点的分组，只能在分组内调整顺序。",
+  moveProjectGroupDenied: "没有「成员」权限，不能更改项目的分组，只能在分组内调整顺序。",
   mergeNodeGroup: (from: string, to: string) => `将分组 ${from} 合并到 ${to}？已有名为 ${to} 的分组，其中的节点会放在一起。`,
   deleteNodeGroupConfirm: (name: string, n: number) => `删除分组 ${name}？其中的 ${n} 个节点变为未分组，节点本身不受影响。`,
   affectedMembers: (names: string) => `成员 ${names} 的访问范围包含它，删除后不能再借此访问。`,
