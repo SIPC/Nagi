@@ -8,15 +8,17 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
-## v0.38.0-pre.1
+## v0.38.0-pre.2
 
-This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese).
+This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese). v0.38.0-pre.1 was not released, and everything in it is included in this version.
 
 ### New features
 
 - Added filling in the image form from a pasted docker run command when adding a container. Options that cannot be filled in are listed with the reason.
 - Added deleting volumes that are no longer used in the configuration. Snapshots are not affected.
 - Added choosing the login user for the node terminal. It is still root by default, and you can pick or type a regular user on the node. Each node remembers the last choice.
+- Added node network alerts for inbound bandwidth and packet-rate surges, SYN cookies, TCP listen queue drops and UDP receive errors.
+- Added an alert when several nodes disconnect at once, and a "panel unreachable" alert sent directly by other nodes when the panel loses its network.
 
 ### Improvements
 
@@ -28,11 +30,18 @@ This is a pre-release for trying out changes before the stable release. Only pan
 
 - Fixed node and container charts showing only the last day or two. Nodes keep 10-second points for 24 hours and 5-minute points for 30 days, and after upgrading clear the earlier backlog in the background in small batches.
 - Fixed duplicate slashes in the storage file path.
+- Fixed panels and the install script on the pre-release channel picking a version that had not been released yet, so the offered update failed to download.
+- Fixed the panel activity log recording a node terminal as opened when the node refused to open it.
+
+### Behavior changes
+
+- NIC error alerts are now on by default.
 
 ### Upgrade notes
 
 - Upgrade the container's node to this version to delete unused volumes.
 - Upgrade a node to this version to log in to its terminal as a user other than root.
+- Upgrade the panel and at least two nodes to this version for the "panel unreachable" alert. The packet-rate surge alert needs 6 hours of baseline after the node upgrades.
 - After upgrading, nodes clear the earlier backlog of detailed monitoring data in the background, which increases disk writes for a while. A backlog of about 3 GB took about 40 minutes in testing, and container logs kept being written throughout.
 
 ## v0.37.7
