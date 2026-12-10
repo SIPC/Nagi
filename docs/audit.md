@@ -172,7 +172,7 @@
   - 导入完成以后不再写旧文件。升级确认（第一次连上面板，此后不会再被自动换回旧版本）以后再核对一遍：新库整链校验通过、统一日志副本导入完、旧文件的每一行都和库里同一序号的内容逐字节相同（或已被本库的容量清理删掉、有墓碑），才删除旧文件和 `relay-start.json`、`cursors.json`。删除前后各记一条日志（`legacy.cleanup.node.audit.deleting`、`done`），完成后记检查点；核对不通过就保留旧文件，日志页提示，下次启动重试。删除做到一半被杀，下次只删剩下的。
   - 能发现的篡改：旧文件本身没有哈希，导入只是从这一刻起把它们串进链里；导入以前就被改过的行会被原样接受（演练中改过的一行导入后整链校验照样通过），只能靠面板已经外送出去的副本对比发现。导入以后再改库里的记录、或者改了旧文件再删除之前的核对，都会被发现（核对不通过就保留旧文件）。\n  - 删除以后旧文件又出现（手动退回过旧版本、旧版本又写了一些）：这些行的序号和新库冲突，作为新记录追加（`action` 是 `legacy_line`，`target` 是文件名，`detail` 是原样的一行），同样核对后删除。
 - **记录范围**：
-  - 节点终端的打开和关闭（`node_shell_open`、`node_shell_close`，带时长），`node_exec` 的命令、工作目录和退出码。成员和来源地址由面板随请求带来（`NodeShellStart.actor`、`ip`，`NodeExecRequest.actor`、`ip`）。
+  - 节点终端的打开和关闭（`node_shell_open`、`node_shell_close`，带登录的用户和时长，打开失败的也记），`node_exec` 的命令、工作目录和退出码。成员和来源地址由面板随请求带来（`NodeShellStart.actor`、`ip`，`NodeExecRequest.actor`、`ip`）。
   - 面板下发的修改类指令：控制连接上 AgentService 的方法，除了名字以 Get、List、Query、Read、Check、Stream 开头的查询、心跳类的（`MeshPing`、`MeshSpeedTest`）和轮询类的（升级期间面板每秒问一次的 `UpgradeProgress`）。部署、删除、升级、信任列表、告警配置、节点文件、代理计划、外送配置都在里面；对象从请求里的项目、容器、路径等字段取（`agent/audit.go` 的拦截器）。被拒绝的（不是主面板、节点访问关着）也记，`result` 是 `denied`。
   - 被本节点拒绝的越权请求（见 [mesh.md](mesh.md#越权识别)），`actor` 是 `mesh:<调用方公钥>`。和上报一样每 10 分钟最多 200 条。
   - 浏览器直接从节点下载文件（`direct_download`，见 [agent.md](agent.md#直连下载)）：`panel` 是签发链接的面板，`actor` 是链接里写的签发成员，`ip` 是下载的来源地址，`target` 是 `项目/容器/卷:路径` 或节点上的路径，`detail` 写种类、链接编号（`link=`，和面板活动记录参数里的 `direct_link` 一样）、`Range`、快照。整个文件的下载每次都记，同一个链接同一个地址的分段请求 10 分钟内只记第一次；过期链接和节点访问关着时被拒绝的也记（`denied`），签名对不上的和探测不记。每 10 分钟最多 500 条，超出的只计数，写进下一条的 `dropped=`。[加密 HTTP 下载](agent.md#加密-http-下载)记在同一个 `direct_download` 里，`detail` 多一个 `transport=http`；目录打包的链接第二次使用时记 `denied`（「下载链接已使用」）。内容密钥不记。

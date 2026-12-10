@@ -18,6 +18,7 @@ public  final class NodeShellStart extends
     cwd_ = "";
     actor_ = "";
     ip_ = "";
+    user_ = "";
   }
   private int bitField0_;
   public static final int SIZE_FIELD_NUMBER = 1;
@@ -71,7 +72,7 @@ public  final class NodeShellStart extends
   private java.lang.String cwd_;
   /**
    * <pre>
-   * 起始目录，不存在时用 root 的主目录。
+   * 起始目录，不存在时用登录用户的主目录。
    * </pre>
    *
    * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -83,7 +84,7 @@ public  final class NodeShellStart extends
   }
   /**
    * <pre>
-   * 起始目录，不存在时用 root 的主目录。
+   * 起始目录，不存在时用登录用户的主目录。
    * </pre>
    *
    * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -96,7 +97,7 @@ public  final class NodeShellStart extends
   }
   /**
    * <pre>
-   * 起始目录，不存在时用 root 的主目录。
+   * 起始目录，不存在时用登录用户的主目录。
    * </pre>
    *
    * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -110,7 +111,7 @@ public  final class NodeShellStart extends
   }
   /**
    * <pre>
-   * 起始目录，不存在时用 root 的主目录。
+   * 起始目录，不存在时用登录用户的主目录。
    * </pre>
    *
    * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -121,7 +122,7 @@ public  final class NodeShellStart extends
   }
   /**
    * <pre>
-   * 起始目录，不存在时用 root 的主目录。
+   * 起始目录，不存在时用登录用户的主目录。
    * </pre>
    *
    * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -265,6 +266,78 @@ public  final class NodeShellStart extends
       com.google.protobuf.ByteString value) {
     checkByteStringIsUtf8(value);
     ip_ = value.toStringUtf8();
+
+  }
+
+  public static final int USER_FIELD_NUMBER = 5;
+  private java.lang.String user_;
+  /**
+   * <pre>
+   * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+   * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+   * </pre>
+   *
+   * <code>string user = 5 [json_name = "user"];</code>
+   * @return The user.
+   */
+  @java.lang.Override
+  public java.lang.String getUser() {
+    return user_;
+  }
+  /**
+   * <pre>
+   * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+   * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+   * </pre>
+   *
+   * <code>string user = 5 [json_name = "user"];</code>
+   * @return The bytes for user.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getUserBytes() {
+    return com.google.protobuf.ByteString.copyFromUtf8(user_);
+  }
+  /**
+   * <pre>
+   * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+   * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+   * </pre>
+   *
+   * <code>string user = 5 [json_name = "user"];</code>
+   * @param value The user to set.
+   */
+  private void setUser(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+
+    user_ = value;
+  }
+  /**
+   * <pre>
+   * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+   * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+   * </pre>
+   *
+   * <code>string user = 5 [json_name = "user"];</code>
+   */
+  private void clearUser() {
+
+    user_ = getDefaultInstance().getUser();
+  }
+  /**
+   * <pre>
+   * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+   * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+   * </pre>
+   *
+   * <code>string user = 5 [json_name = "user"];</code>
+   * @param value The bytes for user to set.
+   */
+  private void setUserBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    user_ = value.toStringUtf8();
 
   }
 
@@ -414,7 +487,7 @@ public  final class NodeShellStart extends
 
     /**
      * <pre>
-     * 起始目录，不存在时用 root 的主目录。
+     * 起始目录，不存在时用登录用户的主目录。
      * </pre>
      *
      * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -426,7 +499,7 @@ public  final class NodeShellStart extends
     }
     /**
      * <pre>
-     * 起始目录，不存在时用 root 的主目录。
+     * 起始目录，不存在时用登录用户的主目录。
      * </pre>
      *
      * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -439,7 +512,7 @@ public  final class NodeShellStart extends
     }
     /**
      * <pre>
-     * 起始目录，不存在时用 root 的主目录。
+     * 起始目录，不存在时用登录用户的主目录。
      * </pre>
      *
      * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -454,7 +527,7 @@ public  final class NodeShellStart extends
     }
     /**
      * <pre>
-     * 起始目录，不存在时用 root 的主目录。
+     * 起始目录，不存在时用登录用户的主目录。
      * </pre>
      *
      * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -467,7 +540,7 @@ public  final class NodeShellStart extends
     }
     /**
      * <pre>
-     * 起始目录，不存在时用 root 的主目录。
+     * 起始目录，不存在时用登录用户的主目录。
      * </pre>
      *
      * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -619,6 +692,80 @@ public  final class NodeShellStart extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+     * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+     * </pre>
+     *
+     * <code>string user = 5 [json_name = "user"];</code>
+     * @return The user.
+     */
+    @java.lang.Override
+    public java.lang.String getUser() {
+      return instance.getUser();
+    }
+    /**
+     * <pre>
+     * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+     * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+     * </pre>
+     *
+     * <code>string user = 5 [json_name = "user"];</code>
+     * @return The bytes for user.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getUserBytes() {
+      return instance.getUserBytes();
+    }
+    /**
+     * <pre>
+     * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+     * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+     * </pre>
+     *
+     * <code>string user = 5 [json_name = "user"];</code>
+     * @param value The user to set.
+     * @return This builder for chaining.
+     */
+    public Builder setUser(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.setUser(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+     * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+     * </pre>
+     *
+     * <code>string user = 5 [json_name = "user"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearUser() {
+      copyOnWrite();
+      instance.clearUser();
+      return this;
+    }
+    /**
+     * <pre>
+     * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+     * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+     * </pre>
+     *
+     * <code>string user = 5 [json_name = "user"];</code>
+     * @param value The bytes for user to set.
+     * @return This builder for chaining.
+     */
+    public Builder setUserBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.setUserBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeShellStart)
   }
   @java.lang.Override
@@ -640,10 +787,11 @@ public  final class NodeShellStart extends
             "cwd_",
             "actor_",
             "ip_",
+            "user_",
           };
           java.lang.String info =
-              "\u0000\u0004\u0000\u0001\u0001\u0004\u0004\u0000\u0000\u0000\u0001\u1009\u0000\u0002" +
-              "\u0208\u0003\u0208\u0004\u0208";
+              "\u0000\u0005\u0000\u0001\u0001\u0005\u0005\u0000\u0000\u0000\u0001\u1009\u0000\u0002" +
+              "\u0208\u0003\u0208\u0004\u0208\u0005\u0208";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

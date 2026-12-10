@@ -896,6 +896,9 @@ func (a *agent) liveInfo() *nagiv1.NodeInfo {
 	// 本地命令随时可能改这个开关，界面要跟着变。
 	info.NodeAccess = nodeAccessSupported() && !NodeAccessDisabled(a.cfg.DataDir)
 	info.NodeAccessDisabled = NodeAccessDisabled(a.cfg.DataDir)
+	// 节点上的用户随时会增删。
+	info.ShellUsers, info.ShellUserError = shellUsers()
+	info.ShellUser = info.ShellUserError == ""
 	// 证书签好、开关切换、地址变了都会变。a.info 算出来时 a.direct 还没有创建。
 	info.DirectDownload = a.direct.status(a.proxy)
 	return info

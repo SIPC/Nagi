@@ -4,11 +4,13 @@ package agent
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +43,7 @@ func readUntil(t *testing.T, s *shellSession, want string) string {
 func TestShellEnvAndCwd(t *testing.T) {
 	t.Setenv("NAGI_SECRET_TEST", "leak")
 	dir := t.TempDir()
-	s, err := startShell(dir, 100, 30)
+	s, err := startShell(dir, "", 100, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,7 @@ func TestShellEnvAndCwd(t *testing.T) {
 }
 
 func TestShellBadCwdFallsBackToHome(t *testing.T) {
-	s, err := startShell("/no/such/dir", 80, 24)
+	s, err := startShell("/no/such/dir", "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +86,7 @@ func TestShellBadCwdFallsBackToHome(t *testing.T) {
 }
 
 func TestShellExitCode(t *testing.T) {
-	s, err := startShell("", 80, 24)
+	s, err := startShell("", "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +127,7 @@ func TestShellCwdWithControlCharsNotTyped(t *testing.T) {
 		if err := os.Mkdir(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		s, err := startShell(dir, 80, 24)
+		s, err := startShell(dir, "", 80, 24)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +170,7 @@ func TestTypeable(t *testing.T) {
 
 // 连接断开时，shell 里正在跑的前台命令也要结束。
 func TestShellCloseKillsForeground(t *testing.T) {
-	s, err := startShell("", 80, 24)
+	s, err := startShell("", "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +197,7 @@ func TestShellCloseLikeSSH(t *testing.T) {
 	alive := func(arg string) bool { return exec.Command("pgrep", "-f", "^sleep "+arg+"$").Run() == nil }
 	for i := range 4 {
 		job, kept, nohup := fmt.Sprint(3000+i*10+1), fmt.Sprint(3000+i*10+2), fmt.Sprint(3000+i*10+3)
-		s, err := startShell("", 80, 24)
+		s, err := startShell("", "", 80, 24)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -232,7 +234,7 @@ func TestShellViaLogin(t *testing.T) {
 		t.Skip("不是 root 或者没有 login")
 	}
 	dir := t.TempDir()
-	s, err := startShell(dir, 80, 24)
+	s, err := startShell(dir, "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,5 +278,146 @@ func TestNodeAccessSwitch(t *testing.T) {
 	}
 	if NodeAccessDisabled(dir) {
 		t.Fatal("应该已打开")
+	}
+}
+
+// 用户名直接交给 login：以 - 开头会被当成选项（-f、-h、-p），带空白、控制字符、引号的会混进 PAM 和日志。
+// 这些都要在查 /etc/passwd 之前拒绝，不能因为节点上恰好没有这个用户才拒绝。
+func TestShellUserRejectsBadNames(t *testing.T) {
+	for _, name := range []string{
+		"-froot", "-f", "--", "-h", ".hidden", "a b", "a\tb", "ink\n", "ink\x00root", "ink;id", "$(id)", "`id`",
+		"a/b", "../root", "ink$", "x\x1b[31m", "用户", strings.Repeat("a", 33), " root", "root ",
+	} {
+		_, err := checkShellUser(name)
+		var bad badShellUser
+		if !errors.As(err, &bad) || !strings.Contains(err.Error(), "用户名只能用") {
+			t.Errorf("%q：应该按用户名不合规拒绝，得到 %v", name, err)
+		}
+	}
+	for _, name := range []string{"", "root"} {
+		if got, err := checkShellUser(name); err != nil || got != "root" {
+			t.Errorf("%q：应该是 root，得到 %q %v", name, got, err)
+		}
+	}
+}
+
+// 不存在的用户、不能登录的系统用户（nologin）：拒绝并说明原因，不退回 root。
+func TestShellUserMustExistAndLogIn(t *testing.T) {
+	if _, err := checkShellUser("nagi-no-such-user"); err == nil || !strings.Contains(err.Error(), "节点上没有用户 nagi-no-such-user") {
+		t.Errorf("不存在的用户：%v", err)
+	}
+	// 找一个 shell 不能登录的系统用户（Debian 的 daemon、bin 都是 nologin）。
+	b, _ := os.ReadFile("/etc/passwd")
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) >= 7 && f[0] != "root" && shellUserRe.MatchString(f[0]) && strings.HasSuffix(f[6], "nologin") {
+			if _, err := checkShellUser(f[0]); err == nil || !strings.Contains(err.Error(), "不能登录") {
+				t.Errorf("%s（%s）：应该拒绝，得到 %v", f[0], f[6], err)
+			}
+			if slices.Contains(mustShellUsers(t), f[0]) {
+				t.Errorf("%s 不能登录，不该出现在可选的用户里", f[0])
+			}
+			break
+		}
+	}
+	if s, err := startShell("", "nagi-no-such-user", 80, 24); err == nil {
+		s.Close()
+		t.Fatal("不存在的用户也打开了终端")
+	}
+}
+
+func mustShellUsers(t *testing.T) []string {
+	users, reason := shellUsers()
+	if reason != "" {
+		t.Skip(reason)
+	}
+	return users
+}
+
+// 选普通用户：和 ssh 这个用户登录一样，id、HOME、USER、主目录、自己的 .profile 都是这个用户的，
+// 读不了 root 才能读的文件，写不了 /root，NAGI_NODE_SHELL 照旧。要 root 和 login，测试里临时建一个用户。
+func TestShellAsUser(t *testing.T) {
+	if loginPath() == "" {
+		t.Skip("不是 root 或者没有 login")
+	}
+	if _, err := exec.LookPath("useradd"); err != nil {
+		t.Skip("没有 useradd")
+	}
+	name := "nagi-t-user"
+	_ = exec.Command("userdel", "-r", name).Run()
+	if out, err := exec.Command("useradd", "-m", "-u", "4321", "-s", "/bin/bash", name).CombinedOutput(); err != nil {
+		t.Fatalf("useradd：%v %s", err, out)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command("pkill", "-KILL", "-u", name).Run()
+		_ = exec.Command("userdel", "-r", name).Run()
+	})
+	home := "/home/" + name
+	// 用户自己的登录脚本要被读到（和截图里 ink 的 .bashrc 加载 clashctl 是同一件事）。
+	if err := os.WriteFile(home+"/.profile", []byte("export NAGI_T_PROFILE=mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(mustShellUsers(t), name) {
+		t.Errorf("可选的用户里应该有 %s：%v", name, mustShellUsers(t))
+	}
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("s3cret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// 从 /tmp 下的目录打开：照旧替用户输入 cd。
+	dir, err := os.MkdirTemp("", "nagi-t-cwd-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	_ = os.Chmod(dir, 0o755)
+	s, err := startShell(dir, name, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cmd := "echo \"id=$(id -u):$(id -g) user=$USER logname=$LOGNAME home=$HOME cwd=$PWD mark=$NAGI_NODE_SHELL profile=$NAGI_T_PROFILE\"; " +
+		"cat " + secret + " >/dev/null 2>&1 && echo READ=yes || echo READ=no; touch /root/nagi-t 2>/dev/null && echo ROOTW=yes || echo ROOTW=no; echo DO''NE\n"
+	if _, err := s.Write([]byte(cmd)); err != nil {
+		t.Fatal(err)
+	}
+	out := readUntil(t, s, "DONE")
+	for _, want := range []string{"id=4321:", "user=" + name + " ", "logname=" + name + " ", "home=" + home + " ", "cwd=" + dir + " ", "mark=1 ", "profile=mine", "READ=no", "ROOTW=no"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("没有 %q：%q", want, out)
+		}
+	}
+	_ = os.Remove("/root/nagi-t")
+	// 登录记录里是这个用户（utmp，和 SSH 一样 who 看得到）。
+	if w, err := exec.Command("who").Output(); err == nil && len(w) > 0 && !strings.Contains(string(w), name) {
+		t.Errorf("who 里没有 %s：%q", name, w)
+	}
+}
+
+// 退回原来的方式（节点进程不是 root、没有 login）时没有办法切换用户：选了别的用户要拒绝，不能悄悄以 root（节点进程的用户）打开。
+func TestShellUserWithoutLogin(t *testing.T) {
+	if loginPath() != "" {
+		t.Skip("有 login，不走退回的方式")
+	}
+	u, err := user.Current()
+	if err != nil {
+		t.Skip(err)
+	}
+	if users, reason := shellUsers(); reason == "" || users != nil {
+		t.Errorf("没有 login 时不该能选用户：%v %q", users, reason)
+	}
+	// 用一个确实存在、能登录的用户（当前用户自己，或者 /etc/passwd 里第一个能登录的），确认拒绝的原因是不能切换，而不是用户不存在。
+	name := u.Username
+	if name == "root" || !shellUserRe.MatchString(name) {
+		t.Skip("当前用户是 root 或名字不合规")
+	}
+	s, err := startShell("", name, 80, 24)
+	if err == nil {
+		s.Close()
+		t.Fatal("不经 login 时不该能选用户")
+	}
+	var unsupported errShellUserUnsupported
+	if !errors.As(err, &unsupported) {
+		t.Errorf("应该说明不能切换用户：%v", err)
 	}
 }

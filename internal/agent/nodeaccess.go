@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -183,22 +184,38 @@ func (s *agentService) NodeShell(stream nagiv1.AgentService_NodeShellServer) err
 	defer activeNodeShells.Add(-1)
 
 	size := start.GetSize()
-	sh, err := startShell(start.GetCwd(), uint16(size.GetCols()), uint16(size.GetRows()))
+	// 登录的用户记进审计：面板说的成员以哪个用户登录了节点。用户名不合规时原样记下（审计按字段截断），能看出有人在试。
+	login := start.GetUser()
+	if login == "" {
+		login = "root"
+	}
+	ev := auditlog.Event{Panel: s.panel, Actor: start.GetActor(), IP: start.GetIp(), Target: start.GetCwd()}
+	sh, err := startShell(start.GetCwd(), start.GetUser(), uint16(size.GetCols()), uint16(size.GetRows()))
 	if err != nil {
+		failed := ev
+		failed.Action, failed.Detail, failed.Result, failed.Error = "node_shell_open", "用户 "+strconv.Quote(login), "failed", err.Error()
+		s.node.audit.Record(failed)
+		var unsupported errShellUserUnsupported
+		var bad badShellUser
+		switch {
+		case errors.As(err, &unsupported):
+			return status.Error(codes.FailedPrecondition, err.Error())
+		case errors.As(err, &bad):
+			return status.Error(codes.InvalidArgument, err.Error())
+		}
 		return status.Errorf(codes.Internal, "无法启动终端：%v", err)
 	}
 	// 面板的记录被篡改时还能在节点上查。用户名是面板说的，指纹是控制连接确认过的。
-	log := s.node.log.With("panel", s.panel, "user", start.GetActor())
+	log := s.node.log.With("panel", s.panel, "user", start.GetActor(), "login", login)
 	log.Info("打开了节点终端")
-	ev := auditlog.Event{Panel: s.panel, Actor: start.GetActor(), IP: start.GetIp(), Target: start.GetCwd()}
 	open := ev
-	open.Action = "node_shell_open"
+	open.Action, open.Detail = "node_shell_open", "用户 "+login
 	s.node.audit.Record(open)
 	began := time.Now()
 	defer func() {
 		d := time.Since(began).Round(time.Second).String()
 		log.Info("关闭了节点终端", "duration", d)
-		ev.Action, ev.Detail = "node_shell_close", "时长 "+d
+		ev.Action, ev.Detail = "node_shell_close", "用户 "+login+"，时长 "+d
 		s.node.audit.Record(ev)
 	}()
 	defer sh.Close()

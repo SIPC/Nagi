@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -272,17 +273,40 @@ func (a *API) recordNodeAccess(ctx context.Context, action, nodeID, detail strin
 	a.Record(ctx, e)
 }
 
-// recordNodeShellOpen 记一条打开节点终端的记录，带上录制 ID。
-func (a *API) recordNodeShellOpen(ctx context.Context, nodeID, ip, recordingID string) {
+// recordNodeShellOpen 记一条打开节点终端的记录，带上登录的用户和录制 ID。
+func (a *API) recordNodeShellOpen(ctx context.Context, nodeID, ip, login, recordingID string) {
 	ctx = context.WithoutCancel(ctx)
-	b, _ := json.Marshal(map[string]string{"detail": "IP " + ip})
+	b, _ := json.Marshal(map[string]string{"detail": "IP " + ip, "user": login})
 	a.Record(ctx, audit.Event{Action: "OpenNodeShell", TargetType: "node", TargetID: nodeID, TargetName: a.nodeName(ctx, nodeID),
 		Params: string(b), RecordingID: recordingID})
 }
 
 // ---- 节点终端 ----
 
-// NodeShellHandler 处理 GET /ws/node-shell?node=&cols=&rows=&cwd=&lang=：浏览器打开节点的终端，面板桥接到节点的 AgentService.NodeShell。
+// shellUserRe 和节点上的规则相同（agent 的 shellUserRe）：面板先拦下，不合规的用户名不进告警和审计的正文。
+var shellUserRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,31}$`)
+
+// nodeShellUser 检查要以哪个用户登录节点终端，返回节点用的值（root 时为空）。能打开节点终端的人本来就能以 root 登录，
+// 选别的用户不是一层权限，不另设权限；只有上报了 NodeInfo.shell_user 的节点才发非 root 的用户：旧版本的节点不认识这一项，
+// 会悄悄以 root 登录。info 是节点最近一次上报的，可能为 nil。
+func nodeShellUser(info *nagiv1.NodeInfo, login string) (string, error) {
+	if login == "" || login == "root" {
+		return "", nil
+	}
+	if !shellUserRe.MatchString(login) {
+		return "", i18n.New("用户名只能用字母、数字、_、.、-，不以 - 或 . 开头，不超过 32 个字符")
+	}
+	switch {
+	case info.GetShellUser():
+		return login, nil
+	case info.GetShellUserError() != "":
+		return "", i18n.Errorf("节点不能以其他用户登录：%s", info.GetShellUserError())
+	}
+	return "", i18n.New("节点版本过低，升级后才能选择登录用户")
+}
+
+// NodeShellHandler 处理 GET /ws/node-shell?node=&cols=&rows=&cwd=&user=&lang=：浏览器打开节点的终端，面板桥接到节点的 AgentService.NodeShell。
+// user 是登录的用户，空表示 root。
 // 消息格式和容器终端一样。检查都在升级 WebSocket 之前，所以被拒绝时是普通的 HTTP 错误；界面先确认过身份，一般走不到。
 func (a *API) NodeShellHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -327,11 +351,21 @@ func (a *API) NodeShellHandler() http.Handler {
 			fail(i18n.Localize(lang, err))
 			return
 		}
+		login, err := nodeShellUser(conn.LastReport().GetNode(), q.Get("user"))
+		if err != nil {
+			a.recordNodeAccess(ctx, "OpenNodeShell", nodeID, err.Error(), true)
+			fail(i18n.Localize(lang, err))
+			return
+		}
+		shown := login
+		if shown == "" {
+			shown = "root"
+		}
 		ctx = a.recordingContext(ctx)
 		stream, err := conn.Agent.NodeShell(ctx)
 		if err == nil {
 			err = stream.Send(&nagiv1.NodeShellInput{Input: &nagiv1.NodeShellInput_Start{Start: &nagiv1.NodeShellStart{
-				Size: &nagiv1.TerminalSize{Cols: uint32(cols), Rows: uint32(rows)}, Cwd: q.Get("cwd"), Actor: u.Name, Ip: ip,
+				Size: &nagiv1.TerminalSize{Cols: uint32(cols), Rows: uint32(rows)}, Cwd: q.Get("cwd"), Actor: u.Name, Ip: ip, User: login,
 			}}})
 		}
 		if err != nil {
@@ -343,8 +377,8 @@ func (a *API) NodeShellHandler() http.Handler {
 		began := time.Now()
 		// 录制先开始，打开终端的记录带上它的 ID：终端还开着时也能回放已经录下的部分。
 		rec := a.startSessionRecording(ctx, stream, nodeID, cols, rows)
-		a.recordNodeShellOpen(ctx, nodeID, ip, rec.ID())
-		a.alertNodeShell(ctx, nodeID, u.Name, ip)
+		a.recordNodeShellOpen(ctx, nodeID, ip, shown, rec.ID())
+		a.alertNodeShell(ctx, nodeID, u.Name, ip, shown)
 		defer func() { a.recordSessionEnd(ctx, "CloseNodeShell", "node", nodeID, "", rec.Close()) }()
 
 		// 定时重查：踢出登录、降权之后要断开；太久没有动静、用了太久也断开。
@@ -382,7 +416,7 @@ func (a *API) NodeShellHandler() http.Handler {
 }
 
 // alertNodeShell 打开节点终端时发一条通知，账号被盗用时用户能马上知道。发送可能很慢，不挡打开终端。
-func (a *API) alertNodeShell(ctx context.Context, nodeID, user, ip string) {
+func (a *API) alertNodeShell(ctx context.Context, nodeID, user, ip, login string) {
 	ctx = context.WithoutCancel(ctx)
 	name := a.nodeName(ctx, nodeID)
 	go func() {
@@ -390,7 +424,7 @@ func (a *API) alertNodeShell(ctx context.Context, nodeID, user, ip string) {
 		defer cancel()
 		a.Nodes.SendPanelAlert(ctx, &nagiv1.Alert{
 			Key: "node-shell:" + nodeID, Status: "firing", Title: "节点终端已打开",
-			Message: fmt.Sprintf("成员：%s；来源：%s；节点：%s", user, ip, name),
+			Message: fmt.Sprintf("成员：%s；来源：%s；节点：%s；登录用户：%s", user, ip, name, login),
 			Node:    name, Time: timestamppb.Now(),
 		})
 	}()

@@ -20,8 +20,20 @@ var en = map[string]string{
 	"验证失败次数过多，请 %d 秒后重试": "Too many failed attempts. Try again in %d seconds",
 	"验证失败次数过多，请 1 秒后重试":  "Too many failed attempts. Try again in 1 second",
 	"密码不正确": "Incorrect password",
-	"节点版本过低，升级后才能使用此功能":         "The node is out of date. Upgrade it to use this feature",
-	"节点版本过低，升级后才能打开终端":          "The node is out of date. Upgrade it to open a terminal",
+	"节点版本过低，升级后才能使用此功能": "The node is out of date. Upgrade it to use this feature",
+	"节点版本过低，升级后才能打开终端":  "The node is out of date. Upgrade it to open a terminal",
+
+	// 节点终端的登录用户（见 docs/node-access.md#终端）。
+	"节点版本过低，升级后才能选择登录用户":                       "The node is out of date. Upgrade it to choose the login user",
+	"节点不能以其他用户登录：%s":                           "The node can't log in as another user: %s",
+	"用户名只能用字母、数字、_、.、-，不以 - 或 . 开头，不超过 32 个字符": "User names may only contain letters, digits, _, . and -, can't start with - or ., and are at most 32 characters",
+	"节点上没有用户 %s":                               "There is no user %s on the node",
+	"用户 %s 不能登录（shell 是 %s）":                   "User %s can't log in (their shell is %s)",
+	"不能以其他用户登录：%s":                             "Can't log in as another user: %s",
+	"节点进程不是 root":                              "the node process isn't running as root",
+	"系统里没有 login 程序":                           "the system has no login program",
+	"成员：%s；来源：%s；节点：%s；登录用户：%s":                "Member: %s; source: %s; node: %s; login user: %s",
+
 	"节点版本过低，升级后才能执行节点命令":        "The node is out of date. Upgrade it to run commands on it",
 	"节点版本过低，升级后才能管理文件":          "The node is out of date. Upgrade it to manage files",
 	"与节点的连接已断开":                 "Connection to the node lost",

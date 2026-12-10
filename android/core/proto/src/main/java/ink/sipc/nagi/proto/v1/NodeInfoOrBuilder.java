@@ -353,4 +353,79 @@ public interface NodeInfoOrBuilder extends
    * @return The deleteUnusedVolume.
    */
   boolean getDeleteUnusedVolume();
+
+  /**
+   * <pre>
+   * 节点终端可以选择登录用户（NodeShellStart.user）：节点进程是 root、系统里有 login 时为 true。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool shell_user = 45 [json_name = "shellUser"];</code>
+   * @return The shellUser.
+   */
+  boolean getShellUser();
+
+  /**
+   * <pre>
+   * 不能选择登录用户的原因（没有 login、节点进程不是 root），shell_user 为 true 或旧版本的节点时为空。
+   * </pre>
+   *
+   * <code>string shell_user_error = 46 [json_name = "shellUserError"];</code>
+   * @return The shellUserError.
+   */
+  java.lang.String getShellUserError();
+  /**
+   * <pre>
+   * 不能选择登录用户的原因（没有 login、节点进程不是 root），shell_user 为 true 或旧版本的节点时为空。
+   * </pre>
+   *
+   * <code>string shell_user_error = 46 [json_name = "shellUserError"];</code>
+   * @return The bytes for shellUserError.
+   */
+  com.google.protobuf.ByteString
+      getShellUserErrorBytes();
+
+  /**
+   * <pre>
+   * 节点上能登录的普通用户（UID ≥ 1000、有可用的 shell，按 /etc/passwd 的顺序，最多 50 个），不含 root。
+   * 只给有「节点终端和文件」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string shell_users = 47 [json_name = "shellUsers"];</code>
+   * @return A list containing the shellUsers.
+   */
+  java.util.List<java.lang.String>
+      getShellUsersList();
+  /**
+   * <pre>
+   * 节点上能登录的普通用户（UID ≥ 1000、有可用的 shell，按 /etc/passwd 的顺序，最多 50 个），不含 root。
+   * 只给有「节点终端和文件」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string shell_users = 47 [json_name = "shellUsers"];</code>
+   * @return The count of shellUsers.
+   */
+  int getShellUsersCount();
+  /**
+   * <pre>
+   * 节点上能登录的普通用户（UID ≥ 1000、有可用的 shell，按 /etc/passwd 的顺序，最多 50 个），不含 root。
+   * 只给有「节点终端和文件」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string shell_users = 47 [json_name = "shellUsers"];</code>
+   * @param index The index of the element to return.
+   * @return The shellUsers at the given index.
+   */
+  java.lang.String getShellUsers(int index);
+  /**
+   * <pre>
+   * 节点上能登录的普通用户（UID ≥ 1000、有可用的 shell，按 /etc/passwd 的顺序，最多 50 个），不含 root。
+   * 只给有「节点终端和文件」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string shell_users = 47 [json_name = "shellUsers"];</code>
+   * @param index The index of the element to return.
+   * @return The shellUsers at the given index.
+   */
+  com.google.protobuf.ByteString
+      getShellUsersBytes(int index);
 }

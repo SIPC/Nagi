@@ -12,7 +12,7 @@ import { isElevationRequired, requireElevation } from "@/components/elevate";
 import { ClipboardBar, DirSizeText, formatModified, useDirSizes, type FileOpsAdapter, freeName, isArchive, PendingUploads, SelectBox, SelectionBar, streamOp, UploadList, useFileOps, useSelection, useUploads } from "@/components/file-manager";
 import type { UploadTarget } from "@/lib/chunked-upload";
 import { fmtBytes } from "@/components/metrics";
-import { Alert, Button, Collapse, Dialog, EmptyRow, HelpTip, Input, List, Menu, Notice, QueryError, Row, RowMenu, RowsSkeleton, Spinner, Textarea, CodeBlock } from "@/components/ui";
+import { Alert, Button, Collapse, Dialog, EmptyRow, HelpTip, Input, List, Menu, Notice, QueryError, Row, RowMenu, RowsSkeleton, Select, Spinner, Textarea, CodeBlock } from "@/components/ui";
 import { useUnsaved } from "@/components/unsaved";
 import { MobileBar, mobileBarText } from "@/pages/layout";
 import { Crumbs } from "@/pages/volume-files";
@@ -21,6 +21,7 @@ import type { NodeFileEntry, ReadNodeFileResponse } from "@/gen/nagi/v1/agent_pb
 import { locale, t } from "@/i18n";
 import { errorMessage, nodeClient, toDate } from "@/lib/api";
 import { cn, eachLimit, formatDateTime, uploadConcurrency } from "@/lib/utils";
+import { readShellUser, saveShellUser, shellUserFor, validShellUser } from "@/lib/node-shell-user";
 
 // 终端（xterm）只在打开终端标签时下载，不进首屏脚本。
 const TerminalSession = lazy(() => import("@/components/terminal").then((m) => ({ default: m.TerminalSession })));
@@ -50,31 +51,76 @@ function ContainerHint({ n }: { n: Node }) {
 }
 
 // NodeTerminal：节点的终端。cwd 是「在此打开终端」传过来的目录。
+// 登录用户默认 root，每个节点记住上次选的（lib/node-shell-user）；节点不支持选用户时只能 root，旁边说明原因。
 export function NodeTerminal({ node, cwd }: { node: Node; cwd?: string }) {
   const m = t.nodeAccess.terminal;
   const [opened, setOpened] = useState<string | undefined>(undefined);
   const [connected, setConnected] = useState(false);
+  const supported = !!node.info?.shellUser;
+  const listed = node.info?.shellUsers ?? [];
+  const [user, setUser] = useState(() => shellUserFor(readShellUser(node.id), supported));
+  // 下拉里选了「其他用户」，用户名在输入框里。
+  const [other, setOther] = useState(() => user !== "root" && !listed.includes(user));
+  const [session, setSession] = useState("root");
   const cwdRef = useRef(cwd);
   cwdRef.current = cwd;
+  const userRef = useRef(user);
+  userRef.current = supported ? user : "root";
+  const valid = validShellUser(userRef.current);
+  const picker = supported ? (
+    <div className="flex items-center gap-2">
+      <Select
+        value={other ? otherValue : user}
+        onChange={(e) => {
+          const v = e.target.value;
+          setOther(v === otherValue);
+          setUser(v === otherValue ? "" : v);
+        }}
+        className="w-36"
+        aria-label={m.user}
+      >
+        <option value="root">root</option>
+        {listed.map((u) => (
+          <option key={u} value={u}>
+            {u}
+          </option>
+        ))}
+        <option value={otherValue}>{m.otherUser}</option>
+      </Select>
+      {other && <Input value={user} onChange={(e) => setUser(e.target.value.trim())} placeholder={m.userName} aria-label={m.userName} aria-invalid={user !== "" && !valid} className="w-32" autoComplete="off" spellCheck={false} />}
+    </div>
+  ) : (
+    <span className="flex items-center gap-1.5 text-muted-foreground">
+      root
+      <HelpTip>{node.info?.shellUserError ? m.noUserChoice(node.info.shellUserError) : m.oldNodeUser}</HelpTip>
+    </span>
+  );
   return (
     <div className="grid gap-4">
       <ContainerHint n={node} />
       {connected && cwd && cwd !== opened && <p className="leading-5 text-muted-foreground">{m.otherCwd(cwd)}</p>}
       <Suspense fallback={null}>
         <TerminalSession
-          url={() => `/ws/node-shell?${new URLSearchParams({ node: node.id, cwd: cwdRef.current ?? "" })}`}
+          url={() => `/ws/node-shell?${new URLSearchParams({ node: node.id, cwd: cwdRef.current ?? "", ...(userRef.current === "root" ? {} : { user: userRef.current }) })}`}
           beforeConnect={requireElevation}
-          intro={m.intro}
-          label={`root · ${node.name}`}
+          intro={supported ? m.intro : m.introRoot}
+          canConnect={valid}
+          picker={picker}
+          label={`${session} · ${node.name}`}
           onSession={() => {
             setOpened(cwdRef.current);
             setConnected(true);
+            setSession(userRef.current);
+            if (supported) saveShellUser(node.id, userRef.current);
           }}
         />
       </Suspense>
     </div>
   );
 }
+
+// 不是合法的用户名，不会和节点上的用户撞。
+const otherValue = "*other";
 
 type Crumb = { label: string; path: string };
 
