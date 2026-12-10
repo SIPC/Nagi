@@ -37,7 +37,7 @@ func TestMetricHistorySharesPhysicalBudgetAndRetainsAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := tx.Exec(`INSERT INTO metrics_m5 VALUES ('node:cpu',?,19)`, now.Add(-60*24*time.Hour).Unix()); err != nil {
+	if _, err := tx.Exec(`INSERT INTO metrics_m5 VALUES ('node:cpu',?,19)`, now.Add(-29*24*time.Hour).Unix()); err != nil {
 		tx.Rollback()
 		t.Fatal(err)
 	}
@@ -59,9 +59,12 @@ func TestMetricHistorySharesPhysicalBudgetAndRetainsAudit(t *testing.T) {
 	}
 	c.lastDownsampledTo = now.Truncate(bucket)
 	c.maintain(ctx, now)
-	old, err := c.Query(ctx, "node:", now.Add(-61*24*time.Hour), now.Add(-59*24*time.Hour))
+	if _, err := c.expire(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	old, err := c.Query(ctx, "node:", now.Add(-30*24*time.Hour), now.Add(-28*24*time.Hour))
 	if err != nil || len(old["node:cpu"]) != 1 || old["node:cpu"][0].Value != 19 {
-		t.Fatalf("预算接管后仍按天数删除历史: %+v %v", old, err)
+		t.Fatalf("30 天内的 5 分钟点被过期清理删掉: %+v %v", old, err)
 	}
 	for i := range 30 {
 		if err := journal.Record(ctx, logstore.Event{Category: logstore.Audit, Kind: "operation", Data: map[string]any{"message": strings.Repeat("a", 48<<10)}}); err != nil {

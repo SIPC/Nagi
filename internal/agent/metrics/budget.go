@@ -34,6 +34,7 @@ func (c *Collector) UseBudget(ctx context.Context, budget *logstore.Store, path 
 		return err
 	}
 	c.historyReadOnly = false
+	c.historyPath = path
 	return nil
 }
 
@@ -101,40 +102,62 @@ func (c *Collector) trimOldest(ctx context.Context, path string) (bool, error) {
 	// follows the smoothed time per unit of side of earlier trims. A single
 	// sample swings too much: a trim whose checkpoint finds nothing to write
 	// is ten times faster than the next one. A cold start takes side 4.
-	side := 4
-	if rate := c.trimRate.Load(); rate > 0 {
-		side = int(min(maxTrimSide, max(4, int64(trimTarget)/rate)))
-	}
+	side := c.trimSide()
 	began := time.Now()
 	changed, err := deleteOldest(ctx, conn, side)
 	if changed && err == nil {
-		sample := int64(time.Since(began)) / int64(side)
-		if old := c.trimRate.Load(); old > 0 {
-			sample = (3*old + sample) / 4
-		}
-		c.trimRate.Store(sample)
+		c.trimTook(time.Since(began), side)
 	}
 	return changed, err
 }
 
+// trimSide is the block side of the next background trim or expiry step.
+func (c *Collector) trimSide() int {
+	if rate := c.trimRate.Load(); rate > 0 {
+		return int(min(maxTrimSide, max(4, int64(trimTarget)/rate)))
+	}
+	return 4
+}
+
+// trimTook smooths the time per unit of side a block of side took.
+func (c *Collector) trimTook(took time.Duration, side int) {
+	sample := int64(took) / int64(side)
+	if old := c.trimRate.Load(); old > 0 {
+		sample = (3*old + sample) / 4
+	}
+	c.trimRate.Store(sample)
+}
+
+// rawFloor is the newest raw history capacity trimming prefers over 5-minute
+// points: alert windows and the charts' last hour read raw points.
+const rawFloor = time.Hour
+
 // deleteOldest deletes one batch of the oldest points and reclaims their space:
 // the trimBatch oldest points, or with side > 0 one trimBlock.
+//
+// Raw points go first while they are older than rawFloor and already
+// averaged into 5-minute points: 30 of them make one 5-minute point, and
+// the charts read 5-minute points beyond 24 hours. Up to v0.37.7 the oldest
+// point of either table went first, so raw points, which fill most of the
+// quota, took the 5-minute history down to the same few days.
 func deleteOldest(ctx context.Context, conn *sql.Conn, side int) (bool, error) {
-	table, oldest := "", int64(0)
-	for _, t := range []string{"metrics_raw", "metrics_m5"} {
-		var ts sql.NullInt64
-		if err := conn.QueryRowContext(ctx, `SELECT min(ts) FROM `+t).Scan(&ts); err != nil {
-			return false, err
-		}
-		if ts.Valid && (table == "" || ts.Int64 < oldest) {
-			table, oldest = t, ts.Int64
-		}
+	var raw, m5, m5End sql.NullInt64
+	if err := conn.QueryRowContext(ctx, `SELECT (SELECT min(ts) FROM metrics_raw), (SELECT min(ts) FROM metrics_m5), (SELECT max(ts) FROM metrics_m5)`).Scan(&raw, &m5, &m5End); err != nil {
+		return false, err
 	}
-	if table == "" {
+	table, oldest := "", int64(0)
+	switch {
+	case raw.Valid && m5End.Valid && raw.Int64 < min(m5End.Int64+int64(bucket/time.Second), time.Now().Add(-rawFloor).Unix()):
+		table, oldest = "metrics_raw", raw.Int64
+	case raw.Valid && (!m5.Valid || raw.Int64 < m5.Int64):
+		table, oldest = "metrics_raw", raw.Int64
+	case m5.Valid:
+		table, oldest = "metrics_m5", m5.Int64
+	default:
 		return false, nil
 	}
 	if side > 0 {
-		if err := trimBlock(ctx, conn, table, oldest, side); err != nil {
+		if err := trimBlock(ctx, conn, table, oldest, side, 0); err != nil {
 			return false, err
 		}
 	} else if _, err := conn.ExecContext(ctx, `DELETE FROM `+table+` WHERE (series,ts) IN (SELECT series,ts FROM `+table+` ORDER BY ts LIMIT ?)`, trimBatch); err != nil {
@@ -160,7 +183,9 @@ func deleteOldest(ctx context.Context, conn *sql.Conn, side int) (bool, error) {
 // table and side pages of the ts index for side² points, so the burst stays
 // short and each page written still deletes many points. Later calls take
 // the next series at the same oldest timestamp until it is gone.
-func trimBlock(ctx context.Context, conn *sql.Conn, table string, oldest int64, side int) error {
+//
+// A non-zero cutoff (expiry) keeps points at or after it.
+func trimBlock(ctx context.Context, conn *sql.Conn, table string, oldest int64, side int, cutoff int64) error {
 	end := oldest
 	for range side {
 		var next sql.NullInt64
@@ -172,6 +197,9 @@ func trimBlock(ctx context.Context, conn *sql.Conn, table string, oldest int64, 
 			break
 		}
 		end = next.Int64
+	}
+	if cutoff != 0 {
+		end = min(end, cutoff)
 	}
 	rows, err := conn.QueryContext(ctx, `SELECT series FROM `+table+` WHERE ts = ? ORDER BY series LIMIT ?`, oldest, side)
 	if err != nil {
