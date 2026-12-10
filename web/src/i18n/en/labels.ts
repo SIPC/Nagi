@@ -41,6 +41,8 @@ export default {
   mergeProjectTag: (from, to) => `Merge tag ${from} into ${to}? A tag named ${to} already exists, and projects tagged ${from} will be tagged ${to}.`,
   deleteProjectTagConfirm: (name, n) => `Delete tag ${name}? It will be removed from ${n === 1 ? "1 project" : `${n} projects`}.`,
   nodeGroupHint: "Only organizes the nodes page. It doesn't change member access.",
+  moveNodeGroupDenied: "You need the Node management permission to change a node's group. You can still reorder within a group.",
+  moveProjectGroupDenied: "You need the Members permission to change a project's group. You can still reorder within a group.",
   mergeNodeGroup: (from, to) => `Merge group ${from} into ${to}? A group named ${to} already exists, and their nodes will be put together.`,
   deleteNodeGroupConfirm: (name, n) => `Delete group ${name}? Its ${n === 1 ? "node becomes" : `${n} nodes become`} ungrouped. The nodes themselves aren't affected.`,
   affectedMembers: (names) => `The access of ${names} includes it. After deletion, they can no longer access through it.`,

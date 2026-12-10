@@ -17,7 +17,8 @@ import { NodeDirectDownload, NodeMesh, NodeQUIC, NodeRelay, NodeRelayPool, rateP
 import { NodeMap, type MapLayer } from "@/pages/node-map";
 import { verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { EditNodeGroup, EditNodeTags, ManageLabels, nodeGroupsOf, TagChip, TagFilter, tagsOf } from "@/components/labels";
-import { GroupSection, Reorder, useCollapsed, useNodeOrder, useReorderItem, type ProjectSort } from "@/pages/project-order";
+import { GroupSection, ReorderBoard, ReorderList, useCollapsed, useNodeOrder, useReorderItem, type ProjectSort } from "@/pages/project-order";
+import type { Section as Lane } from "@/lib/reorder";
 import {
   Alert,
   Badge,
@@ -401,27 +402,25 @@ export function NodesPage({
   // 服务端已按当前成员的偏好排序，筛选不改变相对顺序。
   const shown = list.filter((n) => (activeTags.length === 0 || n.tags.some((x) => activeTags.includes(x))) && (groupFilter === undefined || n.group === groupFilter));
   const nodeName = (id: string) => list.find((n) => n.id === id)?.name ?? id;
-  // 有分组、没有筛选某个分组时按分组分段显示，未分组的放最后（同项目页）。
+  // 有分组、没有筛选某个分组时按分组分段显示，未分组的放最后（同项目页）；调整顺序时总有「未分组」，可以把节点拖出分组。
   const sections =
     groups.length > 0 && groupFilter === undefined
       ? [
           ...groups.map((g) => ({ key: `g:${g.name}`, name: g.name, items: shown.filter((n) => n.group === g.name) })),
           { key: "-", name: t.labels.ungrouped, items: shown.filter((n) => !n.group) },
-        ].filter((s) => s.items.length > 0)
+        ].filter((s) => s.items.length > 0 || (arranging && s.key === "-"))
       : undefined;
-  const rows = (items: Node[]) => {
-    const ids = items.map((n) => n.id);
-    return (
-      <Reorder ids={ids} name={nodeName} enabled={arranging} strategy={verticalListSortingStrategy} onMove={(a, o) => order.moveItem(list.map((n) => n.id), ids, a, o)}>
-        {items.map((n) => (
-          <SortableNodeRow key={n.id} n={n} columns={columns.visible} net={n.online && !n.pending ? network.data?.get(n.id) : undefined} canUpgrade={upgradeTarget(n, panelVersion) !== ""} upgrade={states[n.id]} onApproved={() => nodes.refetch()} />
-        ))}
-      </Reorder>
-    );
-  };
-  // 未分组的固定在最后，不参与分组的拖动。
-  const sortableSections = sections?.filter((s) => s.key !== "-") ?? [];
-  const sectionName = (key: string) => sections?.find((s) => s.key === key)?.name ?? key;
+  const layout: Lane[] = sections ? sections.map((s) => ({ key: s.key, ids: s.items.map((n) => n.id) })) : [{ key: "*", ids: shown.map((n) => n.id) }];
+  const byId = new Map(list.map((n) => [n.id, n]));
+  const sectionName = (key: string) => sections?.find((s) => s.key === key)?.name ?? nodeName(key);
+  const rows = (section: Lane) => (
+    <ReorderList section={section}>
+      {section.ids.map((id) => {
+        const n = byId.get(id);
+        return n && <SortableNodeRow key={n.id} n={n} columns={columns.visible} net={n.online && !n.pending ? network.data?.get(n.id) : undefined} canUpgrade={upgradeTarget(n, panelVersion) !== ""} upgrade={states[n.id]} onApproved={() => nodes.refetch()} />;
+      })}
+    </ReorderList>
+  );
   const cards = (
     <div className="grid gap-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -501,28 +500,31 @@ export function NodesPage({
         </EmptyRow>
       ) : (
         <NodeList columns={columns.visible}>
-          {sections ? (
-            <div className="grid gap-4 pt-1">
-              <Reorder
-                ids={sortableSections.map((s) => s.key)}
-                name={sectionName}
-                enabled={arranging}
-                strategy={verticalListSortingStrategy}
-                onMove={(a, o) => order.moveGroup(groups.map((g) => g.name), a.slice(2), o.slice(2))}
-              >
-                {sections.map((s) => (
-                  // 标题和表头对齐，行照常外扩 8。
-                  <div key={s.key} className="mx-2 min-w-0">
-                    <GroupSection id={s.key} name={s.name} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
-                      <div className="-mx-2 grid grid-cols-[minmax(0,1fr)]">{rows(s.items)}</div>
-                    </GroupSection>
-                  </div>
-                ))}
-              </Reorder>
-            </div>
-          ) : (
-            rows(shown)
-          )}
+          <ReorderBoard
+            layout={layout}
+            name={sectionName}
+            enabled={arranging}
+            strategy={verticalListSortingStrategy}
+            moveGroupBlocked={can("node.manage") ? undefined : t.labels.moveNodeGroupDenied}
+            onCommit={(next, moved) => order.commit(list.map((n) => n.id), groups.map((g) => g.name), next, moved)}
+          >
+            {(shownSections) =>
+              sections ? (
+                <div className="grid gap-4 pt-1">
+                  {shownSections.map((s) => (
+                    // 标题和表头对齐，行照常外扩 8。
+                    <div key={s.key} className="mx-2 min-w-0">
+                      <GroupSection id={s.key} name={sectionName(s.key)} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
+                        <div className="-mx-2 grid grid-cols-[minmax(0,1fr)]">{rows(s)}</div>
+                      </GroupSection>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                rows(shownSections[0])
+              )
+            }
+          </ReorderBoard>
         </NodeList>
       )}
     </div>

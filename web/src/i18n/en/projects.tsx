@@ -42,7 +42,7 @@ export default {
   reorder: {
     start: "Reorder",
     done: "Done",
-    hint: "Drag group headings or project cards to reorder.",
+    hint: "Drag group headings or project cards to reorder. Drop a project in another group to move it there.",
     instructions: "Press Space to pick up, use the arrow keys to move, and press Space again to drop. Press Escape to cancel.",
     picked: (name: string) => `Picked up ${name}`,
     over: (name: string, target: string) => `${name} moved to the position of ${target}`,

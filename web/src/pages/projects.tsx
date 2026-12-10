@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleArrowUp, Plus } from "lucide-react";
-import { rectSortingStrategy, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { rectSortingStrategy } from "@dnd-kit/sortable";
 import { authClient, errorMessage, orOther, knownNodes, nodeClient, projectClient, settingsClient, toDate } from "@/lib/api";
 import { PageHeader } from "@/pages/layout";
 import { formatDate, slugName } from "@/lib/utils";
@@ -40,7 +40,8 @@ import { checkName } from "@/lib/config";
 import { useStandbys } from "@/pages/standby";
 import { useRole } from "@/components/role";
 import { GroupSelect, ManageLabels, projectTagsOf, TagChip, TagFilter } from "@/components/labels";
-import { GroupSection, Reorder, useCollapsed, useProjectOrder, useReorderItem, type ProjectSort } from "@/pages/project-order";
+import { GroupSection, ReorderBoard, ReorderList, useCollapsed, useProjectOrder, useReorderItem, type ProjectSort } from "@/pages/project-order";
+import type { Section } from "@/lib/reorder";
 
 // Attention：需要处理的事聚合成一行：数量、名单和「查看」，点开后逐项显示（说明和操作）。
 // 顺序固定：节点离线、备用面板未连接、两步验证、主密钥。后两项可以「不再提醒」（只记在这个浏览器里）。
@@ -302,7 +303,7 @@ export function ProjectsPage({ creating }: { creating?: boolean }) {
     .filter(({ project: p }) => activeTags.length === 0 || (p?.tags ?? []).some((x) => activeTags.includes(x)))
     .filter(({ project: p }) => !q || [p?.name, p?.networkName, p?.group, ...(p?.tags ?? []), ...(p?.containers ?? []).map((c) => c.name)].some((v) => v?.toLowerCase().includes(q)));
   const idOf = (s: ProjectSummary) => s.project?.id ?? "";
-  // 拖动只改动所在列表里的顺序，其余项目（别的分组、被筛选掉的）保持原位。
+  // 拖动只改动显示出来的项目的顺序，其余项目（被筛选掉的）保持原位。
   const allIds = () => all.map(idOf);
   const projectName = (id: string) => all.find((s) => s.project?.id === id)?.project?.name ?? id;
 
@@ -316,25 +317,27 @@ export function ProjectsPage({ creating }: { creating?: boolean }) {
   );
 
   const filterValue = groupFilter === undefined ? "*" : groupFilter === "" ? "-" : `g:${groupFilter}`;
-  // 有分组、没有筛选某个分组时按分组分段显示，未分组的放最后。
+  // 有分组、没有筛选某个分组时按分组分段显示，未分组的放最后；调整顺序时总有「未分组」，可以把项目拖出分组。
   const sections =
     groups.length > 0 && groupFilter === undefined
       ? [
           ...groups.map((g) => ({ key: `g:${g.name}`, name: g.name, items: shown.filter((s) => s.project?.group === g.name) })),
           { key: "-", name: t.labels.ungrouped, items: shown.filter((s) => !s.project?.group) },
-        ].filter((s) => s.items.length > 0)
+        ].filter((s) => s.items.length > 0 || (arranging && s.key === "-"))
       : undefined;
-  const cards = (list: ProjectSummary[]) => {
-    const ids = list.map(idOf);
-    return (
-      <Reorder ids={ids} name={projectName} enabled={arranging} strategy={rectSortingStrategy} onMove={(a, o) => order.moveItem(allIds(), ids, a, o)}>
-        <CardGrid>{list.map((summary) => summary.project && <SortableCard key={summary.project.id} summary={summary} nodes={knownNodes(nodes.data)} />)}</CardGrid>
-      </Reorder>
-    );
-  };
-  // 未分组的固定在最后，不参与分组的拖动。
-  const sortableSections = sections?.filter((s) => s.key !== "-") ?? [];
-  const sectionName = (key: string) => sections?.find((s) => s.key === key)?.name ?? key;
+  const layout: Section[] = sections ? sections.map((s) => ({ key: s.key, ids: s.items.map(idOf) })) : [{ key: "*", ids: shown.map(idOf) }];
+  const byId = new Map(all.map((s) => [idOf(s), s]));
+  const sectionName = (key: string) => sections?.find((s) => s.key === key)?.name ?? projectName(key);
+  const cards = (section: Section) => (
+    <ReorderList section={section}>
+      <CardGrid>
+        {section.ids.map((id) => {
+          const summary = byId.get(id);
+          return summary?.project && <SortableCard key={id} summary={summary} nodes={knownNodes(nodes.data)} />;
+        })}
+      </CardGrid>
+    </ReorderList>
+  );
 
   return (
     <>
@@ -448,25 +451,30 @@ export function ProjectsPage({ creating }: { creating?: boolean }) {
               >
                 {t.projects.filter.empty}
               </EmptyRow>
-            ) : sections ? (
-              // 分组之间比组内（标题到卡片 8）宽，看得出哪些卡片属于同一组。
-              <div className="grid gap-6">
-                <Reorder
-                  ids={sortableSections.map((s) => s.key)}
-                  name={sectionName}
-                  enabled={arranging}
-                  strategy={verticalListSortingStrategy}
-                  onMove={(a, o) => order.moveGroup(groups.map((g) => g.name), a.slice(2), o.slice(2))}
-                >
-                  {sections.map((s) => (
-                    <GroupSection key={s.key} id={s.key} name={s.name} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
-                      {cards(s.items)}
-                    </GroupSection>
-                  ))}
-                </Reorder>
-              </div>
             ) : (
-              cards(shown)
+              <ReorderBoard
+                layout={layout}
+                name={sectionName}
+                enabled={arranging}
+                strategy={rectSortingStrategy}
+                moveGroupBlocked={can("panel.members") ? undefined : t.labels.moveProjectGroupDenied}
+                onCommit={(next, moved) => order.commit(allIds(), groups.map((g) => g.name), next, moved)}
+              >
+                {(shownSections) =>
+                  sections ? (
+                    // 分组之间比组内（标题到卡片 8）宽，看得出哪些卡片属于同一组。
+                    <div className="grid gap-6">
+                      {shownSections.map((s) => (
+                        <GroupSection key={s.key} id={s.key} name={sectionName(s.key)} open={!collapsed.includes(s.key)} onToggle={() => toggle(s.key)}>
+                          {cards(s)}
+                        </GroupSection>
+                      ))}
+                    </div>
+                  ) : (
+                    cards(shownSections[0])
+                  )
+                }
+              </ReorderBoard>
             )}
           </div>
         )}

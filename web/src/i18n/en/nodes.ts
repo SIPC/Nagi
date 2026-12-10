@@ -35,7 +35,7 @@ export default {
   title: "Nodes",
   columns: { node: "Node", containers: "Containers", network: "Network", diskIO: "Disk I/O", select: "Columns", upload: "Upload", download: "Download" },
   upgradeForDiskIO: "Upgrade node",
-  sort: { label: "Sort", byJoined: "Joined", byName: "Name", byCustom: "Custom", reorderHint: "Drag group headings or nodes to reorder." },
+  sort: { label: "Sort", byJoined: "Joined", byName: "Name", byCustom: "Custom", reorderHint: "Drag group headings or nodes to reorder. Drop a node in another group to move it there." },
   views: {
     label: "View",
     cards: "List",
