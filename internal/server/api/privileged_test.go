@@ -133,6 +133,10 @@ func TestCheckPrivilegedEntry(t *testing.T) {
 		"DeleteVolumeFile":  func() error { _, err := ps.DeleteVolumeFile(opCtx, connect.NewRequest(ref)); return err },
 		"CreateVolumeDir":   func() error { _, err := ps.CreateVolumeDir(opCtx, connect.NewRequest(ref)); return err },
 		"RestoreVolumeFile": func() error { _, err := ps.RestoreVolumeFile(opCtx, connect.NewRequest(ref)); return err },
+		"DeleteUnusedVolume": func() error {
+			_, err := ps.DeleteUnusedVolume(opCtx, connect.NewRequest(&nagiv1.VolumeFileRef{ProjectId: project, Container: "web", Volume: "old"}))
+			return err
+		},
 		"RenameVolumeFile": func() error {
 			_, err := ps.RenameVolumeFile(opCtx, connect.NewRequest(&nagiv1.VolumeTransferRequest{ProjectId: project, Container: "web", Paths: []string{"a"}, NewName: "b"}))
 			return err
@@ -145,5 +149,8 @@ func TestCheckPrivilegedEntry(t *testing.T) {
 	tokenCtx := auth.WithUser(ctx, auth.User{ID: 1, Role: auth.RoleAdmin, TokenID: 7, AllowWrite: true})
 	if _, err := ps.DeleteVolumeFile(tokenCtx, connect.NewRequest(&nagiv1.VolumeFileRef{ProjectId: project, Container: "back", Volume: ".data", Path: "a"})); !errors.Is(err, errTokenNoExec) {
 		t.Errorf("没有执行命令权限的令牌删除文件：%v", err)
+	}
+	if _, err := ps.DeleteUnusedVolume(tokenCtx, connect.NewRequest(&nagiv1.VolumeFileRef{ProjectId: project, Container: "back", Volume: "old"})); !errors.Is(err, errTokenNoExec) {
+		t.Errorf("没有执行命令权限的令牌删除卷：%v", err)
 	}
 }

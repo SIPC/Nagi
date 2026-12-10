@@ -36,6 +36,7 @@ export default {
     DeleteVolumeFile: "Delete file",
     CreateVolumeDir: "Create directory",
     RestoreVolumeFile: "Restore file from snapshot",
+    DeleteUnusedVolume: "Delete unused volume",
     RenameVolumeFile: "Rename file",
     MoveVolumeFiles: "Move files",
     CopyVolumeFiles: "Copy files",

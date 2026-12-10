@@ -747,6 +747,21 @@ public class ProjectServiceClient(
 
 
   /**
+   *  删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。节点要上报 NodeInfo.delete_unused_volume。
+   */
+  override suspend fun deleteUnusedVolume(request: VolumeFileRef, headers: Headers): ResponseMessage<VolumeFileOpResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.ProjectService/DeleteUnusedVolume",
+      ink.sipc.nagi.proto.v1.VolumeFileRef::class,
+      ink.sipc.nagi.proto.v1.VolumeFileOpResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  /**
    *  同一个卷里的改名、移动、复制，压缩和解压。长操作流式返回进度。
    */
   override suspend fun renameVolumeFile(request: VolumeTransferRequest, headers: Headers): ResponseMessage<FileOpResult> = client.unary(

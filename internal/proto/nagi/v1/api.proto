@@ -1093,6 +1093,8 @@ service ProjectService {
   rpc DeleteVolumeFile(VolumeFileRef) returns (VolumeFileOpResponse);
   rpc CreateVolumeDir(VolumeFileRef) returns (VolumeFileOpResponse);
   rpc RestoreVolumeFile(VolumeFileRef) returns (VolumeFileOpResponse);
+  // 删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。节点要上报 NodeInfo.delete_unused_volume。
+  rpc DeleteUnusedVolume(VolumeFileRef) returns (VolumeFileOpResponse);
   // 同一个卷里的改名、移动、复制，压缩和解压。长操作流式返回进度。
   rpc RenameVolumeFile(VolumeTransferRequest) returns (FileOpResult);
   rpc MoveVolumeFiles(VolumeTransferRequest) returns (stream FileOpEvent);

@@ -529,6 +529,19 @@ func (s *projectService) DeleteVolumeFile(ctx context.Context, req *connect.Requ
 	})
 }
 
+// DeleteUnusedVolume 删除配置里已经不再使用的卷，检查和删除文件一样。旧版本的节点没有这个接口。
+func (s *projectService) DeleteUnusedVolume(ctx context.Context, req *connect.Request[nagiv1.VolumeFileRef]) (*connect.Response[nagiv1.VolumeFileOpResponse], error) {
+	agent, err := s.volumeWriteAgent(ctx, req.Msg.GetProjectId(), req.Msg.GetContainer())
+	if err != nil {
+		return nil, err
+	}
+	out, err := agent.DeleteUnusedVolume(ctx, req.Msg)
+	if err != nil {
+		return nil, fileOpError(err)
+	}
+	return connect.NewResponse(out), nil
+}
+
 func (s *projectService) CreateVolumeDir(ctx context.Context, req *connect.Request[nagiv1.VolumeFileRef]) (*connect.Response[nagiv1.VolumeFileOpResponse], error) {
 	return s.volumeFileOp(ctx, req.Msg, func(a nagiv1.AgentServiceClient) (*nagiv1.VolumeFileOpResponse, error) {
 		return a.CreateVolumeDir(ctx, req.Msg)

@@ -2,8 +2,10 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"strings"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/client"
 )
 
@@ -53,6 +55,56 @@ func (d *Client) ComposeVolumes(ctx context.Context, project string) (map[string
 		}
 	}
 	return out, nil
+}
+
+// RemoveComposeVolume 删除 compose 项目里名为 short 的卷对象（不删数据：Nagi 的命名卷绑定在容器目录里）。
+// 没有这个卷对象时什么都不做。还有容器（包括停止的）用着它时，Docker 拒绝删除，返回 ErrVolumeInUse 和用着它的容器名。
+func (d *Client) RemoveComposeVolume(ctx context.Context, project, short string) error {
+	vols, err := d.ComposeVolumes(ctx, project)
+	if err != nil {
+		return err
+	}
+	name, ok := vols[short]
+	if !ok {
+		return nil
+	}
+	if _, err := d.c.VolumeRemove(ctx, name, client.VolumeRemoveOptions{}); err != nil {
+		if cerrdefs.IsNotFound(err) {
+			return nil
+		}
+		if cerrdefs.IsConflict(err) {
+			return &VolumeInUseError{Volume: name, Containers: d.containersUsingVolume(ctx, name)}
+		}
+		return err
+	}
+	return nil
+}
+
+// ErrVolumeInUse：卷对象还被容器用着，Docker 拒绝删除。
+var ErrVolumeInUse = errors.New("卷仍被容器使用")
+
+// VolumeInUseError 带着 Docker 里的卷名和用着它的容器（查不到时为空）。
+type VolumeInUseError struct {
+	Volume     string
+	Containers []string
+}
+
+func (e *VolumeInUseError) Error() string { return ErrVolumeInUse.Error() + "：" + e.Volume }
+func (e *VolumeInUseError) Unwrap() error { return ErrVolumeInUse }
+
+// containersUsingVolume 返回挂着这个卷的容器名（包括停止的）。
+func (d *Client) containersUsingVolume(ctx context.Context, volume string) []string {
+	list, err := d.c.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("volume", volume)})
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, c := range list.Items {
+		if len(c.Names) > 0 {
+			out = append(out, strings.TrimPrefix(c.Names[0], "/"))
+		}
+	}
+	return out
 }
 
 // StopContainer 停止一个容器，最多等 timeout 秒再强制结束。

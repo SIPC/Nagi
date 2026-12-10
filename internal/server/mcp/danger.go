@@ -126,6 +126,37 @@ func toolDeleteFile(c *call, in DeleteFileArgs) (any, error) {
 	return map[string]string{"note": "deleted"}, nil
 }
 
+type DeleteVolumeArgs struct {
+	ContainerArg
+	Volume  string `json:"volume" jsonschema:"name of a volume list_files shows with kind orphan (no longer in the configuration)"`
+	Confirm string `json:"confirm,omitempty" jsonschema:"omit to get a preview; repeat the volume name here to delete after the user agreed"`
+}
+
+func toolDeleteVolume(c *call, in DeleteVolumeArgs) (any, error) {
+	s, m, err := c.container(in.ContainerArg)
+	if err != nil {
+		return nil, err
+	}
+	ref := &nagiv1.VolumeFileRef{ProjectId: s.GetProject().GetId(), Container: m.GetName(), Volume: in.Volume}
+	if in.Confirm != in.Volume {
+		res, err := c.h.clients.projects.ListVolumes(c.ctx, connect.NewRequest(&nagiv1.ContainerRef{ProjectId: ref.GetProjectId(), Container: ref.GetContainer()}))
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(res.Msg.GetVolumes(), func(v *nagiv1.VolumeInfo) bool { return v.GetName() == in.Volume })
+		if i < 0 || res.Msg.GetVolumes()[i].GetKind() != "orphan" {
+			return nil, fmt.Errorf("%s is not a volume that is no longer in the configuration (see list_files, kind orphan)", in.Volume)
+		}
+		v := res.Msg.GetVolumes()[i]
+		text := fmt.Sprintf("volume %s of container %s is no longer in its configuration; its directory on the node (%d files, %d bytes) and its Docker volume will be deleted now. Snapshots that contain it are not affected, so it can still be restored from one.", v.GetName(), m.GetName(), v.GetFiles(), v.GetSizeBytes())
+		return preview("delete_volume", in.Volume, text, nil), nil
+	}
+	if _, err := c.h.clients.projects.DeleteUnusedVolume(c.ctx, connect.NewRequest(ref)); err != nil {
+		return nil, err
+	}
+	return map[string]string{"note": "volume deleted"}, nil
+}
+
 // ---- 回到某次部署、回滚时恢复数据 ----
 
 type RestoreDeploymentArgs struct {

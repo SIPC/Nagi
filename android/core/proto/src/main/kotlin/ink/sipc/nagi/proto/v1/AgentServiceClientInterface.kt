@@ -63,6 +63,12 @@ public interface AgentServiceClientInterface {
   public suspend fun restoreVolumeFile(request: VolumeFileRef, headers: Headers = emptyMap()): ResponseMessage<VolumeFileOpResponse>
 
   /**
+   *  删除配置里已经不再使用的卷（ListVolumes 的 orphan）：volume 填卷名，path 留空。
+   *  删掉 volumes/<卷名> 目录，再删 Docker 里同名的卷对象。仍在配置里的卷、data/ 一律拒绝。
+   */
+  public suspend fun deleteUnusedVolume(request: VolumeFileRef, headers: Headers = emptyMap()): ResponseMessage<VolumeFileOpResponse>
+
+  /**
    *  卷里的改名、移动、复制（同一个卷内）、压缩、解压，都在节点本地进行。每隔一会儿发一条进度，最后一条带结果。
    */
   public suspend fun transferVolumeFiles(headers: Headers = emptyMap()): ServerOnlyStreamInterface<VolumeTransferRequest, FileOpEvent>

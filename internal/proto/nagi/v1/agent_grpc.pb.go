@@ -29,6 +29,7 @@ const (
 	AgentService_DeleteVolumeFile_FullMethodName      = "/nagi.v1.AgentService/DeleteVolumeFile"
 	AgentService_CreateVolumeDir_FullMethodName       = "/nagi.v1.AgentService/CreateVolumeDir"
 	AgentService_RestoreVolumeFile_FullMethodName     = "/nagi.v1.AgentService/RestoreVolumeFile"
+	AgentService_DeleteUnusedVolume_FullMethodName    = "/nagi.v1.AgentService/DeleteUnusedVolume"
 	AgentService_TransferVolumeFiles_FullMethodName   = "/nagi.v1.AgentService/TransferVolumeFiles"
 	AgentService_CompressVolumeFiles_FullMethodName   = "/nagi.v1.AgentService/CompressVolumeFiles"
 	AgentService_ExtractVolumeFile_FullMethodName     = "/nagi.v1.AgentService/ExtractVolumeFile"
@@ -129,6 +130,9 @@ type AgentServiceClient interface {
 	CreateVolumeDir(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error)
 	// 把快照里的文件或目录恢复到卷里原来的位置，只覆盖快照里有的文件。
 	RestoreVolumeFile(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error)
+	// 删除配置里已经不再使用的卷（ListVolumes 的 orphan）：volume 填卷名，path 留空。
+	// 删掉 volumes/<卷名> 目录，再删 Docker 里同名的卷对象。仍在配置里的卷、data/ 一律拒绝。
+	DeleteUnusedVolume(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error)
 	// 卷里的改名、移动、复制（同一个卷内）、压缩、解压，都在节点本地进行。每隔一会儿发一条进度，最后一条带结果。
 	TransferVolumeFiles(ctx context.Context, in *VolumeTransferRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FileOpEvent], error)
 	CompressVolumeFiles(ctx context.Context, in *VolumeCompressRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FileOpEvent], error)
@@ -396,6 +400,16 @@ func (c *agentServiceClient) RestoreVolumeFile(ctx context.Context, in *VolumeFi
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(VolumeFileOpResponse)
 	err := c.cc.Invoke(ctx, AgentService_RestoreVolumeFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) DeleteUnusedVolume(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VolumeFileOpResponse)
+	err := c.cc.Invoke(ctx, AgentService_DeleteUnusedVolume_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1307,6 +1321,9 @@ type AgentServiceServer interface {
 	CreateVolumeDir(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error)
 	// 把快照里的文件或目录恢复到卷里原来的位置，只覆盖快照里有的文件。
 	RestoreVolumeFile(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error)
+	// 删除配置里已经不再使用的卷（ListVolumes 的 orphan）：volume 填卷名，path 留空。
+	// 删掉 volumes/<卷名> 目录，再删 Docker 里同名的卷对象。仍在配置里的卷、data/ 一律拒绝。
+	DeleteUnusedVolume(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error)
 	// 卷里的改名、移动、复制（同一个卷内）、压缩、解压，都在节点本地进行。每隔一会儿发一条进度，最后一条带结果。
 	TransferVolumeFiles(*VolumeTransferRequest, grpc.ServerStreamingServer[FileOpEvent]) error
 	CompressVolumeFiles(*VolumeCompressRequest, grpc.ServerStreamingServer[FileOpEvent]) error
@@ -1482,6 +1499,9 @@ func (UnimplementedAgentServiceServer) CreateVolumeDir(context.Context, *VolumeF
 }
 func (UnimplementedAgentServiceServer) RestoreVolumeFile(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RestoreVolumeFile not implemented")
+}
+func (UnimplementedAgentServiceServer) DeleteUnusedVolume(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteUnusedVolume not implemented")
 }
 func (UnimplementedAgentServiceServer) TransferVolumeFiles(*VolumeTransferRequest, grpc.ServerStreamingServer[FileOpEvent]) error {
 	return status.Error(codes.Unimplemented, "method TransferVolumeFiles not implemented")
@@ -1872,6 +1892,24 @@ func _AgentService_RestoreVolumeFile_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentServiceServer).RestoreVolumeFile(ctx, req.(*VolumeFileRef))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_DeleteUnusedVolume_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VolumeFileRef)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).DeleteUnusedVolume(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_DeleteUnusedVolume_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).DeleteUnusedVolume(ctx, req.(*VolumeFileRef))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3040,6 +3078,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RestoreVolumeFile",
 			Handler:    _AgentService_RestoreVolumeFile_Handler,
+		},
+		{
+			MethodName: "DeleteUnusedVolume",
+			Handler:    _AgentService_DeleteUnusedVolume_Handler,
 		},
 		{
 			MethodName: "ListVolumeDirSizes",

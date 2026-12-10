@@ -1277,6 +1277,44 @@ public  final class NodeInfo extends
     healthModes_ = false;
   }
 
+  public static final int DELETE_UNUSED_VOLUME_FIELD_NUMBER = 44;
+  private boolean deleteUnusedVolume_;
+  /**
+   * <pre>
+   * 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool delete_unused_volume = 44 [json_name = "deleteUnusedVolume"];</code>
+   * @return The deleteUnusedVolume.
+   */
+  @java.lang.Override
+  public boolean getDeleteUnusedVolume() {
+    return deleteUnusedVolume_;
+  }
+  /**
+   * <pre>
+   * 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool delete_unused_volume = 44 [json_name = "deleteUnusedVolume"];</code>
+   * @param value The deleteUnusedVolume to set.
+   */
+  private void setDeleteUnusedVolume(boolean value) {
+
+    deleteUnusedVolume_ = value;
+  }
+  /**
+   * <pre>
+   * 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool delete_unused_volume = 44 [json_name = "deleteUnusedVolume"];</code>
+   */
+  private void clearDeleteUnusedVolume() {
+
+    deleteUnusedVolume_ = false;
+  }
+
   public static ink.sipc.nagi.proto.v1.NodeInfo parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -2685,6 +2723,46 @@ public  final class NodeInfo extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool delete_unused_volume = 44 [json_name = "deleteUnusedVolume"];</code>
+     * @return The deleteUnusedVolume.
+     */
+    @java.lang.Override
+    public boolean getDeleteUnusedVolume() {
+      return instance.getDeleteUnusedVolume();
+    }
+    /**
+     * <pre>
+     * 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool delete_unused_volume = 44 [json_name = "deleteUnusedVolume"];</code>
+     * @param value The deleteUnusedVolume to set.
+     * @return This builder for chaining.
+     */
+    public Builder setDeleteUnusedVolume(boolean value) {
+      copyOnWrite();
+      instance.setDeleteUnusedVolume(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool delete_unused_volume = 44 [json_name = "deleteUnusedVolume"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearDeleteUnusedVolume() {
+      copyOnWrite();
+      instance.clearDeleteUnusedVolume();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeInfo)
   }
   @java.lang.Override
@@ -2731,13 +2809,14 @@ public  final class NodeInfo extends
             "asyncBackupSync_",
             "connections_",
             "healthModes_",
+            "deleteUnusedVolume_",
           };
           java.lang.String info =
-              "\u0000\u001d\u0000\u0001\u0001+\u001d\u0000\u0000\u0000\u0001\u0208\u0002\u0208\u0003" +
+              "\u0000\u001e\u0000\u0001\u0001,\u001e\u0000\u0000\u0000\u0001\u0208\u0002\u0208\u0003" +
               "\u0208\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0007\b\u0208\t\u0004\n\u0003\u000b" +
               "\u0003\f\u0007\r\u0007\u000e\u0007\u000f\u0007\u0010\u0007\u0011\u0007\u0012\u0007" +
               "\u0013\u0007\u0014\u0208\u0015\u0002\u0016\u0007\u0017\u0007\u0019\u0007\u001a\u0208" +
-              "\u001e\u1009\u0000)\u0007*\u0007+\u0007";
+              "\u001e\u1009\u0000)\u0007*\u0007+\u0007,\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

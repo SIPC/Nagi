@@ -223,11 +223,12 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | `create_dir` | 在卷里新建目录（连同上级目录） | `CreateVolumeDir` |
 | `restore_file` | 把定时、手动或部署前快照里的一个文件或目录恢复到原位，不停容器：快照里有的文件覆盖当前的，别的不动。不带 `confirm` 只返回预览，`confirm` 原样填快照 ID 才执行 | `ListSnapshots`、`RestoreVolumeFile` |
 | `delete_file` | 删除卷里的一个文件或目录（连同里面的内容）。不带 `confirm` 只返回预览，`confirm` 原样填路径才删除 | `DeleteVolumeFile` |
+| `delete_volume` | 删除配置里已经不再使用的卷（`list_files` 里 `kind` 为 `orphan`）：节点上的目录和 Docker 卷对象，快照不受影响；配置里还在的卷和 `.data` 拒绝。不带 `confirm` 只返回预览（文件数、大小），`confirm` 原样填卷名才删除 | `ListVolumes`、`DeleteUnusedVolume` |
 | `get_download_link` | 只给管理员。给一个文件或目录（打包成 .tar.gz，`snapshot_id` 时是快照里的）的直连下载，交给别的机器或下载工具：HTTPS 能用时是 5 分钟有效的链接（`method: https`）；HTTPS 不能用、节点改用[加密 HTTP](agent.md#加密-http-下载) 时是下载命令（`method: encrypted_http`，`command_posix` 是 Linux、macOS 的 curl + openssl，`command_windows` 是 Windows 的 PowerShell 脚本；大文件分 4 段同时下载；带 SHA-256 或不校验的原因）；命令只能在第一次运行它的机器上用（链接绑定第一次下载的来源地址），文件在下载中被修改时中断；关了直连下载或都不能用时报错，改用网页下载。规则和网页的菜单一样 | 面板签发，节点的 `PrepareDirectHttp` |
 
 `get_download_link` 的命令里有解密的密钥：它出现在对话里（工具说明写明了），运行后留在 shell 历史中，只交给用户。和网页一样每次签发记一次 `DownloadVolumeFile`（参数里有链接编号 `direct_link`，命令另有 `direct_http`），工具调用的记录不含返回的结果，密钥不进活动记录。
 
-读写都记进活动记录（`DownloadVolumeFile`、`UploadVolumeFile`、`CreateVolumeDir`、`RestoreVolumeFile`、`DeleteVolumeFile`、`RenameVolumeFile`、`MoveVolumeFiles`、`CopyVolumeFiles`、`CompressVolumeFiles`、`ExtractVolumeFile`），带着卷和路径。`create_dir`、`restore_file`、`delete_file`、`move_files`、`compress_files`、`extract_file` 会修改卷，令牌还要勾「可修改」。移动、复制、打包、解压在节点本地进行，过程中用进度通知推送已处理的文件数和字节数；和部署一样用不跟着客户端取消的 ctx，超过 10 分钟返回「仍在进行」。文件内容和日志一样当作不可信数据。
+读写都记进活动记录（`DownloadVolumeFile`、`UploadVolumeFile`、`CreateVolumeDir`、`RestoreVolumeFile`、`DeleteVolumeFile`、`RenameVolumeFile`、`MoveVolumeFiles`、`CopyVolumeFiles`、`CompressVolumeFiles`、`ExtractVolumeFile`、`DeleteUnusedVolume`），带着卷和路径。`create_dir`、`restore_file`、`delete_file`、`delete_volume`、`move_files`、`compress_files`、`extract_file` 会修改卷，令牌还要勾「可修改」。移动、复制、打包、解压在节点本地进行，过程中用进度通知推送已处理的文件数和字节数；和部署一样用不跟着客户端取消的 ctx，超过 10 分钟返回「仍在进行」。文件内容和日志一样当作不可信数据。
 
 网页的上传、下载走 HTTP（分块上传、断点续传、目录打包下载），MCP 不能传大文件：读写都以 1 MB 以内为限（读 256 KB），更大的文件用 `exec` 在容器里处理（例如从可信的地址下载），或者在网页上传。项目压缩包的上传部署（`/api/upload`）同样没有对应的工具，可以用 `write_file` 写入不超过 1 MB 的压缩包再 `extract_file`，或者改用 git 来源。
 
@@ -343,7 +344,7 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 
 所有令牌都能用的（只影响自己的账号）：`get_project_order`、`set_project_order` 查看和修改自己的项目页排序（`GetProjectOrder`、`SetProjectOrder`），修改仍要「可修改」。
 
-工具都带 MCP 的工具标注（`readOnlyHint`、`destructiveHint`、`openWorldHint`、`idempotentHint`），`_meta.securitySchemes` 里写需要的 OAuth 范围（查看类 `nagi:read`，修改类 `nagi:write`，`exec` 和文件工具是 `nagi:exec`，`node_exec`、节点文件、节点级操作和副本的存放位置是 `nagi:node`，管理面板的是 `nagi:admin`），ChatGPT 按它判断工具要不要授权。`deploy`、`control_container`、`rollback`、`restore_snapshot`、`delete_snapshot`、`disconnect_project`、`delete_route`、`exec`、`node_exec`、`write_file`、`restore_file`、`delete_file`、`move_files`、`extract_file`、`delete_node_images`、`prune_node_images`、`set_node_replica_dir`、`set_replica_location`、`update_panel_settings`、`update_alert_channels`、`update_panel`、节点文件的修改、节点管理里要确认的操作和上面不可逆的操作标为 `destructiveHint`，客户端一般会先问用户。部署这类操作用不跟着客户端取消的 ctx：agent 断开或者等不及，操作在面板上照样做完。
+工具都带 MCP 的工具标注（`readOnlyHint`、`destructiveHint`、`openWorldHint`、`idempotentHint`），`_meta.securitySchemes` 里写需要的 OAuth 范围（查看类 `nagi:read`，修改类 `nagi:write`，`exec` 和文件工具是 `nagi:exec`，`node_exec`、节点文件、节点级操作和副本的存放位置是 `nagi:node`，管理面板的是 `nagi:admin`），ChatGPT 按它判断工具要不要授权。`deploy`、`control_container`、`rollback`、`restore_snapshot`、`delete_snapshot`、`disconnect_project`、`delete_route`、`exec`、`node_exec`、`write_file`、`restore_file`、`delete_file`、`delete_volume`、`move_files`、`extract_file`、`delete_node_images`、`prune_node_images`、`set_node_replica_dir`、`set_replica_location`、`update_panel_settings`、`update_alert_channels`、`update_panel`、节点文件的修改、节点管理里要确认的操作和上面不可逆的操作标为 `destructiveHint`，客户端一般会先问用户。部署这类操作用不跟着客户端取消的 ctx：agent 断开或者等不及，操作在面板上照样做完。
 
 ### 还没有的
 

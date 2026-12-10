@@ -63,6 +63,9 @@ const (
 	// AgentServiceRestoreVolumeFileProcedure is the fully-qualified name of the AgentService's
 	// RestoreVolumeFile RPC.
 	AgentServiceRestoreVolumeFileProcedure = "/nagi.v1.AgentService/RestoreVolumeFile"
+	// AgentServiceDeleteUnusedVolumeProcedure is the fully-qualified name of the AgentService's
+	// DeleteUnusedVolume RPC.
+	AgentServiceDeleteUnusedVolumeProcedure = "/nagi.v1.AgentService/DeleteUnusedVolume"
 	// AgentServiceTransferVolumeFilesProcedure is the fully-qualified name of the AgentService's
 	// TransferVolumeFiles RPC.
 	AgentServiceTransferVolumeFilesProcedure = "/nagi.v1.AgentService/TransferVolumeFiles"
@@ -280,6 +283,9 @@ type AgentServiceClient interface {
 	CreateVolumeDir(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	// 把快照里的文件或目录恢复到卷里原来的位置，只覆盖快照里有的文件。
 	RestoreVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
+	// 删除配置里已经不再使用的卷（ListVolumes 的 orphan）：volume 填卷名，path 留空。
+	// 删掉 volumes/<卷名> 目录，再删 Docker 里同名的卷对象。仍在配置里的卷、data/ 一律拒绝。
+	DeleteUnusedVolume(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	// 卷里的改名、移动、复制（同一个卷内）、压缩、解压，都在节点本地进行。每隔一会儿发一条进度，最后一条带结果。
 	TransferVolumeFiles(context.Context, *connect.Request[v1.VolumeTransferRequest]) (*connect.ServerStreamForClient[v1.FileOpEvent], error)
 	CompressVolumeFiles(context.Context, *connect.Request[v1.VolumeCompressRequest]) (*connect.ServerStreamForClient[v1.FileOpEvent], error)
@@ -487,6 +493,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServiceRestoreVolumeFileProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("RestoreVolumeFile")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteUnusedVolume: connect.NewClient[v1.VolumeFileRef, v1.VolumeFileOpResponse](
+			httpClient,
+			baseURL+AgentServiceDeleteUnusedVolumeProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("DeleteUnusedVolume")),
 			connect.WithClientOptions(opts...),
 		),
 		transferVolumeFiles: connect.NewClient[v1.VolumeTransferRequest, v1.FileOpEvent](
@@ -930,6 +942,7 @@ type agentServiceClient struct {
 	deleteVolumeFile      *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
 	createVolumeDir       *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
 	restoreVolumeFile     *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
+	deleteUnusedVolume    *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
 	transferVolumeFiles   *connect.Client[v1.VolumeTransferRequest, v1.FileOpEvent]
 	compressVolumeFiles   *connect.Client[v1.VolumeCompressRequest, v1.FileOpEvent]
 	extractVolumeFile     *connect.Client[v1.VolumeExtractRequest, v1.FileOpEvent]
@@ -1051,6 +1064,11 @@ func (c *agentServiceClient) CreateVolumeDir(ctx context.Context, req *connect.R
 // RestoreVolumeFile calls nagi.v1.AgentService.RestoreVolumeFile.
 func (c *agentServiceClient) RestoreVolumeFile(ctx context.Context, req *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error) {
 	return c.restoreVolumeFile.CallUnary(ctx, req)
+}
+
+// DeleteUnusedVolume calls nagi.v1.AgentService.DeleteUnusedVolume.
+func (c *agentServiceClient) DeleteUnusedVolume(ctx context.Context, req *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error) {
+	return c.deleteUnusedVolume.CallUnary(ctx, req)
 }
 
 // TransferVolumeFiles calls nagi.v1.AgentService.TransferVolumeFiles.
@@ -1430,6 +1448,9 @@ type AgentServiceHandler interface {
 	CreateVolumeDir(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	// 把快照里的文件或目录恢复到卷里原来的位置，只覆盖快照里有的文件。
 	RestoreVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
+	// 删除配置里已经不再使用的卷（ListVolumes 的 orphan）：volume 填卷名，path 留空。
+	// 删掉 volumes/<卷名> 目录，再删 Docker 里同名的卷对象。仍在配置里的卷、data/ 一律拒绝。
+	DeleteUnusedVolume(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	// 卷里的改名、移动、复制（同一个卷内）、压缩、解压，都在节点本地进行。每隔一会儿发一条进度，最后一条带结果。
 	TransferVolumeFiles(context.Context, *connect.Request[v1.VolumeTransferRequest], *connect.ServerStream[v1.FileOpEvent]) error
 	CompressVolumeFiles(context.Context, *connect.Request[v1.VolumeCompressRequest], *connect.ServerStream[v1.FileOpEvent]) error
@@ -1633,6 +1654,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServiceRestoreVolumeFileProcedure,
 		svc.RestoreVolumeFile,
 		connect.WithSchema(agentServiceMethods.ByName("RestoreVolumeFile")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceDeleteUnusedVolumeHandler := connect.NewUnaryHandler(
+		AgentServiceDeleteUnusedVolumeProcedure,
+		svc.DeleteUnusedVolume,
+		connect.WithSchema(agentServiceMethods.ByName("DeleteUnusedVolume")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceTransferVolumeFilesHandler := connect.NewServerStreamHandler(
@@ -2083,6 +2110,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceCreateVolumeDirHandler.ServeHTTP(w, r)
 		case AgentServiceRestoreVolumeFileProcedure:
 			agentServiceRestoreVolumeFileHandler.ServeHTTP(w, r)
+		case AgentServiceDeleteUnusedVolumeProcedure:
+			agentServiceDeleteUnusedVolumeHandler.ServeHTTP(w, r)
 		case AgentServiceTransferVolumeFilesProcedure:
 			agentServiceTransferVolumeFilesHandler.ServeHTTP(w, r)
 		case AgentServiceCompressVolumeFilesProcedure:
@@ -2272,6 +2301,10 @@ func (UnimplementedAgentServiceHandler) CreateVolumeDir(context.Context, *connec
 
 func (UnimplementedAgentServiceHandler) RestoreVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AgentService.RestoreVolumeFile is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) DeleteUnusedVolume(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AgentService.DeleteUnusedVolume is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) TransferVolumeFiles(context.Context, *connect.Request[v1.VolumeTransferRequest], *connect.ServerStream[v1.FileOpEvent]) error {

@@ -3133,9 +3133,11 @@ type NodeInfo struct {
 	// 节点支持网络连接视图（AgentService.StreamConnections，见 docs/agent.md#网络连接）。旧版本的节点不报。
 	Connections bool `protobuf:"varint,42,opt,name=connections,proto3" json:"connections,omitempty"`
 	// 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
-	HealthModes   bool `protobuf:"varint,43,opt,name=health_modes,json=healthModes,proto3" json:"health_modes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	HealthModes bool `protobuf:"varint,43,opt,name=health_modes,json=healthModes,proto3" json:"health_modes,omitempty"`
+	// 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+	DeleteUnusedVolume bool `protobuf:"varint,44,opt,name=delete_unused_volume,json=deleteUnusedVolume,proto3" json:"delete_unused_volume,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *NodeInfo) Reset() {
@@ -3367,6 +3369,13 @@ func (x *NodeInfo) GetConnections() bool {
 func (x *NodeInfo) GetHealthModes() bool {
 	if x != nil {
 		return x.HealthModes
+	}
+	return false
+}
+
+func (x *NodeInfo) GetDeleteUnusedVolume() bool {
+	if x != nil {
+		return x.DeleteUnusedVolume
 	}
 	return false
 }
@@ -7086,7 +7095,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\vtotal_bytes\x18\x02 \x01(\x04R\n" +
 	"totalBytes\x12\x1d\n" +
 	"\n" +
-	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xf2\a\n" +
+	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xa4\b\n" +
 	"\bNodeInfo\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
@@ -7121,7 +7130,8 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x0fdirect_download\x18\x1e \x01(\v2\x17.nagi.v1.DirectDownloadR\x0edirectDownload\x12*\n" +
 	"\x11async_backup_sync\x18) \x01(\bR\x0fasyncBackupSync\x12 \n" +
 	"\vconnections\x18* \x01(\bR\vconnections\x12!\n" +
-	"\fhealth_modes\x18+ \x01(\bR\vhealthModes\"\x88\x02\n" +
+	"\fhealth_modes\x18+ \x01(\bR\vhealthModes\x120\n" +
+	"\x14delete_unused_volume\x18, \x01(\bR\x12deleteUnusedVolume\"\x88\x02\n" +
 	"\x0eDirectDownload\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x10\n" +
 	"\x03off\x18\x02 \x01(\bR\x03off\x12\x18\n" +
