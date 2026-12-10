@@ -343,4 +343,14 @@ public interface NodeInfoOrBuilder extends
    * @return The healthModes.
    */
   boolean getHealthModes();
+
+  /**
+   * <pre>
+   * 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool delete_unused_volume = 44 [json_name = "deleteUnusedVolume"];</code>
+   * @return The deleteUnusedVolume.
+   */
+  boolean getDeleteUnusedVolume();
 }

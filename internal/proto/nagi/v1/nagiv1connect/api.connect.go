@@ -595,6 +595,9 @@ const (
 	// ProjectServiceRestoreVolumeFileProcedure is the fully-qualified name of the ProjectService's
 	// RestoreVolumeFile RPC.
 	ProjectServiceRestoreVolumeFileProcedure = "/nagi.v1.ProjectService/RestoreVolumeFile"
+	// ProjectServiceDeleteUnusedVolumeProcedure is the fully-qualified name of the ProjectService's
+	// DeleteUnusedVolume RPC.
+	ProjectServiceDeleteUnusedVolumeProcedure = "/nagi.v1.ProjectService/DeleteUnusedVolume"
 	// ProjectServiceRenameVolumeFileProcedure is the fully-qualified name of the ProjectService's
 	// RenameVolumeFile RPC.
 	ProjectServiceRenameVolumeFileProcedure = "/nagi.v1.ProjectService/RenameVolumeFile"
@@ -4721,6 +4724,8 @@ type ProjectServiceClient interface {
 	DeleteVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	CreateVolumeDir(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	RestoreVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
+	// 删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。节点要上报 NodeInfo.delete_unused_volume。
+	DeleteUnusedVolume(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	// 同一个卷里的改名、移动、复制，压缩和解压。长操作流式返回进度。
 	RenameVolumeFile(context.Context, *connect.Request[v1.VolumeTransferRequest]) (*connect.Response[v1.FileOpResult], error)
 	MoveVolumeFiles(context.Context, *connect.Request[v1.VolumeTransferRequest]) (*connect.ServerStreamForClient[v1.FileOpEvent], error)
@@ -5068,6 +5073,12 @@ func NewProjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(projectServiceMethods.ByName("RestoreVolumeFile")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteUnusedVolume: connect.NewClient[v1.VolumeFileRef, v1.VolumeFileOpResponse](
+			httpClient,
+			baseURL+ProjectServiceDeleteUnusedVolumeProcedure,
+			connect.WithSchema(projectServiceMethods.ByName("DeleteUnusedVolume")),
+			connect.WithClientOptions(opts...),
+		),
 		renameVolumeFile: connect.NewClient[v1.VolumeTransferRequest, v1.FileOpResult](
 			httpClient,
 			baseURL+ProjectServiceRenameVolumeFileProcedure,
@@ -5215,6 +5226,7 @@ type projectServiceClient struct {
 	deleteVolumeFile             *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
 	createVolumeDir              *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
 	restoreVolumeFile            *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
+	deleteUnusedVolume           *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
 	renameVolumeFile             *connect.Client[v1.VolumeTransferRequest, v1.FileOpResult]
 	moveVolumeFiles              *connect.Client[v1.VolumeTransferRequest, v1.FileOpEvent]
 	copyVolumeFiles              *connect.Client[v1.VolumeTransferRequest, v1.FileOpEvent]
@@ -5492,6 +5504,11 @@ func (c *projectServiceClient) RestoreVolumeFile(ctx context.Context, req *conne
 	return c.restoreVolumeFile.CallUnary(ctx, req)
 }
 
+// DeleteUnusedVolume calls nagi.v1.ProjectService.DeleteUnusedVolume.
+func (c *projectServiceClient) DeleteUnusedVolume(ctx context.Context, req *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error) {
+	return c.deleteUnusedVolume.CallUnary(ctx, req)
+}
+
 // RenameVolumeFile calls nagi.v1.ProjectService.RenameVolumeFile.
 func (c *projectServiceClient) RenameVolumeFile(ctx context.Context, req *connect.Request[v1.VolumeTransferRequest]) (*connect.Response[v1.FileOpResult], error) {
 	return c.renameVolumeFile.CallUnary(ctx, req)
@@ -5663,6 +5680,8 @@ type ProjectServiceHandler interface {
 	DeleteVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	CreateVolumeDir(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	RestoreVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
+	// 删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。节点要上报 NodeInfo.delete_unused_volume。
+	DeleteUnusedVolume(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error)
 	// 同一个卷里的改名、移动、复制，压缩和解压。长操作流式返回进度。
 	RenameVolumeFile(context.Context, *connect.Request[v1.VolumeTransferRequest]) (*connect.Response[v1.FileOpResult], error)
 	MoveVolumeFiles(context.Context, *connect.Request[v1.VolumeTransferRequest], *connect.ServerStream[v1.FileOpEvent]) error
@@ -6006,6 +6025,12 @@ func NewProjectServiceHandler(svc ProjectServiceHandler, opts ...connect.Handler
 		connect.WithSchema(projectServiceMethods.ByName("RestoreVolumeFile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	projectServiceDeleteUnusedVolumeHandler := connect.NewUnaryHandler(
+		ProjectServiceDeleteUnusedVolumeProcedure,
+		svc.DeleteUnusedVolume,
+		connect.WithSchema(projectServiceMethods.ByName("DeleteUnusedVolume")),
+		connect.WithHandlerOptions(opts...),
+	)
 	projectServiceRenameVolumeFileHandler := connect.NewUnaryHandler(
 		ProjectServiceRenameVolumeFileProcedure,
 		svc.RenameVolumeFile,
@@ -6202,6 +6227,8 @@ func NewProjectServiceHandler(svc ProjectServiceHandler, opts ...connect.Handler
 			projectServiceCreateVolumeDirHandler.ServeHTTP(w, r)
 		case ProjectServiceRestoreVolumeFileProcedure:
 			projectServiceRestoreVolumeFileHandler.ServeHTTP(w, r)
+		case ProjectServiceDeleteUnusedVolumeProcedure:
+			projectServiceDeleteUnusedVolumeHandler.ServeHTTP(w, r)
 		case ProjectServiceRenameVolumeFileProcedure:
 			projectServiceRenameVolumeFileHandler.ServeHTTP(w, r)
 		case ProjectServiceMoveVolumeFilesProcedure:
@@ -6447,6 +6474,10 @@ func (UnimplementedProjectServiceHandler) CreateVolumeDir(context.Context, *conn
 
 func (UnimplementedProjectServiceHandler) RestoreVolumeFile(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.ProjectService.RestoreVolumeFile is not implemented"))
+}
+
+func (UnimplementedProjectServiceHandler) DeleteUnusedVolume(context.Context, *connect.Request[v1.VolumeFileRef]) (*connect.Response[v1.VolumeFileOpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.ProjectService.DeleteUnusedVolume is not implemented"))
 }
 
 func (UnimplementedProjectServiceHandler) RenameVolumeFile(context.Context, *connect.Request[v1.VolumeTransferRequest]) (*connect.Response[v1.FileOpResult], error) {

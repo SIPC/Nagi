@@ -70,7 +70,7 @@ func toolListFiles(c *call, in ListFilesArgs) (any, error) {
 			out = append(out, volume{Name: v.GetName(), Kind: v.GetKind(), Mounts: mounts, Bytes: v.GetSizeBytes(), Files: v.GetFiles()})
 		}
 		return map[string]any{"volumes": out,
-			"note": "kind data (.data) is the app files directory: it is replaced when files are pulled from git, uploaded or rolled back, except preserved paths. managed volumes keep their data. unmanaged volumes cannot be browsed."}, nil
+			"note": "kind data (.data) is the app files directory: it is replaced when files are pulled from git, uploaded or rolled back, except preserved paths. managed volumes keep their data. unmanaged volumes cannot be browsed. orphan volumes are no longer in the configuration; delete_volume removes them."}, nil
 	}
 	res, err := c.h.clients.projects.ListVolumeFiles(c.ctx, connect.NewRequest(&nagiv1.VolumeFileRef{
 		ProjectId: ref.GetProjectId(), Container: ref.GetContainer(), Volume: in.Volume, Path: in.Path, SnapshotId: in.SnapshotID,

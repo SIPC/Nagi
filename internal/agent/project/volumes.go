@@ -7,10 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/SIPC/nagi/internal/agent/docker"
 	"github.com/SIPC/nagi/internal/agent/fileops"
 	"github.com/SIPC/nagi/internal/agent/metrics"
+	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/spec"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/compose-spec/compose-go/v2/types"
@@ -30,16 +33,11 @@ const (
 
 // ListVolumes 列出容器的存储：data/、compose 里的命名 volume，以及配置里已经没有、目录还在的 volume。
 func (m *Manager) ListVolumes(ctx context.Context, projectID, container string) (*nagiv1.ListVolumesResponse, error) {
-	c, err := m.Get(ctx, projectID, container)
+	s, cp, err := m.loadCompose(ctx, projectID, container)
 	if err != nil {
 		return nil, err
 	}
-	s := c.Spec
 	mp := containerPaths{root: s.GetDir()}
-	cp, err := spec.Load(ctx, s.GetConfig(), s.GetName(), s.GetSharedEnv(), mp.dataDir(), spec.ComposeProjectName(projectID, container))
-	if err != nil {
-		return nil, err
-	}
 	out := &nagiv1.ListVolumesResponse{Volumes: volumesFromCompose(cp, mp)}
 
 	known := map[string]bool{}
@@ -62,6 +60,82 @@ func (m *Manager) ListVolumes(ctx context.Context, projectID, container string) 
 	}
 	out.DiskTotalBytes, out.DiskFreeBytes = metrics.DiskSpace(s.GetDir())
 	return out, nil
+}
+
+// loadCompose 读出容器缓存的配置和按它解析的 compose。
+func (m *Manager) loadCompose(ctx context.Context, projectID, container string) (*nagiv1.ContainerSpec, *types.Project, error) {
+	c, err := m.Get(ctx, projectID, container)
+	if err != nil {
+		return nil, nil, err
+	}
+	s := c.Spec
+	mp := containerPaths{root: s.GetDir()}
+	cp, err := spec.Load(ctx, s.GetConfig(), s.GetName(), s.GetSharedEnv(), mp.dataDir(), spec.ComposeProjectName(projectID, container))
+	if err != nil {
+		return nil, nil, err
+	}
+	return s, cp, nil
+}
+
+// DeleteUnusedVolume 删除配置里已经不再使用的卷（ListVolumes 的 orphan）：先删 Docker 里的卷对象，再删 volumes/<名字> 目录。
+// 卷名还在 compose 里（包括没有服务挂载的）、是 data/、名字带路径分隔符或不存在时拒绝。
+// 先删卷对象：还有容器用着它时 Docker 拒绝，这时目录原样保留。快照里的旧数据不受影响。
+func (m *Manager) DeleteUnusedVolume(ctx context.Context, ref *nagiv1.VolumeFileRef) error {
+	name := ref.GetVolume()
+	if name == DataVolume {
+		return invalid("应用文件目录不能删除")
+	}
+	if ref.GetPath() != "" || ref.GetSnapshotId() != "" {
+		return invalid("只能删除整个卷")
+	}
+	unlock, err := m.lockForWrite(ref.GetProjectId(), ref.GetContainer())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	s, cp, err := m.loadCompose(ctx, ref.GetProjectId(), ref.GetContainer())
+	if err != nil {
+		return err
+	}
+	dir, err := volumeDir(s, name)
+	if err != nil {
+		return err
+	}
+	if _, ok := cp.Volumes[name]; ok {
+		return invalid("卷 %s 仍在配置中使用，不能删除", name)
+	}
+	mp := containerPaths{root: s.GetDir()}
+	if vi, err := os.Lstat(mp.volumesDir()); err == nil && !vi.IsDir() {
+		return invalid("卷不存在")
+	}
+	info, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return invalid("卷不存在")
+	} else if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return invalid("卷不是目录，不能删除")
+	}
+	if m.docker != nil {
+		if err := m.docker.RemoveComposeVolume(ctx, spec.ComposeProjectName(ref.GetProjectId(), ref.GetContainer()), name); err != nil {
+			var inUse *docker.VolumeInUseError
+			if errors.As(err, &inUse) {
+				if len(inUse.Containers) > 0 {
+					return invalid("Docker 拒绝删除卷 %s：容器 %s 仍在使用它", inUse.Volume, strings.Join(inUse.Containers, ", "))
+				}
+				return invalid("Docker 拒绝删除卷 %s：仍有容器在使用它", inUse.Volume)
+			}
+			return i18n.Errorf("Docker 拒绝删除卷：%s", err.Error())
+		}
+	}
+	// 经 volumes/ 的 os.Root 删除：卷目录里的符号链接只删链接本身，不会删到外面去。
+	root, err := os.OpenRoot(mp.volumesDir())
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.RemoveAll(name)
 }
 
 // volumesFromCompose 列出 compose 里用到的存储和挂载它们的容器。

@@ -165,6 +165,22 @@ public class AgentServiceClient(
 
 
   /**
+   *  删除配置里已经不再使用的卷（ListVolumes 的 orphan）：volume 填卷名，path 留空。
+   *  删掉 volumes/<卷名> 目录，再删 Docker 里同名的卷对象。仍在配置里的卷、data/ 一律拒绝。
+   */
+  override suspend fun deleteUnusedVolume(request: VolumeFileRef, headers: Headers): ResponseMessage<VolumeFileOpResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.AgentService/DeleteUnusedVolume",
+      ink.sipc.nagi.proto.v1.VolumeFileRef::class,
+      ink.sipc.nagi.proto.v1.VolumeFileOpResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  /**
    *  卷里的改名、移动、复制（同一个卷内）、压缩、解压，都在节点本地进行。每隔一会儿发一条进度，最后一条带结果。
    */
   override suspend fun transferVolumeFiles(headers: Headers): ServerOnlyStreamInterface<VolumeTransferRequest, FileOpEvent> = client.serverStream(

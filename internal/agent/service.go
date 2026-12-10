@@ -222,6 +222,16 @@ func (s *agentService) DeleteVolumeFile(ctx context.Context, req *nagiv1.VolumeF
 	return &nagiv1.VolumeFileOpResponse{}, nil
 }
 
+func (s *agentService) DeleteUnusedVolume(ctx context.Context, req *nagiv1.VolumeFileRef) (*nagiv1.VolumeFileOpResponse, error) {
+	if err := s.checkVolumeWrite(req); err != nil {
+		return nil, toStatus(err)
+	}
+	if err := s.projects.DeleteUnusedVolume(ctx, req); err != nil {
+		return nil, toStatus(err)
+	}
+	return &nagiv1.VolumeFileOpResponse{}, nil
+}
+
 func (s *agentService) CreateVolumeDir(ctx context.Context, req *nagiv1.VolumeFileRef) (*nagiv1.VolumeFileOpResponse, error) {
 	if err := s.checkVolumeWrite(req); err != nil {
 		return nil, toStatus(err)

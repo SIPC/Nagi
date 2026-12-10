@@ -574,6 +574,8 @@ message NodeInfo {
   bool connections = 42;
   // 节点支持镜像表单的健康检查方式和时间参数（ImageForm.health_mode 等），并上报 ServiceStatus.health_check。旧版本的节点不报。
   bool health_modes = 43;
+  // 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
+  bool delete_unused_volume = 44;
 }
 
 // DirectDownload 是节点直连下载的状态：浏览器直接从节点下载文件，不经面板和 mesh。

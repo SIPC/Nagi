@@ -36,6 +36,7 @@ export default {
     DeleteVolumeFile: "删除文件",
     CreateVolumeDir: "新建目录",
     RestoreVolumeFile: "从快照恢复文件",
+    DeleteUnusedVolume: "删除不再使用的卷",
     RenameVolumeFile: "重命名文件",
     MoveVolumeFiles: "移动文件",
     CopyVolumeFiles: "复制文件",

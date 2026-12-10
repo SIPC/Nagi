@@ -706,6 +706,8 @@ func (a *agent) nodeInfo(ctx context.Context) *nagiv1.NodeInfo {
 		Connections:     connsSupported,
 		HealthModes:     true,
 
+		DeleteUnusedVolume: true,
+
 		NodeAccess:         nodeAccessSupported() && !NodeAccessDisabled(a.cfg.DataDir),
 		NodeAccessDisabled: NodeAccessDisabled(a.cfg.DataDir),
 		InContainer:        inContainer(),

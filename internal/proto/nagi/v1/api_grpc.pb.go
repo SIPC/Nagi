@@ -5803,6 +5803,7 @@ const (
 	ProjectService_DeleteVolumeFile_FullMethodName             = "/nagi.v1.ProjectService/DeleteVolumeFile"
 	ProjectService_CreateVolumeDir_FullMethodName              = "/nagi.v1.ProjectService/CreateVolumeDir"
 	ProjectService_RestoreVolumeFile_FullMethodName            = "/nagi.v1.ProjectService/RestoreVolumeFile"
+	ProjectService_DeleteUnusedVolume_FullMethodName           = "/nagi.v1.ProjectService/DeleteUnusedVolume"
 	ProjectService_RenameVolumeFile_FullMethodName             = "/nagi.v1.ProjectService/RenameVolumeFile"
 	ProjectService_MoveVolumeFiles_FullMethodName              = "/nagi.v1.ProjectService/MoveVolumeFiles"
 	ProjectService_CopyVolumeFiles_FullMethodName              = "/nagi.v1.ProjectService/CopyVolumeFiles"
@@ -5918,6 +5919,8 @@ type ProjectServiceClient interface {
 	DeleteVolumeFile(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error)
 	CreateVolumeDir(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error)
 	RestoreVolumeFile(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error)
+	// 删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。节点要上报 NodeInfo.delete_unused_volume。
+	DeleteUnusedVolume(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error)
 	// 同一个卷里的改名、移动、复制，压缩和解压。长操作流式返回进度。
 	RenameVolumeFile(ctx context.Context, in *VolumeTransferRequest, opts ...grpc.CallOption) (*FileOpResult, error)
 	MoveVolumeFiles(ctx context.Context, in *VolumeTransferRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FileOpEvent], error)
@@ -6560,6 +6563,16 @@ func (c *projectServiceClient) RestoreVolumeFile(ctx context.Context, in *Volume
 	return out, nil
 }
 
+func (c *projectServiceClient) DeleteUnusedVolume(ctx context.Context, in *VolumeFileRef, opts ...grpc.CallOption) (*VolumeFileOpResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VolumeFileOpResponse)
+	err := c.cc.Invoke(ctx, ProjectService_DeleteUnusedVolume_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *projectServiceClient) RenameVolumeFile(ctx context.Context, in *VolumeTransferRequest, opts ...grpc.CallOption) (*FileOpResult, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(FileOpResult)
@@ -6862,6 +6875,8 @@ type ProjectServiceServer interface {
 	DeleteVolumeFile(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error)
 	CreateVolumeDir(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error)
 	RestoreVolumeFile(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error)
+	// 删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。节点要上报 NodeInfo.delete_unused_volume。
+	DeleteUnusedVolume(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error)
 	// 同一个卷里的改名、移动、复制，压缩和解压。长操作流式返回进度。
 	RenameVolumeFile(context.Context, *VolumeTransferRequest) (*FileOpResult, error)
 	MoveVolumeFiles(*VolumeTransferRequest, grpc.ServerStreamingServer[FileOpEvent]) error
@@ -7049,6 +7064,9 @@ func (UnimplementedProjectServiceServer) CreateVolumeDir(context.Context, *Volum
 }
 func (UnimplementedProjectServiceServer) RestoreVolumeFile(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RestoreVolumeFile not implemented")
+}
+func (UnimplementedProjectServiceServer) DeleteUnusedVolume(context.Context, *VolumeFileRef) (*VolumeFileOpResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteUnusedVolume not implemented")
 }
 func (UnimplementedProjectServiceServer) RenameVolumeFile(context.Context, *VolumeTransferRequest) (*FileOpResult, error) {
 	return nil, status.Error(codes.Unimplemented, "method RenameVolumeFile not implemented")
@@ -7982,6 +8000,24 @@ func _ProjectService_RestoreVolumeFile_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ProjectService_DeleteUnusedVolume_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VolumeFileRef)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProjectServiceServer).DeleteUnusedVolume(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProjectService_DeleteUnusedVolume_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProjectServiceServer).DeleteUnusedVolume(ctx, req.(*VolumeFileRef))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ProjectService_RenameVolumeFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(VolumeTransferRequest)
 	if err := dec(in); err != nil {
@@ -8384,6 +8420,10 @@ var ProjectService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RestoreVolumeFile",
 			Handler:    _ProjectService_RestoreVolumeFile_Handler,
+		},
+		{
+			MethodName: "DeleteUnusedVolume",
+			Handler:    _ProjectService_DeleteUnusedVolume_Handler,
 		},
 		{
 			MethodName: "RenameVolumeFile",

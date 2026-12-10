@@ -240,7 +240,22 @@ function useVolumes(project: Project, container: Container, nodes: Nodes) {
   };
   // removableMount：这个卷里还在配置中的挂载，取消挂载要的就是它。
   const removableMount = (v: VolumeInfo) => (form ? v.mounts.find((x) => targets.includes(x.target)) : undefined);
-  return { volumes, form, targets, saveTargets, remove, removableMount, busy, error };
+  // deleteUnused：删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。
+  const deleteUnused = async (name: string) => {
+    if (!(await confirmAction(m.deleteUnusedConfirm(name), { action: t.common.actions.delete, danger: true }))) return;
+    setBusy(true);
+    setError("");
+    try {
+      await withPrivilegedElevation(() => projectClient.deleteUnusedVolume({ projectId: project.id, container: container.name, volume: name }));
+      toast.success(m.deletedUnused(name));
+      queryClient.invalidateQueries({ queryKey: ["volumes", project.id, container.name] });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { volumes, form, targets, saveTargets, remove, removableMount, deleteUnused, busy, error };
 }
 
 // BrowseVolume：文件管理页。卷名和能否取消挂载从卷列表来，所以直接打开链接也能用。
@@ -273,10 +288,13 @@ function Volumes({ project, container, onBrowse }: { project: Project; container
   const { can } = useRole();
   const isViewer = !can("project.deploy");
   const canBrowse = can("project.files.read");
+  const canDelete = can("project.files.write");
   const m = t.projectData.volumes;
   const online = nodes.online(container.nodeId);
   const deployed = container.deployedVersion > 0n;
-  const { volumes, form, targets, saveTargets, removableMount, busy, error } = useVolumes(project, container, nodes);
+  // 旧版本的节点没有删除卷的接口，菜单里的删除灰掉并说明。
+  const deleteSupported = !!nodes.list.find((n) => n.id === container.nodeId)?.info?.deleteUnusedVolume;
+  const { volumes, form, targets, saveTargets, removableMount, deleteUnused, busy, error } = useVolumes(project, container, nodes);
   const [adding, setAdding] = useState(false);
   const [path, setPath] = useState("");
   // 提交过一次以后才显示路径格式的提示。
@@ -318,12 +336,36 @@ function Volumes({ project, container, onBrowse }: { project: Project; container
     return parts.filter(Boolean).join(" · ");
   };
 
-  // volumeActions：浏览。取消挂载在卷的文件页右上角的更多里。
+  // volumeActions：浏览。取消挂载在卷的文件页右上角的更多里。不再使用的卷多一个更多，里面是删除；
+  // 列表里有这样的卷时，别的行在同一位置留出空位，「浏览」上下对齐。
+  const deletable = (v: VolumeInfo) => v.kind === "orphan" && canDelete;
+  const anyDeletable = (volumes.data?.volumes ?? []).some(deletable);
   const volumeActions = (v: VolumeInfo) =>
     v.kind !== "unmanaged" && (
-      <Button variant="ghost" size="row" readOnlyOk onClick={() => onBrowse(v.name)}>
-        {m.browse}
-      </Button>
+      <>
+        {canBrowse && (
+          <Button variant="ghost" size="row" readOnlyOk onClick={() => onBrowse(v.name)}>
+            {m.browse}
+          </Button>
+        )}
+        {deletable(v) ? (
+          <RowMenu
+            title={v.name}
+            items={[
+              {
+                label: m.deleteUnused,
+                danger: true,
+                disabled: busy || !deleteSupported,
+                hint: deleteSupported ? undefined : m.deleteUnusedOld,
+                onSelect: () => deleteUnused(v.name),
+              },
+            ]}
+          />
+        ) : (
+          // 和更多按钮（rowIcon：宽 32，在行尾时右移 8）占一样的位置。
+          anyDeletable && <span aria-hidden className="-mr-2 w-8 shrink-0 max-md:hidden" />
+        )}
+      </>
     );
 
   return (
@@ -420,8 +462,8 @@ function Volumes({ project, container, onBrowse }: { project: Project; container
                 { content: v.kind === "unmanaged" ? "" : <Roll value={`${v.partial ? ">" : ""}${fmtBytes(Number(v.sizeBytes))}`} n={Number(v.sizeBytes)} />, num: true },
                 { content: v.kind !== "unmanaged" && v.modified ? <span title={formatDateTime(toDate(v.modified))}>{capitalize(timeAgo(toDate(v.modified)))}</span> : "" },
               ]}
-              actionsWidth="w-28"
-              actions={canBrowse ? volumeActions(v) : null}
+              actionsWidth={anyDeletable ? "w-36" : "w-28"}
+              actions={canBrowse || canDelete ? volumeActions(v) : null}
             />
           ))}
           {pendingAdd.map((target) => (
@@ -430,7 +472,7 @@ function Volumes({ project, container, onBrowse }: { project: Project; container
               title={<span className="truncate">{target}</span>}
               sub={m.pendingAdd}
               cols={[{ content: "", num: true }, { content: "" }]}
-              actionsWidth="w-28"
+              actionsWidth={anyDeletable ? "w-36" : "w-28"}
               actions={
                 !isViewer ? (
                   <Button variant="ghost" size="row" disabled={busy} onClick={() => saveTargets(targets.filter((x) => x !== target))}>

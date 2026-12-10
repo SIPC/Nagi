@@ -296,6 +296,7 @@ var procedurePerms = map[string]Perm{
 	"/nagi.v1.ProjectService/RestoreVolumeFile": PermFilesWrite, "/nagi.v1.ProjectService/RenameVolumeFile": PermFilesWrite,
 	"/nagi.v1.ProjectService/MoveVolumeFiles": PermFilesWrite, "/nagi.v1.ProjectService/CopyVolumeFiles": PermFilesWrite,
 	"/nagi.v1.ProjectService/CompressVolumeFiles": PermFilesWrite, "/nagi.v1.ProjectService/ExtractVolumeFile": PermFilesWrite,
+	"/nagi.v1.ProjectService/DeleteUnusedVolume": PermFilesWrite,
 
 	"/nagi.v1.ProjectService/ListSnapshots": PermSnapshots, "/nagi.v1.ProjectService/CreateSnapshot": PermSnapshots,
 	"/nagi.v1.ProjectService/RestoreSnapshot": PermSnapshots, "/nagi.v1.ProjectService/DeleteSnapshot": PermSnapshots,

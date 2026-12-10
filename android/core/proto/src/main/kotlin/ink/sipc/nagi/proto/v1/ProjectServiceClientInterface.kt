@@ -232,6 +232,11 @@ public interface ProjectServiceClientInterface {
   public suspend fun restoreVolumeFile(request: VolumeFileRef, headers: Headers = emptyMap()): ResponseMessage<VolumeFileOpResponse>
 
   /**
+   *  删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。节点要上报 NodeInfo.delete_unused_volume。
+   */
+  public suspend fun deleteUnusedVolume(request: VolumeFileRef, headers: Headers = emptyMap()): ResponseMessage<VolumeFileOpResponse>
+
+  /**
    *  同一个卷里的改名、移动、复制，压缩和解压。长操作流式返回进度。
    */
   public suspend fun renameVolumeFile(request: VolumeTransferRequest, headers: Headers = emptyMap()): ResponseMessage<FileOpResult>

@@ -122,8 +122,9 @@ var toolPerms = map[string][]auth.Perm{
 	"get_download_link": {auth.PermFilesRead, auth.PermAddresses},
 	"write_file":        {auth.PermFilesWrite}, "create_dir": {auth.PermFilesWrite}, "delete_file": {auth.PermFilesWrite},
 	"restore_file": {auth.PermFilesWrite}, "move_files": {auth.PermFilesWrite}, "compress_files": {auth.PermFilesWrite},
-	"extract_file": {auth.PermFilesWrite},
-	"node_exec":    {auth.PermNodeRoot}, "get_node_download_link": {auth.PermNodeRoot},
+	"extract_file":  {auth.PermFilesWrite},
+	"delete_volume": {auth.PermFilesWrite},
+	"node_exec":     {auth.PermNodeRoot}, "get_node_download_link": {auth.PermNodeRoot},
 	// 以节点为准重建项目：换进来的配置由节点决定，要「特权配置」（见 api 的 errAdoptStale）。
 	"adopt_stale_project": {auth.PermPrivileged},
 	// 面板的工具：用到的接口所有成员都能调用（回复按权限清理），工具本身按面板的权限给。

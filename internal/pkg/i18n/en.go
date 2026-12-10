@@ -600,7 +600,15 @@ var en = map[string]string{
 	"请填写文件名":               "Enter a file name",
 	"此处已有同名目录":             "A directory with this name already exists here",
 	"不能删除卷的根目录":            "The volume's root directory can't be deleted",
+	"应用文件目录不能删除":           "The app files directory can't be deleted",
+	"只能删除整个卷":              "Only a whole volume can be deleted",
+	"卷 %s 仍在配置中使用，不能删除":    "Volume %s is still used in the configuration and can't be deleted",
+	"卷不是目录，不能删除":           "The volume isn't a directory and can't be deleted",
 	"请填写目录名":               "Enter a directory name",
+
+	"Docker 拒绝删除卷 %s：容器 %s 仍在使用它": "Docker refused to delete volume %s: container %s still uses it",
+	"Docker 拒绝删除卷 %s：仍有容器在使用它":    "Docker refused to delete volume %s: a container still uses it",
+	"Docker 拒绝删除卷：%s":             "Docker refused to delete the volume: %s",
 
 	// ---- 上传、webhook、令牌 ----
 	"缺少 X-Nagi-Upload 请求头": "Missing X-Nagi-Upload request header",
