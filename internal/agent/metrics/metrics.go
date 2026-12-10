@@ -61,6 +61,7 @@ type Collector struct {
 	budget          *logstore.Store
 	historyReadOnly bool
 	historyLegacy   *sql.DB // Read-only source until copy/verification finishes.
+	historyPath     string  // separated history under the budget; runExpiry expires it
 	// reader is a read-only connection to the separated history (metrics.db),
 	// opened on first chart read. db has a single connection shared by sample
 	// writes and capacity cleanup; a long chart read on it made cleanup, which
@@ -216,6 +217,12 @@ func (c *Collector) Run(ctx context.Context) {
 		c.writeHistory(ctx, pending)
 	}()
 	defer func() { <-done }()
+	expired := make(chan struct{})
+	go func() {
+		defer close(expired)
+		c.runExpiry(ctx)
+	}()
+	defer func() { <-expired }()
 	t := time.NewTicker(Interval)
 	defer t.Stop()
 	for {
@@ -677,7 +684,7 @@ func (c *Collector) maintain(ctx context.Context, now time.Time) {
 		}
 		c.lastDownsampledTo = to
 	}
-	// 统一预算接管后历史按容量淘汰，不再另套 24 小时/30 天过期规则。
+	// 接入统一额度后由 runExpiry 分步过期（见 expire.go），这里只管没有额度的情况。
 	if c.budget == nil {
 		_ = c.q.DeleteRawBefore(ctx, now.Add(-keepRaw).Unix())
 		_ = c.q.DeleteM5Before(ctx, now.Add(-keepM5).Unix())
