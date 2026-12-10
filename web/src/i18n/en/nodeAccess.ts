@@ -20,8 +20,14 @@ export default {
     inContainer: "Nagi runs in a container. Access is limited to that container.",
   },
   terminal: {
-    intro: "Connect to the node as root.",
+    intro: "Choose the login user, then connect to the node.",
+    introRoot: "Connect to the node as root.",
     otherCwd: (dir) => `Reconnect to open ${dir}`,
+    user: "Login user",
+    otherUser: "Other user…",
+    userName: "User name",
+    noUserChoice: (reason) => `Only root can log in: ${reason}.`,
+    oldNodeUser: "The node is out of date, so only root can log in. Upgrade the node to choose the login user.",
   },
   files: {
     needVerify: "Verification required",

@@ -19,8 +19,14 @@ export default {
     inContainer: "Nagi 运行在容器中，操作范围为该容器。",
   },
   terminal: {
-    intro: "以 root 身份连接节点。",
+    intro: "选择登录用户后连接节点。",
+    introRoot: "以 root 身份连接节点。",
     otherCwd: (dir: string) => `重新连接后进入 ${dir}`,
+    user: "登录用户",
+    otherUser: "其他用户…",
+    userName: "用户名",
+    noUserChoice: (reason: string) => `只能以 root 登录：${reason}。`,
+    oldNodeUser: "节点版本过低，只能以 root 登录。升级节点后可以选择登录用户。",
   },
   files: {
     needVerify: "需要身份验证",

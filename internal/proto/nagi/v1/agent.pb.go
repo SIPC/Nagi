@@ -6601,12 +6601,15 @@ func (x *NodeExecRequest) GetIp() string {
 type NodeShellStart struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Size  *TerminalSize          `protobuf:"bytes,1,opt,name=size,proto3" json:"size,omitempty"`
-	// 起始目录，不存在时用 root 的主目录。
+	// 起始目录，不存在时用登录用户的主目录。
 	Cwd string `protobuf:"bytes,2,opt,name=cwd,proto3" json:"cwd,omitempty"`
 	// 面板上的用户名，只用于节点本地日志。
 	Actor string `protobuf:"bytes,3,opt,name=actor,proto3" json:"actor,omitempty"`
 	// 发起人的来源地址，只用于节点本地审计。
-	Ip            string `protobuf:"bytes,4,opt,name=ip,proto3" json:"ip,omitempty"`
+	Ip string `protobuf:"bytes,4,opt,name=ip,proto3" json:"ip,omitempty"`
+	// 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+	// 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+	User          string `protobuf:"bytes,5,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6665,6 +6668,13 @@ func (x *NodeShellStart) GetActor() string {
 func (x *NodeShellStart) GetIp() string {
 	if x != nil {
 		return x.Ip
+	}
+	return ""
+}
+
+func (x *NodeShellStart) GetUser() string {
+	if x != nil {
+		return x.User
 	}
 	return ""
 }
@@ -9279,12 +9289,13 @@ const file_nagi_v1_agent_proto_rawDesc = "" +
 	"\x03cwd\x18\x02 \x01(\tR\x03cwd\x12'\n" +
 	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\x12\x14\n" +
 	"\x05actor\x18\x04 \x01(\tR\x05actor\x12\x0e\n" +
-	"\x02ip\x18\x05 \x01(\tR\x02ip\"s\n" +
+	"\x02ip\x18\x05 \x01(\tR\x02ip\"\x87\x01\n" +
 	"\x0eNodeShellStart\x12)\n" +
 	"\x04size\x18\x01 \x01(\v2\x15.nagi.v1.TerminalSizeR\x04size\x12\x10\n" +
 	"\x03cwd\x18\x02 \x01(\tR\x03cwd\x12\x14\n" +
 	"\x05actor\x18\x03 \x01(\tR\x05actor\x12\x0e\n" +
-	"\x02ip\x18\x04 \x01(\tR\x02ip\"j\n" +
+	"\x02ip\x18\x04 \x01(\tR\x02ip\x12\x12\n" +
+	"\x04user\x18\x05 \x01(\tR\x04user\"j\n" +
 	"\vNodeFileRef\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +

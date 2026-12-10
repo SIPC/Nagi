@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,7 +46,7 @@ func loginShell(u *user.User) string {
 	if b, err := os.ReadFile("/etc/passwd"); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
 			f := strings.Split(line, ":")
-			if len(f) >= 7 && f[0] == u.Username && isExecutable(f[6]) && !strings.HasSuffix(f[6], "nologin") && !strings.HasSuffix(f[6], "false") {
+			if len(f) >= 7 && f[0] == u.Username && usableShell(f[6]) {
 				return f[6]
 			}
 		}
@@ -55,6 +57,111 @@ func loginShell(u *user.User) string {
 		}
 	}
 	return "/bin/sh"
+}
+
+// usableShell：能用来登录的 shell（存在、可执行，不是 nologin、false）。
+func usableShell(p string) bool {
+	return isExecutable(p) && !strings.HasSuffix(p, "nologin") && !strings.HasSuffix(p, "false")
+}
+
+// shellUserRe 是节点终端接受的用户名：字母、数字、_、.、-，不以 - 或 . 开头（不会被 login 当成选项），最长 32 个字符。
+// 不接受 $（Samba 的机器账号）、空白、控制字符和 /：这些用户本来也不该从这里登录。
+var shellUserRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,31}$`)
+
+// passwdEntry 返回用户在 /etc/passwd 里的那一行（按 : 分开），没有时再问 getent（LDAP、sssd 这类用户和 SSH 一样认）。
+// 调用前 name 必须已经通过 shellUserRe。
+func passwdEntry(name string) ([]string, bool) {
+	if b, err := os.ReadFile("/etc/passwd"); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if f := strings.Split(line, ":"); len(f) >= 7 && f[0] == name {
+				return f, true
+			}
+		}
+	}
+	getent, err := exec.LookPath("getent")
+	if err != nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, getent, "passwd", name).Output()
+	if err != nil {
+		return nil, false
+	}
+	f := strings.Split(strings.TrimSpace(string(out)), ":")
+	if len(f) < 7 || f[0] != name {
+		return nil, false
+	}
+	return f, true
+}
+
+// checkShellUser 检查节点终端要登录的用户：空和 root 都是 root；其他用户名要合规，在节点上存在，并且有能登录的 shell。
+// 返回要交给 login 的用户名。
+func checkShellUser(name string) (string, error) {
+	if name == "" || name == "root" {
+		return "root", nil
+	}
+	if !shellUserRe.MatchString(name) {
+		return "", badShellUser("用户名只能用字母、数字、_、.、-，不以 - 或 . 开头，不超过 32 个字符")
+	}
+	f, ok := passwdEntry(name)
+	if !ok {
+		return "", badShellUser(fmt.Sprintf("节点上没有用户 %s", name))
+	}
+	if !usableShell(f[6]) {
+		return "", badShellUser(fmt.Sprintf("用户 %s 不能登录（shell 是 %s）", name, f[6]))
+	}
+	return name, nil
+}
+
+// badShellUser：要登录的用户不合规、不存在或者不能登录。
+type badShellUser string
+
+func (e badShellUser) Error() string { return string(e) }
+
+// errShellUserUnsupported：节点不经 login 打开终端时（节点进程不是 root、没有 login）不能选用户。
+type errShellUserUnsupported struct{ reason string }
+
+func (e errShellUserUnsupported) Error() string { return "不能以其他用户登录：" + e.reason }
+
+// maxShellUsers 是上报的可登录用户数的上限。
+const maxShellUsers = 50
+
+// shellUsers 列出节点上能登录的普通用户：UID ≥ 1000（不含 65534 nobody）、有能登录的 shell，按 /etc/passwd 的顺序。
+// 不能选用户时返回原因。
+func shellUsers() (users []string, reason string) {
+	if reason = shellUserUnsupported(); reason != "" {
+		return nil, reason
+	}
+	b, err := os.ReadFile("/etc/passwd")
+	if err != nil {
+		return nil, ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Split(line, ":")
+		if len(f) < 7 || !shellUserRe.MatchString(f[0]) || slices.Contains(users, f[0]) {
+			continue
+		}
+		if uid, err := strconv.Atoi(f[2]); err != nil || uid < 1000 || uid == 65534 || !usableShell(f[6]) {
+			continue
+		}
+		users = append(users, f[0])
+		if len(users) == maxShellUsers {
+			break
+		}
+	}
+	return users, ""
+}
+
+// shellUserUnsupported 返回不能选登录用户的原因，能选时为空。
+func shellUserUnsupported() string {
+	switch {
+	case os.Geteuid() != 0:
+		return "节点进程不是 root"
+	case loginPath() == "":
+		return "系统里没有 login 程序"
+	}
+	return ""
 }
 
 func isExecutable(p string) bool {
@@ -128,15 +235,16 @@ func loginPath() string {
 	return ""
 }
 
-// loginCommand 经 login -f root 打开终端，和 SSH 登录一样走 PAM：/etc/environment、limits、登录会话、
-// utmp/wtmp 和审计的登录 UID。-p 保留这里给的环境变量（TERM、LANG、NAGI_NODE_SHELL），PATH、HOME 这些由 login 设置；
+// loginCommand 经 login -f <用户> 打开终端，和 SSH 登录这个用户一样走 PAM：/etc/environment、limits、登录会话、
+// utmp/wtmp 和审计的登录 UID。-p 保留这里给的环境变量（TERM、LANG、NAGI_NODE_SHELL），PATH、HOME、USER、SHELL 由 login 按用户设置；
 // 不传 -h：Debian 没有 /etc/pam.d/remote，带 -h 时 PAM 退回 other，/etc/environment 又不生效了。
-func loginCommand(login, term string) *exec.Cmd {
+// 用户名由 checkShellUser 检查过（不以 - 开头），作为单独的参数交给 login，不经 shell。
+func loginCommand(login, term, user string) *exec.Cmd {
 	lang := os.Getenv("LANG")
 	if lang == "" {
 		lang = "C.UTF-8"
 	}
-	argv := append(systemdScope(), login, "-p", "-f", "root")
+	argv := append(systemdScope(), login, "-p", "-f", user)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = []string{"TERM=" + term, "LANG=" + lang, "NAGI_NODE_SHELL=1"}
 	cmd.Dir = "/"
@@ -160,18 +268,27 @@ func typeable(p string) bool {
 // shellQuote 把路径写成 POSIX shell 的单引号字符串。
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// startShell 启动节点上的交互式 shell：有 login 时经 login 登录 root，否则直接启动 root 的登录 shell。
-func startShell(cwd string, cols, rows uint16) (*shellSession, error) {
+// startShell 启动节点上的交互式 shell：有 login 时经 login 登录 user（空是 root），否则直接启动节点进程用户（root）的登录 shell，
+// 这时只能是 root。
+func startShell(cwd, user string, cols, rows uint16) (*shellSession, error) {
 	if cols == 0 || rows == 0 {
 		cols, rows = 80, 24
+	}
+	user, err := checkShellUser(user)
+	if err != nil {
+		return nil, err
 	}
 	login := loginPath()
 	var cmd *exec.Cmd
 	var exit *shellExit
 	if login != "" {
 		exit = watchShellExit()
-		cmd = loginCommand(login, "xterm-256color")
+		cmd = loginCommand(login, "xterm-256color", user)
 	} else {
+		// 退回原来的方式时没有切换用户的办法，不能悄悄以 root 打开。
+		if user != "root" {
+			return nil, errShellUserUnsupported{shellUserUnsupported()}
+		}
 		cmd = shellCommand(context.Background(), cwd, "xterm-256color", "-l")
 	}
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
@@ -214,7 +331,7 @@ func startShell(cwd string, cols, rows uint16) (*shellSession, error) {
 				_, _ = f.Write([]byte(" cd -- " + shellQuote(cwd) + "\n"))
 			} else {
 				// 输入的内容先经过终端的行规程和 readline，控制字符（Ctrl-U 清掉整行等）在 shell 解析之前就起作用了，
-				// 单引号挡不住：容器能在自己的卷里建这样的目录，点「在此打开终端」就会以 root 执行目录名里的命令。所以不输入，留在主目录。
+				// 单引号挡不住：容器能在自己的卷里建这样的目录，点「在此打开终端」就会以登录用户执行目录名里的命令。所以不输入，留在主目录。
 				s.notice = "nagi: 目录名含控制字符，已留在主目录\r\n"
 			}
 		}

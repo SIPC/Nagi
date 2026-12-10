@@ -23,7 +23,7 @@ public interface NodeShellStartOrBuilder extends
 
   /**
    * <pre>
-   * 起始目录，不存在时用 root 的主目录。
+   * 起始目录，不存在时用登录用户的主目录。
    * </pre>
    *
    * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -32,7 +32,7 @@ public interface NodeShellStartOrBuilder extends
   java.lang.String getCwd();
   /**
    * <pre>
-   * 起始目录，不存在时用 root 的主目录。
+   * 起始目录，不存在时用登录用户的主目录。
    * </pre>
    *
    * <code>string cwd = 2 [json_name = "cwd"];</code>
@@ -80,4 +80,26 @@ public interface NodeShellStartOrBuilder extends
    */
   com.google.protobuf.ByteString
       getIpBytes();
+
+  /**
+   * <pre>
+   * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+   * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+   * </pre>
+   *
+   * <code>string user = 5 [json_name = "user"];</code>
+   * @return The user.
+   */
+  java.lang.String getUser();
+  /**
+   * <pre>
+   * 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+   * 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+   * </pre>
+   *
+   * <code>string user = 5 [json_name = "user"];</code>
+   * @return The bytes for user.
+   */
+  com.google.protobuf.ByteString
+      getUserBytes();
 }

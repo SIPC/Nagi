@@ -550,6 +550,10 @@ func cleanNodeInfo(x *access, n *nagiv1.Node) {
 		if d := info.GetDirectDownload(); d != nil && !x.can(auth.PermAddresses) {
 			d.Address, d.Error, d.HttpError = "", scrubIPs(d.GetError()), scrubIPs(d.GetHttpError())
 		}
+		// 节点上的用户名只给能打开节点终端的人。
+		if !x.can(auth.PermNodeRoot) {
+			info.ShellUsers = nil
+		}
 		if !x.can(auth.PermNodeDetails) {
 			info.Hostname, info.Os, info.Version, info.DockerVersion, info.ComposeVersion = "", "", "", "", ""
 			info.ProjectsRoot, info.ReplicaDir, info.EgressError, info.InContainer = "", "", "", false

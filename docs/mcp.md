@@ -305,7 +305,7 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 - 要「节点终端和文件」，令牌要勾「节点终端」：个人访问令牌生成时勾选（生成前要做高权限确认），或者在 OAuth 授权页勾选（允许前同样要做高权限确认）。没勾的令牌看不到这个工具。
 - 节点在本地关闭了节点访问（`nagi node access disable`）时拒绝，面板没法替节点打开。备用面板上没有这个工具。
 - 每次执行都记进活动记录（`NodeExec`，详情是命令和退出码），并向告警配置里的渠道发一条通知（不带命令内容）；节点也记一条本地日志，带面板指纹、用户名和令牌名。
-- shell 和环境变量和节点终端退回原来的方式时一样（见 [node-access.md](node-access.md#终端)）：root 的登录 shell，`sh -lc` 执行，不经 `login`、PAM（不读 `/etc/environment`），不分配终端，没有输入。节点跑在容器里时，命令进的是这个容器，返回里会注明。
+- shell 和环境变量和节点终端退回原来的方式时一样（见 [node-access.md](node-access.md#终端)）：总是 root，不能选用户（要以别的用户执行，命令里自己用 `runuser -u <用户> --`；agent 不交互，用不上用户自己的登录环境，加一个参数只会让预览和确认码多一项）；root 的登录 shell，`sh -lc` 执行，不经 `login`、PAM（不读 `/etc/environment`），不分配终端，没有输入。节点跑在容器里时，命令进的是这个容器，返回里会注明。
 - 命令里有 `docker run`、`docker compose up/stop/rm` 这类直接改动容器的命令，或者 `docker login` 时，预览的 `warnings` 提醒改用 `update_container`、`deploy`、`control_container` 和 `login_registry`。只提醒，确认后照常执行。
 - 和 `exec` 共用每分钟 10 次的限额。节点要升级到支持 `NodeExec` 的版本，旧节点返回「节点版本过旧」。命令的输出和日志一样当作不可信数据。
 

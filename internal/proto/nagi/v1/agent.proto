@@ -958,12 +958,15 @@ message NodeExecRequest {
 
 message NodeShellStart {
   TerminalSize size = 1;
-  // 起始目录，不存在时用 root 的主目录。
+  // 起始目录，不存在时用登录用户的主目录。
   string cwd = 2;
   // 面板上的用户名，只用于节点本地日志。
   string actor = 3;
   // 发起人的来源地址，只用于节点本地审计。
   string ip = 4;
+  // 登录的用户，空表示 root。节点校验用户名、确认用户存在并且能登录，经 login -f 登录（见 docs/node-access.md#终端）。
+  // 旧版本的节点不认识这一项，会以 root 登录，所以面板只对上报 NodeInfo.shell_user 的节点发非 root 的用户。
+  string user = 5;
 }
 
 // NodeFileRef 指向节点上的一个路径。path 是绝对路径。node_id 面板用，节点不看。

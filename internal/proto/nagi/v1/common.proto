@@ -576,6 +576,13 @@ message NodeInfo {
   bool health_modes = 43;
   // 节点支持删除配置里已经不再使用的卷（AgentService.DeleteUnusedVolume）。旧版本的节点不报。
   bool delete_unused_volume = 44;
+  // 节点终端可以选择登录用户（NodeShellStart.user）：节点进程是 root、系统里有 login 时为 true。旧版本的节点不报。
+  bool shell_user = 45;
+  // 不能选择登录用户的原因（没有 login、节点进程不是 root），shell_user 为 true 或旧版本的节点时为空。
+  string shell_user_error = 46;
+  // 节点上能登录的普通用户（UID ≥ 1000、有可用的 shell，按 /etc/passwd 的顺序，最多 50 个），不含 root。
+  // 只给有「节点终端和文件」权限的成员。
+  repeated string shell_users = 47;
 }
 
 // DirectDownload 是节点直连下载的状态：浏览器直接从节点下载文件，不经面板和 mesh。
