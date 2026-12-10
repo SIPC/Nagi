@@ -26,6 +26,9 @@ ON CONFLICT (key) DO UPDATE SET value = excluded.value;
 -- name: DeleteSetting :exec
 DELETE FROM settings WHERE key = ?;
 
+-- name: ListSettingsWithPrefix :many
+SELECT key, value FROM settings WHERE substr(key, 1, length(CAST(sqlc.arg(prefix) AS TEXT))) = CAST(sqlc.arg(prefix) AS TEXT);
+
 -- name: CountUsers :one
 SELECT count(*) FROM users;
 
@@ -204,6 +207,9 @@ SELECT * FROM containers WHERE node_id = ? ORDER BY project_id, position;
 
 -- name: CountNodeContainers :one
 SELECT count(*) FROM containers WHERE node_id = ?;
+
+-- name: CountContainersByNode :many
+SELECT node_id, count(*) AS count FROM containers GROUP BY node_id;
 
 -- name: ContainerByWebhook :one
 SELECT project_id, name FROM containers WHERE webhook_hash = ?;

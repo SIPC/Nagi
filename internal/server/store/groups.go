@@ -124,6 +124,29 @@ func (q *Queries) NodeTags(ctx context.Context, nodeID string) ([]string, error)
 	return q.strings(ctx, `SELECT tag FROM node_tags WHERE node_id = ? ORDER BY tag`, nodeID)
 }
 
+// AllNodeTags 返回所有节点的标签（节点 ID → 标签），每个节点的按名称排序，和 NodeTags 一样。节点列表一次读完。
+func (q *Queries) AllNodeTags(ctx context.Context) (map[string][]string, error) {
+	return q.stringPairs(ctx, `SELECT node_id, tag FROM node_tags ORDER BY node_id, tag`)
+}
+
+// stringPairs 按第一列分组返回第二列，保持查询的顺序。
+func (q *Queries) stringPairs(ctx context.Context, query string) (map[string][]string, error) {
+	rows, err := q.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = append(out[k], v)
+	}
+	return out, rows.Err()
+}
+
 // SetNodeTags 替换节点的标签。
 func (q *Queries) SetNodeTags(ctx context.Context, nodeID string, tags []string) error {
 	return q.inTx(ctx, func(q *Queries) error {
@@ -240,6 +263,19 @@ func (q *Queries) NodeGroup(ctx context.Context, nodeID string) (string, error) 
 		return "", nil
 	}
 	return name, err
+}
+
+// AllNodeGroups 返回所有节点所在的分组（节点 ID → 分组），未分组的节点不在里面。节点列表一次读完。
+func (q *Queries) AllNodeGroups(ctx context.Context) (map[string]string, error) {
+	pairs, err := q.stringPairs(ctx, `SELECT node_id, name FROM node_groups`)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(pairs))
+	for id, names := range pairs {
+		out[id] = names[0] // node_id 是主键，只有一个
+	}
+	return out, nil
 }
 
 // SetNodeGroup 把节点放进分组，name 为空表示移出分组（也用于移除节点时）。

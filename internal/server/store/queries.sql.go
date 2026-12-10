@@ -153,6 +153,38 @@ func (q *Queries) CountActiveEnrollTokens(ctx context.Context, expiresAt int64) 
 	return count, err
 }
 
+const countContainersByNode = `-- name: CountContainersByNode :many
+SELECT node_id, count(*) AS count FROM containers GROUP BY node_id
+`
+
+type CountContainersByNodeRow struct {
+	NodeID string
+	Count  int64
+}
+
+func (q *Queries) CountContainersByNode(ctx context.Context) ([]CountContainersByNodeRow, error) {
+	rows, err := q.db.QueryContext(ctx, countContainersByNode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountContainersByNodeRow{}
+	for rows.Next() {
+		var i CountContainersByNodeRow
+		if err := rows.Scan(&i.NodeID, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countNodeContainers = `-- name: CountNodeContainers :one
 SELECT count(*) FROM containers WHERE node_id = ?
 `
@@ -1574,6 +1606,33 @@ func (q *Queries) ListRoutes(ctx context.Context, projectID string) ([]Route, er
 			&i.ProxyProtocol,
 			&i.PendingConfirmation,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSettingsWithPrefix = `-- name: ListSettingsWithPrefix :many
+SELECT key, value FROM settings WHERE substr(key, 1, length(CAST(?1 AS TEXT))) = CAST(?1 AS TEXT)
+`
+
+func (q *Queries) ListSettingsWithPrefix(ctx context.Context, prefix string) ([]Setting, error) {
+	rows, err := q.db.QueryContext(ctx, listSettingsWithPrefix, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Setting{}
+	for rows.Next() {
+		var i Setting
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
