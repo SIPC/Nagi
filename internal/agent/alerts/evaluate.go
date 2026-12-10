@@ -77,8 +77,10 @@ func (e *Engine) observe(ctx context.Context, now time.Time) map[string]*obs {
 	e.observeContainerCPU(latest, out)
 	e.observeCounts(now, out)
 	e.mu.Unlock()
-	e.observeRoutes(ctx, now, out)
-	e.observeL4(ctx, now, out)
+	// http 和 L4 的判断用同一份 r: 查询结果（每个窗口查一次）。
+	rd := routeData{}
+	e.observeRoutes(ctx, now, out, rd)
+	e.observeL4(ctx, now, out, rd)
 	e.observeFacts(ctx, now, out)
 
 	if containers, err := e.docker.ManagedInstances(ctx, "nagi.project"); err == nil {
@@ -184,7 +186,7 @@ func (e *Engine) observeContainerCPU(latest map[string]float64, out map[string]*
 }
 
 // observeRoutes 按 http 映射判断 5xx、4xx 比例和请求量突增。
-func (e *Engine) observeRoutes(ctx context.Context, now time.Time, out map[string]*obs) {
+func (e *Engine) observeRoutes(ctx context.Context, now time.Time, out map[string]*obs, rd routeData) {
 	e.mu.Lock()
 	refresh := now.Sub(e.load.baselineAt) >= baselineRefresh
 	e.mu.Unlock()
@@ -198,7 +200,7 @@ func (e *Engine) observeRoutes(ctx context.Context, now time.Time, out map[strin
 		if w, ok := cache[d]; ok {
 			return w
 		}
-		w := e.routeWindows(ctx, now, d)
+		w := e.routeWindows(ctx, now, d, rd)
 		cache[d] = w
 		return w
 	}
@@ -296,10 +298,14 @@ func rateNote(lang string, rate, base float64) string {
 // routeWindow 是一条映射在一个窗口里的请求数、4xx 数和 5xx 数；没有对应的计数时为 -1。
 type routeWindow struct{ requests, client, server float64 }
 
-func (e *Engine) routeWindows(ctx context.Context, now time.Time, span time.Duration) map[string]routeWindow {
-	req := e.windowRates(ctx, now, span, "req")
-	c4 := e.windowRates(ctx, now, span, "4xx")
-	c5 := e.windowRates(ctx, now, span, "5xx")
+func (e *Engine) routeWindows(ctx context.Context, now time.Time, span time.Duration, rd routeData) map[string]routeWindow {
+	data, err := e.routeSeries(ctx, now, span, rd)
+	var req, c4, c5 map[string]errorRate
+	if err == nil {
+		req = windowRates(data, now, span, "req")
+		c4 = windowRates(data, now, span, "4xx")
+		c5 = windowRates(data, now, span, "5xx")
+	}
 	out := map[string]routeWindow{}
 	for route, x := range req {
 		w := routeWindow{requests: x.requests, client: -1, server: -1}
@@ -316,13 +322,29 @@ func (e *Engine) routeWindows(ctx context.Context, now time.Time, span time.Dura
 
 type errorRate struct{ requests, errors float64 }
 
+// routeData 是一轮判断里 r: 序列按窗口（时长）的查询结果，http 映射（routeWindows）和 L4 映射（l4Windows）共用。
+// 结果是共享的，使用的地方只能读，不能修改里面的 map 和切片。
+type routeData map[time.Duration]routeQuery
+
+type routeQuery struct {
+	data map[string][]metrics.Point
+	err  error
+}
+
+// routeSeries 返回 [now-span, now] 里的 r: 序列，同一轮里同一个窗口只查一次（出错时也记下，不重查）。
+func (e *Engine) routeSeries(ctx context.Context, now time.Time, span time.Duration, rd routeData) (map[string][]metrics.Point, error) {
+	if q, ok := rd[span]; ok {
+		return q.data, q.err
+	}
+	data, err := e.metrics.Query(ctx, "r:", now.Add(-span), now)
+	rd[span] = routeQuery{data, err}
+	return data, err
+}
+
 // windowRates requires matching, fresh request and status samples throughout
 // the window. A missing error counter is not a zero error counter.
-func (e *Engine) windowRates(ctx context.Context, now time.Time, span time.Duration, kind string) map[string]errorRate {
-	data, err := e.metrics.Query(ctx, "r:", now.Add(-span), now)
-	if err != nil {
-		return nil
-	}
+// data 是 routeSeries 的结果，只读。
+func windowRates(data map[string][]metrics.Point, now time.Time, span time.Duration, kind string) map[string]errorRate {
 	out := map[string]errorRate{}
 	for series, points := range data {
 		route, ok := strings.CutSuffix(strings.TrimPrefix(series, "r:"), ":req")

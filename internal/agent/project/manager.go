@@ -5,7 +5,9 @@ package project
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -23,6 +25,7 @@ import (
 	"github.com/SIPC/nagi/internal/pkg/logstore"
 	"github.com/SIPC/nagi/internal/pkg/spec"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -95,6 +98,8 @@ type Manager struct {
 
 	restarts managedRestarts
 	images   imageUpdates
+	// specs 缓存 Statuses 用到的 compose 服务列表（见 specServices）。
+	specs specCache
 	// due 记着正在运行定时快照和维护的容器（见 SnapshotDue）。
 	due dueRuns
 }
@@ -601,6 +606,9 @@ func groupOwner(id, container string) string { return "g:" + id + "/" + containe
 
 // ---- 状态 ----
 
+// loadSpec 是 Statuses 解析 compose 用的函数，测试里换成计数的版本。
+var loadSpec = spec.Load
+
 // Statuses 返回本节点上所有容器的运行状态：实际的 Docker 容器，加上 compose 里有、但还没有容器的服务。
 func (m *Manager) Statuses(ctx context.Context) []*nagiv1.ContainerStatus {
 	cached := m.List(ctx)
@@ -610,6 +618,9 @@ func (m *Manager) Statuses(ctx context.Context) []*nagiv1.ContainerStatus {
 		byContainer[uid(c.Project, c.Container)] = append(byContainer[uid(c.Project, c.Container)], c)
 	}
 	out := make([]*nagiv1.ContainerStatus, 0, len(cached))
+	// 健康检查的详情要逐个 inspect，并发查（有上限），每个结果只写回自己的服务，顺序不变。
+	var health errgroup.Group
+	health.SetLimit(statusInspectLimit)
 	for _, c := range cached {
 		s := c.Spec
 		st := &nagiv1.ContainerStatus{ProjectId: s.GetProjectId(), Name: s.GetName(), Revision: s.GetRevision(), ProjectRevision: s.GetProjectRevision(), Panel: s.GetPanel()}
@@ -622,15 +633,17 @@ func (m *Manager) Statuses(ctx context.Context) []*nagiv1.ContainerStatus {
 			}
 			// 有健康检查的才多查一次：实际生效的配置、最近一次的结果和失败原因。
 			if in.Health != "" {
-				svc.HealthCheck, _ = m.docker.HealthCheck(ctx, in.ID)
+				id := in.ID
+				health.Go(func() error {
+					svc.HealthCheck, _ = m.docker.HealthCheck(ctx, id)
+					return nil
+				})
 			}
 			st.Services = append(st.Services, svc)
 		}
-		if cp, err := spec.Load(ctx, s.GetConfig(), s.GetName(), s.GetSharedEnv(), containerPaths{root: s.GetDir()}.dataDir(), spec.ComposeProjectName(s.GetProjectId(), s.GetName())); err == nil {
-			for _, name := range cp.ServiceNames() {
-				if !seen[name] {
-					st.Services = append(st.Services, &nagiv1.ServiceStatus{Container: s.GetName(), Name: name, Image: cp.Services[name].Image})
-				}
+		for _, x := range m.specServices(ctx, s) {
+			if !seen[x.name] {
+				st.Services = append(st.Services, &nagiv1.ServiceStatus{Container: s.GetName(), Name: x.name, Image: x.image})
 			}
 		}
 		if _, err := os.Stat(s.GetDir()); err != nil {
@@ -645,7 +658,101 @@ func (m *Manager) Statuses(ctx context.Context) []*nagiv1.ContainerStatus {
 		}
 		out = append(out, st)
 	}
+	_ = health.Wait()
 	return out
+}
+
+// statusInspectLimit 是 Statuses 同时查询健康检查详情的容器数。
+const statusInspectLimit = 8
+
+// specCacheMax 是 specServices 最多缓存的 compose 数，超过时清空重来（键是内容，改过的旧配置不会再命中）。
+const specCacheMax = 256
+
+// serviceImage 是 compose 里的一个服务和它的镜像。
+type serviceImage struct{ name, image string }
+
+type specCache struct {
+	mu      sync.Mutex
+	entries map[[sha256.Size]byte][]serviceImage
+}
+
+// specServices 返回容器 compose 里的服务（按名称排序）和镜像，解析失败时返回 nil。
+// 每次上报都要用，结果按 spec.Load 的全部输入缓存：compose 是内存里的文本，解析结果只取决于这些输入。
+// 用了 extends、include 的会读别的文件，develop 会解析符号链接，这些不缓存；只缓存解析成功的结果。
+func (m *Manager) specServices(ctx context.Context, s *nagiv1.ContainerSpec) []serviceImage {
+	dataDir := containerPaths{root: s.GetDir()}.dataDir()
+	composeProject := spec.ComposeProjectName(s.GetProjectId(), s.GetName())
+	key, cacheable := specKey(s.GetConfig(), s.GetName(), s.GetSharedEnv(), dataDir, composeProject)
+	if cacheable {
+		m.specs.mu.Lock()
+		list, ok := m.specs.entries[key]
+		m.specs.mu.Unlock()
+		if ok {
+			return list
+		}
+	}
+	cp, err := loadSpec(ctx, s.GetConfig(), s.GetName(), s.GetSharedEnv(), dataDir, composeProject)
+	if err != nil {
+		return nil
+	}
+	names := cp.ServiceNames()
+	list := make([]serviceImage, 0, len(names))
+	for _, name := range names {
+		list = append(list, serviceImage{name, cp.Services[name].Image})
+	}
+	if cacheable {
+		m.specs.mu.Lock()
+		if m.specs.entries == nil || len(m.specs.entries) >= specCacheMax {
+			m.specs.entries = map[[sha256.Size]byte][]serviceImage{}
+		}
+		m.specs.entries[key] = list
+		m.specs.mu.Unlock()
+	}
+	return list
+}
+
+// specKey 是 spec.Load 全部输入（配置含现有目录、容器名、共享变量、数据目录、compose 项目名）的摘要。
+// compose 可能读别的文件或文件系统时（见 specServices）cacheable 为 false。
+func specKey(cfg *nagiv1.ContainerConfig, container string, shared []*nagiv1.EnvVar, dataDir, composeProject string) (key [sha256.Size]byte, cacheable bool) {
+	text, err := spec.ComposeText(cfg, container)
+	if err != nil || !cacheableCompose(text) {
+		return key, false
+	}
+	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(cfg)
+	if err != nil {
+		return key, false
+	}
+	h := sha256.New()
+	field := func(p []byte) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(p)))
+		h.Write(n[:])
+		h.Write(p)
+	}
+	field(b)
+	field([]byte(container))
+	field([]byte(dataDir))
+	field([]byte(composeProject))
+	field(binary.BigEndian.AppendUint64(nil, uint64(len(shared))))
+	for _, v := range shared {
+		field([]byte(v.GetKey()))
+		field([]byte(v.GetValue()))
+	}
+	h.Sum(key[:0])
+	return key, true
+}
+
+// cacheableCompose 保守地判断 compose 文本不会让解析去读别的文件或文件系统：
+// 不含 extends、include、develop 这几个词（不区分大小写，出现在值里也算），也没有能拼出这些键的 YAML 写法：
+// 转义（\x、\u、\U）、双引号里的续行（\ 加换行）和 !!binary。
+func cacheableCompose(text string) bool {
+	lower := strings.ToLower(text)
+	for _, w := range []string{"extends", "include", "develop", `\x`, `\u`, "\\\n", "\\\r", "binary"} {
+		if strings.Contains(lower, w) {
+			return false
+		}
+	}
+	return true
 }
 
 // ---- 删除 ----

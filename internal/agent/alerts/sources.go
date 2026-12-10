@@ -196,8 +196,9 @@ type l4Window struct {
 }
 
 // l4Windows 汇总 r:<项目>/<映射>:conn/fail/in/out/active。窗口里要有连续、新鲜的样本，否则不算（缺数据）。
-func (e *Engine) l4Windows(ctx context.Context, now time.Time, span time.Duration) map[string]l4Window {
-	data, err := e.metrics.Query(ctx, "r:", now.Add(-span), now)
+// data 来自 routeSeries，和 http 映射的判断共用，只读。
+func (e *Engine) l4Windows(ctx context.Context, now time.Time, span time.Duration, rd routeData) map[string]l4Window {
+	data, err := e.routeSeries(ctx, now, span, rd)
 	if err != nil {
 		return nil
 	}
@@ -247,13 +248,13 @@ func (e *Engine) l4Windows(ctx context.Context, now time.Time, span time.Duratio
 }
 
 // observeL4 判断 L4 规则。base 是新连接的基线（l4Baseline），没有的映射不判断突增。
-func (e *Engine) observeL4(ctx context.Context, now time.Time, out map[string]*obs) {
+func (e *Engine) observeL4(ctx context.Context, now time.Time, out map[string]*obs, rd routeData) {
 	cache := map[time.Duration]map[string]l4Window{}
 	window := func(d time.Duration) map[string]l4Window {
 		if w, ok := cache[d]; ok {
 			return w
 		}
-		w := e.l4Windows(ctx, now, d)
+		w := e.l4Windows(ctx, now, d, rd)
 		cache[d] = w
 		return w
 	}
