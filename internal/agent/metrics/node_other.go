@@ -15,7 +15,7 @@ func DiskInodes(string) (total, free int64) { return 0, 0 }
 func readCPU() (total, idle uint64, ok bool)        { return 0, 0, false }
 func readMem() (total, available uint64, ok bool)   { return 0, 0, false }
 func readDisk(string) (total, free uint64, ok bool) { return 0, 0, false }
-func readNet() (rx, tx uint64, ok bool)             { return 0, 0, false }
+func readNet() (rx, tx, rxPackets uint64, ok bool)  { return 0, 0, 0, false }
 func readDiskIO() (map[string]diskIO, bool)         { return nil, false }
 func mountOf(string) string                         { return "" }
 func readMounts() []mountEntry                      { return nil }

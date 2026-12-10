@@ -3142,7 +3142,10 @@ type NodeInfo struct {
 	ShellUserError string `protobuf:"bytes,46,opt,name=shell_user_error,json=shellUserError,proto3" json:"shell_user_error,omitempty"`
 	// 节点上能登录的普通用户（UID ≥ 1000、有可用的 shell，按 /etc/passwd 的顺序，最多 50 个），不含 root。
 	// 只给有「节点终端和文件」权限的成员。
-	ShellUsers    []string `protobuf:"bytes,47,rep,name=shell_users,json=shellUsers,proto3" json:"shell_users,omitempty"`
+	ShellUsers []string `protobuf:"bytes,47,rep,name=shell_users,json=shellUsers,proto3" json:"shell_users,omitempty"`
+	// 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+	// 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+	PanelWatch    bool `protobuf:"varint,48,opt,name=panel_watch,json=panelWatch,proto3" json:"panel_watch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3406,6 +3409,13 @@ func (x *NodeInfo) GetShellUsers() []string {
 		return x.ShellUsers
 	}
 	return nil
+}
+
+func (x *NodeInfo) GetPanelWatch() bool {
+	if x != nil {
+		return x.PanelWatch
+	}
+	return false
 }
 
 // DirectDownload 是节点直连下载的状态：浏览器直接从节点下载文件，不经面板和 mesh。
@@ -7123,7 +7133,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\vtotal_bytes\x18\x02 \x01(\x04R\n" +
 	"totalBytes\x12\x1d\n" +
 	"\n" +
-	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\x8e\t\n" +
+	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xaf\t\n" +
 	"\bNodeInfo\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
@@ -7164,7 +7174,9 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"shell_user\x18- \x01(\bR\tshellUser\x12(\n" +
 	"\x10shell_user_error\x18. \x01(\tR\x0eshellUserError\x12\x1f\n" +
 	"\vshell_users\x18/ \x03(\tR\n" +
-	"shellUsers\"\x88\x02\n" +
+	"shellUsers\x12\x1f\n" +
+	"\vpanel_watch\x180 \x01(\bR\n" +
+	"panelWatch\"\x88\x02\n" +
 	"\x0eDirectDownload\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x10\n" +
 	"\x03off\x18\x02 \x01(\bR\x03off\x12\x18\n" +

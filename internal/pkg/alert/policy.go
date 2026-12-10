@@ -40,7 +40,7 @@ type Def struct {
 	Node bool
 	// Route：按端口映射判断，可以在映射上覆盖（全局 → 项目 → 容器 → 映射）。
 	Route bool
-	// Unit：percent、seconds、days、count、ratio、conn_rate、connections、mbps、ms，没有阈值时为空。
+	// Unit：percent、seconds、days、count、ratio、conn_rate、connections、mbps、ms、per_second、nodes（节点数），没有阈值时为空。
 	Unit string
 	// Lower：值越低越糟（证书剩余天数）。
 	Lower bool
@@ -79,9 +79,15 @@ var Defs = []Def{
 	{Name: RuleWitness, Node: true, Unit: "seconds", Fields: []string{FieldThreshold, FieldRecoverSeconds, FieldRepeat}},
 	{Name: RuleKernelStorage, Node: true, Unit: "count", Fields: countFields},
 	{Name: RuleKernelOOM, Node: true, Unit: "count", Fields: countFields},
-	{Name: RuleNIC, Node: true, Unit: "percent", Off: true, Fields: thresholdFields},
+	{Name: RuleNIC, Node: true, Unit: "percent", Fields: thresholdFields},
 	{Name: RuleConntrack, Node: true, Unit: "percent", Fields: thresholdFields},
 	{Name: RuleClockSkew, Node: true, Unit: "seconds_skew", Fields: thresholdFields},
+	{Name: RuleNetRxSurge, Node: true, Unit: "ratio", Fields: rateFields},
+	{Name: RuleNetPPSSurge, Node: true, Unit: "ratio", Fields: rateFields},
+	{Name: RuleSYNCookies, Node: true, Unit: "per_second", Fields: thresholdFields},
+	{Name: RuleListenDrops, Node: true, Unit: "per_second", Fields: thresholdFields},
+	{Name: RuleUDPErrors, Node: true, Unit: "per_second", Fields: thresholdFields},
+	{Name: RulePanelUnreachable, Node: true, Unit: "seconds", Fields: []string{FieldThreshold, FieldRecoverSeconds, FieldRepeat}},
 	{Name: RuleRestart, Unit: "count", Fields: []string{FieldThreshold, FieldWindow, FieldRepeat}},
 	{Name: RuleContainerOOM, Unit: "count", Fields: countFields},
 	{Name: RuleHealth, Fields: []string{FieldFor, FieldRecoverSeconds, FieldRepeat}},
@@ -100,6 +106,7 @@ var Defs = []Def{
 	{Name: RuleBackupLag, Unit: "ratio", Fields: []string{FieldThreshold, FieldRepeat}},
 	{Name: RuleEgress, Fields: eventFields},
 	{Name: RuleAuditVerify, Panel: true, Fields: eventFields},
+	{Name: RuleOfflineBurst, Panel: true, Unit: "nodes", Fields: []string{FieldThreshold, FieldRecoverSeconds, FieldRepeat}},
 	{Name: RuleTokenExpiry, Panel: true, Unit: "days", Lower: true, Off: true, Fields: []string{FieldThreshold, FieldRepeat}},
 }
 
@@ -171,6 +178,16 @@ func builtin() map[string]*nagiv1.AlertRule {
 		RuleEgress:        {RepeatMinutes: u(10)},
 		RuleAuditVerify:   {RepeatMinutes: u(0)},
 		RuleTokenExpiry:   {Threshold: f(7), RepeatMinutes: u(0)},
+		// 突增：1 分钟平均超过过去 24 小时平均的 10 倍、同时超过下限（带宽 Mbit/s、包速率 包/秒），持续 3 分钟。
+		// 下限和持续时间按实际节点的量级选（见 docs/monitoring.md#网络和面板）。
+		RuleNetRxSurge:  {Threshold: f(10), WindowMinutes: u(1), MinRequests: f(50), ForSeconds: u(180), RecoverThreshold: f(3), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
+		RuleNetPPSSurge: {Threshold: f(10), WindowMinutes: u(1), MinRequests: f(30000), ForSeconds: u(180), RecoverThreshold: f(3), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
+		// 每秒的增量，持续 1 分钟（见 docs/monitoring.md#网络和面板）。
+		RuleSYNCookies:       {Threshold: f(10), ForSeconds: u(60), RecoverThreshold: f(1), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
+		RuleListenDrops:      {Threshold: f(20), ForSeconds: u(60), RecoverThreshold: f(1), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
+		RuleUDPErrors:        {Threshold: f(200), ForSeconds: u(60), RecoverThreshold: f(20), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
+		RulePanelUnreachable: {Threshold: f(60), RecoverSeconds: u(60), RepeatMinutes: u(repeat)},
+		RuleOfflineBurst:     {Threshold: f(3), RecoverSeconds: u(60), RepeatMinutes: u(repeat)},
 	}
 }
 
@@ -277,7 +294,7 @@ var fieldBounds = map[string]bound{
 
 var unitBounds = map[string]bound{
 	"percent": {0, 100}, "seconds": {10, 86400}, "days": {1, 365}, "count": {1, 1000}, "ratio": {1, 1000},
-	"connections": {1, 1e7}, "mbps": {1, 1e5}, "ms": {1, 60000}, "seconds_skew": {1, 3600},
+	"connections": {1, 1e7}, "mbps": {1, 1e5}, "ms": {1, 60000}, "seconds_skew": {1, 3600}, "per_second": {0.1, 1e7}, "nodes": {2, 100},
 }
 
 // CheckLayer 检查一层设置：规则名、字段是否适用、范围；再检查和 below（下面各层）合并以后，恢复阈值不比触发阈值糟。

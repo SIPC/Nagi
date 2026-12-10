@@ -428,4 +428,15 @@ public interface NodeInfoOrBuilder extends
    */
   com.google.protobuf.ByteString
       getShellUsersBytes(int index);
+
+  /**
+   * <pre>
+   * 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+   * 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool panel_watch = 48 [json_name = "panelWatch"];</code>
+   * @return The panelWatch.
+   */
+  boolean getPanelWatch();
 }

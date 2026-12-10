@@ -32,7 +32,72 @@ func init() {
 			description: "Administrators only. Change a node's alert rules: memory, disk, offline, certificate expiry and CPU. Only the fields passed change. Takes effect immediately.",
 			procedures:  []string{nagiv1connect.NodeServiceListNodesProcedure, nagiv1connect.NodeServiceSetNodeAlertRulesProcedure}},
 			toolSetNodeAlertRules),
+		def(tool{name: "get_alert_rules", title: "Get alert rules", idempotent: true,
+			description: "Every alert rule from Settings → Alerts with its effective global value (built-in default merged with the panel's global settings): on or off, threshold, unit, hold and recovery times, and where it applies (node, panel, container, port mapping). Includes the node network rules (inbound bandwidth and packet-rate surge, SYN cookies, listen queue drops, UDP errors), panel unreachable (sent by watcher nodes) and several nodes disconnecting at once. Overrides are listed only for what the caller may manage. Rules are changed in the web settings.",
+			procedures:  []string{nagiv1connect.AlertServiceGetAlertRulesProcedure}},
+			toolGetAlertRules),
 	)
+}
+
+func toolGetAlertRules(c *call, _ empty) (any, error) {
+	res, err := c.h.clients.alerts.GetAlertRules(c.ctx, connect.NewRequest(&nagiv1.GetAlertRulesRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	global := alert.Merge(res.Msg.GetPolicy().GetRules())
+	type rule struct {
+		Name             string   `json:"name"`
+		Scope            string   `json:"scope"`
+		Enabled          bool     `json:"enabled"`
+		Unit             string   `json:"unit,omitempty"`
+		Threshold        *float64 `json:"threshold,omitempty"`
+		RecoverThreshold *float64 `json:"recover_threshold,omitempty"`
+		ForSeconds       *uint32  `json:"for_seconds,omitempty"`
+		RecoverSeconds   *uint32  `json:"recover_seconds,omitempty"`
+		WindowMinutes    *uint32  `json:"window_minutes,omitempty"`
+		MinRequests      *float64 `json:"min_requests,omitempty"`
+		RepeatMinutes    *uint32  `json:"repeat_minutes,omitempty"`
+	}
+	out := []rule{}
+	for _, d := range res.Msg.GetDefs() {
+		scope := "container"
+		switch {
+		case d.GetPanel():
+			scope = "panel"
+		case d.GetNode():
+			scope = "node"
+		case d.GetRoute():
+			scope = "port_mapping"
+		}
+		r := global[d.GetName()]
+		v := rule{Name: d.GetName(), Scope: scope, Enabled: alert.On(r), Unit: d.GetUnit()}
+		for _, f := range d.GetFields() {
+			switch f {
+			case alert.FieldThreshold:
+				v.Threshold = r.Threshold
+			case alert.FieldRecoverThreshold:
+				v.RecoverThreshold = r.RecoverThreshold
+			case alert.FieldFor:
+				v.ForSeconds = r.ForSeconds
+			case alert.FieldRecoverSeconds:
+				v.RecoverSeconds = r.RecoverSeconds
+			case alert.FieldWindow:
+				v.WindowMinutes = r.WindowMinutes
+			case alert.FieldMinRequests:
+				v.MinRequests = r.MinRequests
+			case alert.FieldRepeat:
+				v.RepeatMinutes = r.RepeatMinutes
+			}
+		}
+		out = append(out, v)
+	}
+	overrides := []map[string]any{}
+	for _, o := range res.Msg.GetOverrides() {
+		overrides = append(overrides, map[string]any{"scope": o.GetScope(), "node_id": o.GetNodeId(), "project_id": o.GetProjectId(),
+			"container": o.GetContainer(), "rules": slices.Sorted(maps.Keys(o.GetRules()))})
+	}
+	return map[string]any{"rules": out, "overrides": overrides,
+		"note": "values are the global effective values; an override on a node, project, container or port mapping replaces the listed rules there"}, nil
 }
 
 type ListVersionsArgs struct {

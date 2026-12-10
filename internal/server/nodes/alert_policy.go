@@ -2,7 +2,9 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -21,7 +23,73 @@ const (
 	settingAlertPolicy = "alert_policy"
 	// settingAlertPolicyMigrated：旧版本的节点、项目、容器规则已经换成覆盖（只做一次）。
 	settingAlertPolicyMigrated = "alert_policy_migrated"
+	// settingAlertPolicy038、settingNodeOverrides038：v0.38.0 新增规则（alert.Since038）的全局设置和节点覆盖。
+	// 单独存是为了回退：v0.37.x 的面板读 alert_policy 和覆盖表，保存时整层检查规则名，见到不认识的就拒绝，
+	// 回退以后全局设置和节点的覆盖都改不了。旧版本不读这两项，回退后新规则的设置留着，再升级时照旧生效。
+	// 新增规则只能设在全局和节点上（都是节点或面板规则），不会出现在项目、容器、映射的覆盖里。
+	settingAlertPolicy038   = "alert_policy_v038"
+	settingNodeOverrides038 = "alert_node_overrides_v038"
 )
+
+// alertRules038 读一项新增规则的设置（键 → 规则）。
+func (r *Registry) alertRules038(ctx context.Context, key string) (map[string]map[string]*nagiv1.AlertRule, error) {
+	out := map[string]map[string]*nagiv1.AlertRule{}
+	v, err := r.q.GetSetting(ctx, key)
+	if err != nil || v == "" {
+		return out, nil
+	}
+	raw := map[string]json.RawMessage{}
+	if err := json.Unmarshal([]byte(v), &raw); err != nil {
+		return nil, err
+	}
+	for k, b := range raw {
+		o := &nagiv1.AlertOverride{}
+		if err := protojson.Unmarshal(b, o); err != nil {
+			return nil, err
+		}
+		out[k] = o.GetRules()
+	}
+	return out, nil
+}
+
+// setAlertRules038 写一项新增规则的设置里的一个键，rules 为空时去掉这个键。
+func (r *Registry) setAlertRules038(ctx context.Context, key, id string, rules map[string]*nagiv1.AlertRule) error {
+	all, err := r.alertRules038(ctx, key)
+	if err != nil {
+		return err
+	}
+	if len(rules) == 0 {
+		delete(all, id)
+	} else {
+		all[id] = rules
+	}
+	raw := map[string]json.RawMessage{}
+	for k, v := range all {
+		b, err := protojson.Marshal(&nagiv1.AlertOverride{Rules: v})
+		if err != nil {
+			return err
+		}
+		raw[k] = b
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	return r.q.SetSetting(ctx, store.SetSettingParams{Key: key, Value: string(b)})
+}
+
+// withRules038 把新增规则的设置合并进一层（存的时候分开，用的时候合在一起）。
+func withRules038(layer, added map[string]*nagiv1.AlertRule) map[string]*nagiv1.AlertRule {
+	if len(added) == 0 {
+		return layer
+	}
+	out := maps.Clone(layer)
+	if out == nil {
+		out = map[string]*nagiv1.AlertRule{}
+	}
+	maps.Copy(out, added)
+	return out
+}
 
 // ErrAlertConflict 是规则被别人改过时的错误。
 var ErrAlertConflict = i18n.New("告警规则已被修改，请刷新后重试")
@@ -29,11 +97,17 @@ var ErrAlertConflict = i18n.New("告警规则已被修改，请刷新后重试")
 // AlertPolicy 读取全局设置，没有时为空（全用内置默认值）。
 func (r *Registry) AlertPolicy(ctx context.Context) (*nagiv1.AlertPolicy, error) {
 	p := &nagiv1.AlertPolicy{}
-	v, err := r.q.GetSetting(ctx, settingAlertPolicy)
-	if err != nil || v == "" {
-		return p, nil
+	if v, err := r.q.GetSetting(ctx, settingAlertPolicy); err == nil && v != "" {
+		if err := protojson.Unmarshal([]byte(v), p); err != nil {
+			return nil, err
+		}
 	}
-	return p, protojson.Unmarshal([]byte(v), p)
+	added, err := r.alertRules038(ctx, settingAlertPolicy038)
+	if err != nil {
+		return nil, err
+	}
+	p.Rules = withRules038(p.Rules, added[""])
+	return p, nil
 }
 
 // SetAlertPolicy 保存全局设置并下发给所有节点；base 是读到的修订号。项目和容器的生效规则由 onChange 重新下发。
@@ -110,9 +184,16 @@ func (r *Registry) SetAlertNotification(ctx context.Context, key string, enabled
 	return next, nil
 }
 
+// savePolicy 保存全局设置：新增规则存进 alert_policy_v038，alert_policy 里只有旧版本认识的规则。
 func (r *Registry) savePolicy(ctx context.Context, p *nagiv1.AlertPolicy) error {
-	b, err := protojson.Marshal(p)
+	old, added := alert.SplitSince038(p.GetRules())
+	stored := proto.CloneOf(p)
+	stored.Rules = old
+	b, err := protojson.Marshal(stored)
 	if err != nil {
+		return err
+	}
+	if err := r.setAlertRules038(ctx, settingAlertPolicy038, "", added); err != nil {
 		return err
 	}
 	return r.q.SetSetting(ctx, store.SetSettingParams{Key: settingAlertPolicy, Value: string(b)})
@@ -124,9 +205,22 @@ func (r *Registry) AlertOverrides(ctx context.Context) ([]*nagiv1.AlertOverride,
 	if err != nil {
 		return nil, err
 	}
+	added, err := r.alertRules038(ctx, settingNodeOverrides038)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*nagiv1.AlertOverride, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, overrideProto(row))
+		o := overrideProto(row)
+		if o.GetScope() == "node" {
+			o.Rules = withRules038(o.Rules, added[o.GetNodeId()])
+			delete(added, o.GetNodeId())
+		}
+		out = append(out, o)
+	}
+	// 只改了新增规则的节点在覆盖表里没有行。
+	for _, id := range slices.Sorted(maps.Keys(added)) {
+		out = append(out, &nagiv1.AlertOverride{Scope: "node", NodeId: id, Rules: added[id]})
 	}
 	return out, nil
 }
@@ -145,7 +239,15 @@ func (r *Registry) alertOverride(ctx context.Context, o store.AlertOverride) (ma
 	if err != nil {
 		return nil, err
 	}
-	return overrideProto(row).GetRules(), nil
+	rules := overrideProto(row).GetRules()
+	if o.Scope == "node" {
+		added, err := r.alertRules038(ctx, settingNodeOverrides038)
+		if err != nil {
+			return nil, err
+		}
+		rules = withRules038(rules, added[o.NodeID])
+	}
+	return rules, nil
 }
 
 // AlertLayers 返回一个容器（container 为空时是项目）的规则层：全局、项目、容器。
@@ -246,10 +348,30 @@ func (r *Registry) SetAlertOverride(ctx context.Context, o *nagiv1.AlertOverride
 		return nil, err
 	}
 	rules := alert.Clean(o.GetRules())
+	old, added := alert.SplitSince038(rules)
 	if len(rules) > 0 {
-		if row.Rules, err = proto.Marshal(&nagiv1.AlertOverride{Rules: rules}); err != nil {
+		// 只有新增规则时也写一行，修订号照旧由这一行管：存一个没有 rules、只有占位 route 的 AlertOverride
+		// （空消息编码后是 0 字节，会被当成删除）。v0.37.x 和这里一样只读 rules，读到的是没有规则。
+		keep := &nagiv1.AlertOverride{Rules: old}
+		if len(old) == 0 {
+			keep.Route = "-"
+		}
+		if row.Rules, err = proto.Marshal(keep); err != nil {
 			return nil, err
 		}
+	}
+	if row.Scope == "node" {
+		// 先核对修订号，再写新增规则，最后写覆盖表（修订号加一）；不一致时最多是新增规则已写、修订号没变，再保存一次即可。
+		if cur, err := r.q.GetAlertOverride(ctx, row); err != nil {
+			return nil, err
+		} else if cur.Revision != base {
+			return nil, ErrAlertConflict
+		}
+		if err := r.setAlertRules038(ctx, settingNodeOverrides038, row.NodeID, added); err != nil {
+			return nil, err
+		}
+	} else if len(added) > 0 {
+		return nil, i18n.New("这条规则只能在全局或节点上设置") // CheckLayer 已经拒绝，兜底
 	}
 	rev, err := r.q.SetAlertOverride(ctx, row, base)
 	if errors.Is(err, store.ErrAlertOverrideConflict) {
@@ -295,6 +417,9 @@ func (r *Registry) RouteAlertRules(ctx context.Context, projectID, container str
 
 // ForgetNodeAlertRules 删除被移除的节点的覆盖。
 func (r *Registry) ForgetNodeAlertRules(ctx context.Context, nodeID string) error {
+	if err := r.setAlertRules038(ctx, settingNodeOverrides038, nodeID, nil); err != nil {
+		return err
+	}
 	return r.q.DeleteNodeAlertOverride(ctx, nodeID)
 }
 

@@ -1302,7 +1302,7 @@ public  final class NodeInfo extends
    * @param value The deleteUnusedVolume to set.
    */
   private void setDeleteUnusedVolume(boolean value) {
-
+    
     deleteUnusedVolume_ = value;
   }
   /**
@@ -1558,6 +1558,47 @@ public  final class NodeInfo extends
     checkByteStringIsUtf8(value);
     ensureShellUsersIsMutable();
     shellUsers_.add(value.toStringUtf8());
+  }
+
+  public static final int PANEL_WATCH_FIELD_NUMBER = 48;
+  private boolean panelWatch_;
+  /**
+   * <pre>
+   * 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+   * 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool panel_watch = 48 [json_name = "panelWatch"];</code>
+   * @return The panelWatch.
+   */
+  @java.lang.Override
+  public boolean getPanelWatch() {
+    return panelWatch_;
+  }
+  /**
+   * <pre>
+   * 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+   * 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool panel_watch = 48 [json_name = "panelWatch"];</code>
+   * @param value The panelWatch to set.
+   */
+  private void setPanelWatch(boolean value) {
+    
+    panelWatch_ = value;
+  }
+  /**
+   * <pre>
+   * 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+   * 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+   * </pre>
+   *
+   * <code>bool panel_watch = 48 [json_name = "panelWatch"];</code>
+   */
+  private void clearPanelWatch() {
+
+    panelWatch_ = false;
   }
 
   public static ink.sipc.nagi.proto.v1.NodeInfo parseFrom(
@@ -3254,6 +3295,49 @@ public  final class NodeInfo extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+     * 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool panel_watch = 48 [json_name = "panelWatch"];</code>
+     * @return The panelWatch.
+     */
+    @java.lang.Override
+    public boolean getPanelWatch() {
+      return instance.getPanelWatch();
+    }
+    /**
+     * <pre>
+     * 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+     * 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool panel_watch = 48 [json_name = "panelWatch"];</code>
+     * @param value The panelWatch to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPanelWatch(boolean value) {
+      copyOnWrite();
+      instance.setPanelWatch(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
+     * 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
+     * </pre>
+     *
+     * <code>bool panel_watch = 48 [json_name = "panelWatch"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPanelWatch() {
+      copyOnWrite();
+      instance.clearPanelWatch();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeInfo)
   }
   @java.lang.Override
@@ -3304,13 +3388,14 @@ public  final class NodeInfo extends
             "shellUser_",
             "shellUserError_",
             "shellUsers_",
+            "panelWatch_",
           };
           java.lang.String info =
-              "\u0000!\u0000\u0001\u0001/!\u0000\u0001\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
+              "\u0000\"\u0000\u0001\u00010\"\u0000\u0001\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
               "\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0007\b\u0208\t\u0004\n\u0003\u000b\u0003" +
               "\f\u0007\r\u0007\u000e\u0007\u000f\u0007\u0010\u0007\u0011\u0007\u0012\u0007\u0013" +
               "\u0007\u0014\u0208\u0015\u0002\u0016\u0007\u0017\u0007\u0019\u0007\u001a\u0208\u001e" +
-              "\u1009\u0000)\u0007*\u0007+\u0007,\u0007-\u0007.\u0208/\u021a";
+              "\u1009\u0000)\u0007*\u0007+\u0007,\u0007-\u0007.\u0208/\u021a0\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

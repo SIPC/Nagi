@@ -141,9 +141,9 @@ export default {
     },
     fieldHelp: {
       recover_threshold: "回差：回到这个值以下（证书类是以上）并稳定一段时间才算恢复，避免在阈值附近反复告警。",
-      min_requests: "样本太少时不判断；突增类规则是每秒的最少数量。",
+      min_requests: "样本太少时不判断；突增类规则是每秒的最少数量（节点入站带宽突增是 Mbit/s，包速率突增是包/秒）。",
     },
-    units: { percent: "%", seconds: "秒", days: "天", count: "次", ratio: "倍", connections: "个连接", mbps: "Mbit/s", ms: "毫秒", seconds_skew: "秒" } as Record<string, string>,
+    units: { percent: "%", seconds: "秒", days: "天", count: "次", ratio: "倍", connections: "个连接", mbps: "Mbit/s", ms: "毫秒", seconds_skew: "秒", per_second: "次/秒", nodes: "个节点" } as Record<string, string>,
     rule: {
       mem: "内存占用过高",
       disk: "磁盘占用过高",
@@ -165,6 +165,12 @@ export default {
       nic_errors: "网卡错误和丢包",
       conntrack: "conntrack 接近上限",
       clock_skew: "节点时钟偏差",
+      net_rx_surge: "节点入站带宽突增",
+      net_pps_surge: "节点入站包速率突增",
+      syn_cookies: "SYN cookie（疑似 SYN flood）",
+      listen_drops: "TCP 监听队列溢出",
+      udp_errors: "UDP 收包错误",
+      panel_unreachable: "节点连不上面板（节点直接发）",
       restart: "容器频繁重启",
       container_oom: "容器内存不足被杀",
       health: "健康检查失败",
@@ -184,6 +190,7 @@ export default {
       egress: "出站连接被拦截",
       audit_verify: "审计链定时校验失败",
       token_expiry: "访问令牌快过期",
+      offline_burst: "多个节点同时断开",
     } as Record<string, string>,
     notices: {
       title: "事件通知",

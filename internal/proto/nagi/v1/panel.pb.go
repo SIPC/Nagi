@@ -235,7 +235,11 @@ type MeshConfig struct {
 	// 节点之间的预共享密钥（MeshPeer.psk）的代次：主面板轮换密钥时变大，备用面板同步后跟上。节点之间的 PSK
 	// 用所有可信面板里代次最大的那份（主面板轮换后备用面板还没同步时不会用旧的）；0 表示这个面板不发 PSK（旧面板）。
 	// 面板自己那一项的 psk 只看这个面板给的。
-	PskEpoch      uint64 `protobuf:"varint,5,opt,name=psk_epoch,json=pskEpoch,proto3" json:"psk_epoch,omitempty"`
+	PskEpoch uint64 `protobuf:"varint,5,opt,name=psk_epoch,json=pskEpoch,proto3" json:"psk_epoch,omitempty"`
+	// 面板指定这个节点当「面板观察员」（见 docs/monitoring.md#面板不可达）：连不上这个面板超过阈值、
+	// 同时还能经 mesh 联系到别的节点时，节点直接用自己保存的告警渠道发「面板不可达」。
+	// 面板只挑不在本机、来源地址各不相同的少数几个节点；旧面板不发，旧节点不认识，都不观察。
+	PanelWatch    bool `protobuf:"varint,6,opt,name=panel_watch,json=panelWatch,proto3" json:"panel_watch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -303,6 +307,13 @@ func (x *MeshConfig) GetPskEpoch() uint64 {
 		return x.PskEpoch
 	}
 	return 0
+}
+
+func (x *MeshConfig) GetPanelWatch() bool {
+	if x != nil {
+		return x.PanelWatch
+	}
+	return false
 }
 
 type RelayAlertRequest struct {
@@ -1093,7 +1104,7 @@ const file_nagi_v1_panel_proto_rawDesc = "" +
 	"MeshDirect\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\x12\x15\n" +
-	"\x06rtt_ms\x18\x02 \x01(\x01R\x05rttMs\"\xaa\x01\n" +
+	"\x06rtt_ms\x18\x02 \x01(\x01R\x05rttMs\"\xcb\x01\n" +
 	"\n" +
 	"MeshConfig\x12\x1b\n" +
 	"\tpanel_key\x18\x01 \x01(\fR\bpanelKey\x12'\n" +
@@ -1101,7 +1112,9 @@ const file_nagi_v1_panel_proto_rawDesc = "" +
 	"\bisolated\x18\x03 \x03(\fR\bisolated\x12\x1d\n" +
 	"\n" +
 	"auto_route\x18\x04 \x01(\bR\tautoRoute\x12\x1b\n" +
-	"\tpsk_epoch\x18\x05 \x01(\x04R\bpskEpoch\"Z\n" +
+	"\tpsk_epoch\x18\x05 \x01(\x04R\bpskEpoch\x12\x1f\n" +
+	"\vpanel_watch\x18\x06 \x01(\bR\n" +
+	"panelWatch\"Z\n" +
 	"\x11RelayAlertRequest\x12$\n" +
 	"\x05alert\x18\x01 \x01(\v2\x0e.nagi.v1.AlertR\x05alert\x12\x1f\n" +
 	"\vchannel_ids\x18\x02 \x03(\tR\n" +

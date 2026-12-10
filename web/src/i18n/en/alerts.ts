@@ -140,9 +140,9 @@ export default {
     },
     fieldHelp: {
       recover_threshold: "Hysteresis: the value must get back below this (above it for certificates) and stay there before the alert recovers, so it doesn't flip around the threshold.",
-      min_requests: "Too few samples are not judged. For surge rules this is a per-second minimum.",
+      min_requests: "Too few samples are not judged. For surge rules this is a per-second minimum (Mbit/s for node inbound bandwidth, packets/s for packet rate).",
     },
-    units: { percent: "%", seconds: "s", days: "days", count: "times", ratio: "×", connections: "connections", mbps: "Mbit/s", ms: "ms", seconds_skew: "s" },
+    units: { percent: "%", seconds: "s", days: "days", count: "times", ratio: "×", connections: "connections", mbps: "Mbit/s", ms: "ms", seconds_skew: "s", per_second: "/s", nodes: "nodes" },
     rule: {
       mem: "High memory usage",
       disk: "High disk usage",
@@ -163,6 +163,12 @@ export default {
       kernel_oom: "Kernel out-of-memory kills",
       nic_errors: "NIC errors and drops",
       conntrack: "Conntrack near limit",
+      net_rx_surge: "Node inbound bandwidth surge",
+      net_pps_surge: "Node inbound packet rate surge",
+      syn_cookies: "SYN cookies (possible SYN flood)",
+      listen_drops: "TCP listen queue overflow",
+      udp_errors: "UDP receive errors",
+      panel_unreachable: "Node can't reach the panel (sent by the node)",
       clock_skew: "Node clock skew",
       restart: "Frequent container restarts",
       container_oom: "Container killed for memory",
@@ -182,6 +188,7 @@ export default {
       backup_lag: "Replica sync falling behind",
       egress: "Outbound connection blocked",
       audit_verify: "Scheduled audit chain check failed",
+      offline_burst: "Several nodes disconnected at once",
       token_expiry: "Access token expiring",
     },
     notices: {

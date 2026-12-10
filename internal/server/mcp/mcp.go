@@ -77,6 +77,8 @@ type clients struct {
 	// settings、account 只用于管理面板和自己的项目页排序（令牌能调用的见 auth.TokenAllowed）。
 	settings nagiv1connect.SettingsServiceClient
 	account  nagiv1connect.AuthServiceClient
+	// alerts 只用来读 设置 → 告警 的规则（get_alert_rules）。
+	alerts nagiv1connect.AlertServiceClient
 }
 
 // Mount 挂上 /mcp 和 OAuth 的地址。
@@ -89,6 +91,7 @@ func Mount(mux *http.ServeMux, o Options) {
 		nodes:    nagiv1connect.NewNodeServiceClient(hc, base),
 		settings: nagiv1connect.NewSettingsServiceClient(hc, base),
 		account:  nagiv1connect.NewAuthServiceClient(hc, base),
+		alerts:   nagiv1connect.NewAlertServiceClient(hc, base),
 	}
 	h.http = mcp.NewStreamableHTTPHandler(h.server, &mcp.StreamableHTTPOptions{
 		Logger: o.Log,

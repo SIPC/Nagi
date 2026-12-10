@@ -104,6 +104,7 @@ var en = map[string]string{
 	"告警规则 %s 的恢复阈值不能小于触发阈值":     "Recovery threshold of alert rule %s cannot be lower than the trigger threshold",
 	"告警规则 %s 的恢复阈值不能大于触发阈值":     "Recovery threshold of alert rule %s cannot be higher than the trigger threshold",
 	"节点不存在":                     "Node not found",
+	"这条规则只能在全局或节点上设置": "This rule can only be set globally or on a node",
 	"节点离线":                      "The node is offline",
 	"节点 %s 离线":                  "Node %s is offline",
 	"节点名称不能为空，且不超过 64 个字符":      "Node name is required and must be at most 64 characters",
