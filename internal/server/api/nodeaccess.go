@@ -21,6 +21,7 @@ import (
 	"github.com/SIPC/nagi/internal/server/audit"
 	"github.com/SIPC/nagi/internal/server/auth"
 	"github.com/coder/websocket"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -345,13 +346,13 @@ func (a *API) NodeShellHandler() http.Handler {
 		defer ws.CloseNow()
 		fail := wsFail(ctx, ws)
 
-		conn, err := a.Nodes.Get(nodeID)
+		agent, info, err := nodeShellAgent(a, nodeID)
 		if err != nil {
 			a.recordNodeAccess(ctx, "OpenNodeShell", nodeID, err.Error(), true)
 			fail(i18n.Localize(lang, err))
 			return
 		}
-		login, err := nodeShellUser(conn.LastReport().GetNode(), q.Get("user"))
+		login, err := nodeShellUser(info, q.Get("user"))
 		if err != nil {
 			a.recordNodeAccess(ctx, "OpenNodeShell", nodeID, err.Error(), true)
 			fail(i18n.Localize(lang, err))
@@ -362,7 +363,7 @@ func (a *API) NodeShellHandler() http.Handler {
 			shown = "root"
 		}
 		ctx = a.recordingContext(ctx)
-		stream, err := conn.Agent.NodeShell(ctx)
+		stream, err := agent.NodeShell(ctx)
 		if err == nil {
 			err = stream.Send(&nagiv1.NodeShellInput{Input: &nagiv1.NodeShellInput_Start{Start: &nagiv1.NodeShellStart{
 				Size: &nagiv1.TerminalSize{Cols: uint32(cols), Rows: uint32(rows)}, Cwd: q.Get("cwd"), Actor: u.Name, Ip: ip, User: login,
@@ -373,12 +374,20 @@ func (a *API) NodeShellHandler() http.Handler {
 			fail(terminalError(lang, err))
 			return
 		}
+		// 先等节点答复再记「打开」（安全审查 L1）：节点启动 shell 成功后才发响应头（带录制编号，v0.37.6 起都这样），
+		// 拒绝时（用户不存在、nologin、终端数满了、本地关闭了节点访问）不发响应头，只回一个错误。
+		// 不等第一条输出：shell 可能在用户输入之前什么也不输出。
+		if err := nodeShellStarted(stream); err != nil {
+			a.recordNodeAccess(ctx, "OpenNodeShell", nodeID, auditFailure(err), true)
+			fail(terminalError(lang, err))
+			return
+		}
 
 		began := time.Now()
 		// 录制先开始，打开终端的记录带上它的 ID：终端还开着时也能回放已经录下的部分。
 		rec := a.startSessionRecording(ctx, stream, nodeID, cols, rows)
 		a.recordNodeShellOpen(ctx, nodeID, ip, shown, rec.ID())
-		a.alertNodeShell(ctx, nodeID, u.Name, ip, shown)
+		alertNodeShell(a, ctx, nodeID, u.Name, ip, shown)
 		defer func() { a.recordSessionEnd(ctx, "CloseNodeShell", "node", nodeID, "", rec.Close()) }()
 
 		// 定时重查：踢出登录、降权之后要断开；太久没有动静、用了太久也断开。
@@ -415,8 +424,31 @@ func (a *API) NodeShellHandler() http.Handler {
 	})
 }
 
-// alertNodeShell 打开节点终端时发一条通知，账号被盗用时用户能马上知道。发送可能很慢，不挡打开终端。
-func (a *API) alertNodeShell(ctx context.Context, nodeID, user, ip, login string) {
+// nodeShellAgent 返回在线节点的连接和它最近上报的信息，测试里换成假的节点。
+var nodeShellAgent = func(a *API, nodeID string) (nagiv1.AgentServiceClient, *nagiv1.NodeInfo, error) {
+	conn, err := a.Nodes.Get(nodeID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return conn.Agent, conn.LastReport().GetNode(), nil
+}
+
+// nodeShellStarted 等节点答复打开终端：收到响应头就是 shell 已经起来；没有响应头时 stream 已经结束，错误在 Recv 里。
+func nodeShellStarted(stream grpc.ClientStream) error {
+	if md, err := stream.Header(); err != nil || md != nil {
+		return err
+	}
+	var out nagiv1.ExecOutput
+	if err := stream.RecvMsg(&out); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return i18n.New("与节点的连接已断开")
+}
+
+// alertNodeShell 打开节点终端时发一条通知，账号被盗用时用户能马上知道。发送可能很慢，不挡打开终端。测试里换掉。
+var alertNodeShell = (*API).sendNodeShellAlert
+
+func (a *API) sendNodeShellAlert(ctx context.Context, nodeID, user, ip, login string) {
 	ctx = context.WithoutCancel(ctx)
 	name := a.nodeName(ctx, nodeID)
 	go func() {
