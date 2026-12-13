@@ -147,6 +147,8 @@ function NodeNotices({ children, open: forceOpen }: { children: React.ReactNode;
 const lastSeenText = (n: Node) => (n.lastSeen ? t.nodes.lastSeen(timeAgo(toDate(n.lastSeen))) : t.nodes.neverSeen);
 
 const ago = (seconds: number) => timestampFromDate(new Date(Date.now() - seconds * 1000));
+// NodeResources 画的序列。
+const nodeChartSeries = ["node:cpu", "node:mem", "node:disk", "node:net_rx", "node:net_tx", "node:disk_read", "node:disk_write", "node:disk_read_ops", "node:disk_write_ops"];
 const fmtPercent = fmtCpuShort;
 
 // NodeResources：节点页的监控，4 个数值块：CPU、内存、磁盘、流量，每块一个数字加一条小折线；时间范围在区块标题右侧。
@@ -160,7 +162,8 @@ function NodeResources({ n }: { n: Node }) {
   const step = offline ? Math.max(r.step, 60) : r.step;
   const q = useQuery({
     queryKey: ["node-metrics", n.id, range, offline],
-    queryFn: () => nodeClient.queryNodeMetrics({ nodeId: n.id, prefix: "node:", from: ago(r.seconds), step: BigInt(step) }),
+    // 只要画出来的几条：node: 下还有各核 CPU、各网卡等几千条细分序列，整个前缀一起读，裸金属这样的节点 15 分钟就要好几秒。
+    queryFn: () => nodeClient.queryNodeMetrics({ nodeId: n.id, prefix: "node:", names: nodeChartSeries, from: ago(r.seconds), step: BigInt(step) }),
     refetchInterval: offline ? false : 10_000,
     placeholderData: (prev) => prev,
     // 已知版本过旧的节点没有图表历史，不去查，直接说明需要升级。

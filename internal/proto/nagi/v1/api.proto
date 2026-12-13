@@ -448,6 +448,8 @@ message QueryNodeMetricsRequest {
   google.protobuf.Timestamp to = 4;
   // 聚合步长（秒），见 QueryMetricsRequest.step。
   int64 step = 5;
+  // 只要这几条序列，见 QueryMetricsRequest.names。
+  repeated string names = 6;
 }
 
 message RemoveNodeRequest {

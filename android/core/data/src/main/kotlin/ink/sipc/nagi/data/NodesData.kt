@@ -96,6 +96,9 @@ fun <T> poll(intervalMs: Long, refresh: ReceiveChannel<Unit>? = null, load: susp
 
 private val POLL_BACKOFF_MS = longArrayOf(1_000, 2_000, 5_000, 10_000, 30_000)
 
+/** 节点页画的序列：node: 下还有几千条各核、各网卡的细分序列，只读这几条（旧版本的节点不认识，照旧返回整个前缀）。 */
+private val CHART_SERIES = listOf("node:cpu", "node:mem", "node:disk", "node:net_rx", "node:net_tx")
+
 /**
  * 节点的占用，和网页的 nodeUsage 一样：CPU 按核数折成 0–1（[cpuPercent] 是节点报的原值，100 是一个核）；
  * 内存、磁盘是 0–1，磁盘是所有盘加起来（旧版本的节点只报数据目录所在的盘）。总量不知道时为 0。
@@ -167,10 +170,10 @@ class NodesRepo(val session: PanelSession) {
         }
     }
 
-    /** 节点的监控（前缀 node:），和网页节点页一样。 */
+    /** 节点的监控（前缀 node: 里画出来的几条），和网页节点页一样。 */
     suspend fun metrics(nodeId: String, range: TrafficRange): NodeMetrics {
         val res = session.rpc { c, h ->
-            c.nodes.queryNodeMetrics(QueryNodeMetricsRequest.newBuilder().setNodeId(nodeId).setPrefix("node:").setFrom(ago(range.seconds)).setStep(range.step).build(), h)
+            c.nodes.queryNodeMetrics(QueryNodeMetricsRequest.newBuilder().setNodeId(nodeId).setPrefix("node:").addAllNames(CHART_SERIES).setFrom(ago(range.seconds)).setStep(range.step).build(), h)
         }
         val times = HashMap<String, List<Long>>()
         val values = HashMap<String, List<Double>>()

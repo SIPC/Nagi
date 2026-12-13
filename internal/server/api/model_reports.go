@@ -278,7 +278,8 @@ func (s *modelReportService) reportInput(ctx context.Context, lang string) (mode
 		return in, errors.New("material_too_large")
 	}
 	for _, id := range nodeIDs {
-		res, err := s.queryNodeMetrics(ctx, id, &nagiv1.QueryMetricsRequest{Prefix: "node:", From: timestamppb.New(in.From), To: timestamppb.New(in.To), Step: 60})
+		res, err := s.queryNodeMetrics(ctx, id, &nagiv1.QueryMetricsRequest{Prefix: "node:", From: timestamppb.New(in.From), To: timestamppb.New(in.To), Step: 60,
+			Names: []string{"node:cpu", "node:mem", "node:disk", "node:net_rx", "node:net_tx"}})
 		if err != nil {
 			in.Missing = append(in.Missing, aliases[id]+":metrics_unavailable")
 			continue

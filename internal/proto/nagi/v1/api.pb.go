@@ -2756,7 +2756,9 @@ type QueryNodeMetricsRequest struct {
 	From   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
 	To     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=to,proto3" json:"to,omitempty"`
 	// 聚合步长（秒），见 QueryMetricsRequest.step。
-	Step          int64 `protobuf:"varint,5,opt,name=step,proto3" json:"step,omitempty"`
+	Step int64 `protobuf:"varint,5,opt,name=step,proto3" json:"step,omitempty"`
+	// 只要这几条序列，见 QueryMetricsRequest.names。
+	Names         []string `protobuf:"bytes,6,rep,name=names,proto3" json:"names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2824,6 +2826,13 @@ func (x *QueryNodeMetricsRequest) GetStep() int64 {
 		return x.Step
 	}
 	return 0
+}
+
+func (x *QueryNodeMetricsRequest) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
 }
 
 type RemoveNodeRequest struct {
@@ -16578,13 +16587,14 @@ const file_nagi_v1_api_proto_rawDesc = "" +
 	"\x11RenameNodeRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\x14\n" +
-	"\x12RenameNodeResponse\"\xba\x01\n" +
+	"\x12RenameNodeResponse\"\xd0\x01\n" +
 	"\x17QueryNodeMetricsRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x16\n" +
 	"\x06prefix\x18\x02 \x01(\tR\x06prefix\x12.\n" +
 	"\x04from\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
 	"\x02to\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12\x12\n" +
-	"\x04step\x18\x05 \x01(\x03R\x04step\",\n" +
+	"\x04step\x18\x05 \x01(\x03R\x04step\x12\x14\n" +
+	"\x05names\x18\x06 \x03(\tR\x05names\",\n" +
 	"\x11RemoveNodeRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"\x14\n" +
 	"\x12RemoveNodeResponse\"\x1c\n" +

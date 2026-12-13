@@ -1104,6 +1104,7 @@ func toolQueryMetrics(c *call, in MetricsArgs) (any, error) {
 		return queryRouteMetrics(c, in, step, from, to)
 	}
 	var nodeID, prefix string
+	var names []string
 	var nodes *nagiv1.ListNodesResponse
 	switch {
 	case in.Container != "":
@@ -1122,12 +1123,13 @@ func toolQueryMetrics(c *call, in MetricsArgs) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		nodeID, prefix = n.GetId(), "node:"
+		// Only the node totals: node: also holds thousands of per-core and per-interface series.
+		nodeID, prefix, names = n.GetId(), "node:", nodeMetricNames
 	default:
 		return nil, errors.New("give a node, a project and container, or a project and route")
 	}
 	res, err := c.h.clients.nodes.QueryNodeMetrics(c.ctx, connect.NewRequest(&nagiv1.QueryNodeMetricsRequest{
-		NodeId: nodeID, Prefix: prefix, From: from, To: to, Step: step,
+		NodeId: nodeID, Prefix: prefix, From: from, To: to, Step: step, Names: names,
 	}))
 	if err != nil {
 		return nil, err
@@ -1146,6 +1148,10 @@ func toolQueryMetrics(c *call, in MetricsArgs) (any, error) {
 	sort.Slice(out.Series, func(i, j int) bool { return out.Series[i].Name < out.Series[j].Name })
 	return out, nil
 }
+
+// nodeMetricNames are the node series query_metrics reports (docs/monitoring.md#序列名).
+var nodeMetricNames = []string{"node:cpu", "node:mem", "node:mem_used", "node:disk", "node:disk_free", "node:net_rx", "node:net_tx",
+	"node:net_rx_packets", "node:disk_read", "node:disk_write", "node:disk_read_ops", "node:disk_write_ops"}
 
 type metricSummary struct {
 	Name   string       `json:"name"`

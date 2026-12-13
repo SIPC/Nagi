@@ -16,6 +16,7 @@ public  final class QueryMetricsRequest extends
     QueryMetricsRequestOrBuilder {
   private QueryMetricsRequest() {
     prefix_ = "";
+    names_ = emptyProtobufList();
   }
   private int bitField0_;
   public static final int PREFIX_FIELD_NUMBER = 1;
@@ -218,6 +219,153 @@ public  final class QueryMetricsRequest extends
   private void clearStep() {
 
     step_ = 0L;
+  }
+
+  public static final int NAMES_FIELD_NUMBER = 5;
+  private com.google.protobuf.Internal.ProtobufList<java.lang.String> names_;
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @return A list containing the names.
+   */
+  @java.lang.Override
+  public java.util.List<java.lang.String> getNamesList() {
+    return names_;
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @return The count of names.
+   */
+  @java.lang.Override
+  public int getNamesCount() {
+    return names_.size();
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @param index The index of the element to return.
+   * @return The names at the given index.
+   */
+  @java.lang.Override
+  public java.lang.String getNames(int index) {
+    return names_.get(index);
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the names at the given index.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getNamesBytes(int index) {
+    return com.google.protobuf.ByteString.copyFromUtf8(
+        names_.get(index));
+  }
+  private void ensureNamesIsMutable() {
+    com.google.protobuf.Internal.ProtobufList<java.lang.String> tmp =
+        names_;  if (!tmp.isModifiable()) {
+      names_ =
+          com.google.protobuf.GeneratedMessageLite.mutableCopy(tmp);
+     }
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @param index The index to set the value at.
+   * @param value The names to set.
+   */
+  private void setNames(
+      int index, java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensureNamesIsMutable();
+    names_.set(index, value);
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @param value The names to add.
+   */
+  private void addNames(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensureNamesIsMutable();
+    names_.add(value);
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @param values The names to add.
+   */
+  private void addAllNames(
+      java.lang.Iterable<java.lang.String> values) {
+    ensureNamesIsMutable();
+    com.google.protobuf.AbstractMessageLite.addAll(
+        values, names_);
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   */
+  private void clearNames() {
+    names_ = emptyProtobufList();
+  }
+  /**
+   * <pre>
+   * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+   * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+   * 调用方按名字取用即可。
+   * </pre>
+   *
+   * <code>repeated string names = 5 [json_name = "names"];</code>
+   * @param value The bytes of the names to add.
+   */
+  private void addNamesBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    ensureNamesIsMutable();
+    names_.add(value.toStringUtf8());
   }
 
   public static ink.sipc.nagi.proto.v1.QueryMetricsRequest parseFrom(
@@ -523,6 +671,152 @@ public  final class QueryMetricsRequest extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @return A list containing the names.
+     */
+    @java.lang.Override
+    public java.util.List<java.lang.String>
+        getNamesList() {
+      return java.util.Collections.unmodifiableList(
+          instance.getNamesList());
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @return The count of names.
+     */
+    @java.lang.Override
+    public int getNamesCount() {
+      return instance.getNamesCount();
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @param index The index of the element to return.
+     * @return The names at the given index.
+     */
+    @java.lang.Override
+    public java.lang.String getNames(int index) {
+      return instance.getNames(index);
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the names at the given index.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getNamesBytes(int index) {
+      return instance.getNamesBytes(index);
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @param index The index to set the value at.
+     * @param value The names to set.
+     * @return This builder for chaining.
+     */
+    public Builder setNames(
+        int index, java.lang.String value) {
+      copyOnWrite();
+      instance.setNames(index, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @param value The names to add.
+     * @return This builder for chaining.
+     */
+    public Builder addNames(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.addNames(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @param values The names to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllNames(
+        java.lang.Iterable<java.lang.String> values) {
+      copyOnWrite();
+      instance.addAllNames(values);
+      return this;
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearNames() {
+      copyOnWrite();
+      instance.clearNames();
+      return this;
+    }
+    /**
+     * <pre>
+     * 只要这几条序列（完整的序列名，都以 prefix 开头）。空表示 prefix 下的全部。
+     * 节点只按主键读这几条，不再扫过同一前缀下的几千条（各网卡、各核）。旧节点不认识，照旧返回整个前缀，
+     * 调用方按名字取用即可。
+     * </pre>
+     *
+     * <code>repeated string names = 5 [json_name = "names"];</code>
+     * @param value The bytes of the names to add.
+     * @return This builder for chaining.
+     */
+    public Builder addNamesBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.addNamesBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.QueryMetricsRequest)
   }
   @java.lang.Override
@@ -544,10 +838,11 @@ public  final class QueryMetricsRequest extends
             "from_",
             "to_",
             "step_",
+            "names_",
           };
           java.lang.String info =
-              "\u0000\u0004\u0000\u0001\u0001\u0004\u0004\u0000\u0000\u0000\u0001\u0208\u0002\u1009" +
-              "\u0000\u0003\u1009\u0001\u0004\u0002";
+              "\u0000\u0005\u0000\u0001\u0001\u0005\u0005\u0000\u0001\u0000\u0001\u0208\u0002\u1009" +
+              "\u0000\u0003\u1009\u0001\u0004\u0002\u0005\u021a";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {
