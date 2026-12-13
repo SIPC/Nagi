@@ -5,6 +5,7 @@ package metrics
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -24,18 +25,24 @@ func TestNodeDetailsEvidenceAndCounterGaps(t *testing.T) {
 	write("meminfo", "MemTotal: 8192 kB\nMemAvailable: 3072 kB\nCached: 257 kB\nSwapTotal: 4096 kB\nSwapFree: 512 kB\n")
 	write("loadavg", "1.5 2.25 3.75 3/55 42\n")
 	write("pressure/cpu", "some avg10=1.25 avg60=2.50 avg300=3.75 total=123456\n")
-	write("net/dev", "Inter-| Receive | Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\n eth0: 1000 20 3 4 0 0 0 0 7000 60 7 8 0 0 0 0\n")
+	write("net/dev", "Inter-| Receive | Transmit\n face |bytes packets errs drop fifo frame compressed multicast|bytes packets errs drop fifo colls carrier compressed\n eth0: 1000 20 3 4 0 0 0 0 7000 60 7 8 0 0 0 0\n vethab12cd: 9 1 0 0 0 0 0 0 9 1 0 0 0 0 0 0\n docker0: 5 1 0 0 0 0 0 0 6 1 0 0 0 0 0 0\n")
 	write("diskstats", "8 0 sda 3 0 7 11 13 0 17 19 2 23 29\n")
 	source := nodeDetails(root, sys)
 	first := source(10)
 	for key, want := range map[string]float64{"node:cpu@2:user_seconds_total": 1, "node:cpu_cores": 1,
 		"node:memory:cached_bytes": 257 * 1024, "node:memory:swap_free_bytes": 512 * 1024,
 		"node:load5": 2.25, "node:pressure@cpu:some_microseconds_total": 123456,
-		"node:interface@eth0:tx_errors_total": 7, "node:device@sda:read_bytes_total": 7 * 512,
+		"node:interface@eth0:tx_errors_total": 7, "node:interface@docker0:tx_bytes_total": 6, "node:device@sda:read_bytes_total": 7 * 512,
 		"node:device@sda:write_milliseconds_total": 19, "node:device@sda:in_progress": 2,
 		"node:source@network:ok": 1, "node:source@pressure.memory:ok": 0} {
 		if got, present := first[key]; !present || got != want {
 			t.Errorf("%s = %v (present %v), want %v", key, got, present, want)
+		}
+	}
+	// Each container (re)creation brings a new veth; its series would only pile up in chart history.
+	for key := range first {
+		if strings.HasPrefix(key, "node:interface@veth") {
+			t.Errorf("veth series %s must not be collected", key)
 		}
 	}
 	for _, key := range []string{"node:memory:dirty_bytes", "node:interface@eth0:rx_bytes_per_second", "node:cpu@2:user_percent", "node:pressure@memory:some_avg10_percent"} {

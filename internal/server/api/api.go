@@ -574,7 +574,7 @@ func (s *nodeService) QueryNodeMetrics(ctx context.Context, req *connect.Request
 	if req.Msg.GetNodeId() == "" {
 		return s.hiddenNodeMetrics(ctx, req.Msg)
 	}
-	q := &nagiv1.QueryMetricsRequest{Prefix: req.Msg.GetPrefix(), From: req.Msg.GetFrom(), To: req.Msg.GetTo(), Step: req.Msg.GetStep()}
+	q := &nagiv1.QueryMetricsRequest{Prefix: req.Msg.GetPrefix(), From: req.Msg.GetFrom(), To: req.Msg.GetTo(), Step: req.Msg.GetStep(), Names: req.Msg.GetNames()}
 	// 离线节点的历史在节点上取不到，改读面板近期副本里的指标样本（离线前最多 24 小时）。
 	if _, err := s.Nodes.Peek(req.Msg.GetNodeId()); errors.Is(err, nodes.ErrOffline) && s.Nodes.LogCopies != nil {
 		resp, ok, cerr := s.copiedNodeMetrics(ctx, req.Msg.GetNodeId(), q)
@@ -921,7 +921,7 @@ func (s *nodeService) hiddenNodeMetrics(ctx context.Context, m *nagiv1.QueryNode
 			continue
 		}
 		seen[id] = true
-		res, err := s.queryNodeMetrics(ctx, id, &nagiv1.QueryMetricsRequest{Prefix: m.GetPrefix(), From: m.GetFrom(), To: m.GetTo(), Step: m.GetStep()})
+		res, err := s.queryNodeMetrics(ctx, id, &nagiv1.QueryMetricsRequest{Prefix: m.GetPrefix(), From: m.GetFrom(), To: m.GetTo(), Step: m.GetStep(), Names: m.GetNames()})
 		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
 			outdated = true
 			continue

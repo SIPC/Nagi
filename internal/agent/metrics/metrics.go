@@ -329,9 +329,9 @@ func (c *Collector) flushHistory(ctx context.Context) {
 	c.maintain(ctx, batch[len(batch)-1].at)
 }
 
-// unsavedPoints returns the unsaved points of series starting with prefix in
+// unsavedPoints returns the unsaved points of the series in ranges in
 // [from, to], oldest first, at the second resolution the database stores.
-func (c *Collector) unsavedPoints(prefix string, from, to time.Time) map[string][]Point {
+func (c *Collector) unsavedPoints(ranges []seriesRange, from, to time.Time) map[string][]Point {
 	c.unsavedMu.Lock()
 	defer c.unsavedMu.Unlock()
 	out := map[string][]Point{}
@@ -341,7 +341,7 @@ func (c *Collector) unsavedPoints(prefix string, from, to time.Time) map[string]
 			continue
 		}
 		for series, value := range v.values {
-			if strings.HasPrefix(series, prefix) {
+			if slices.ContainsFunc(ranges, func(r seriesRange) bool { return r.from <= series && series < r.to }) {
 				out[series] = append(out[series], Point{Time: time.Unix(ts, 0), Value: value})
 			}
 		}
@@ -816,15 +816,37 @@ func prefixEnd(prefix string) string {
 	return "\xff"
 }
 
+// seriesRange is the series names in [from, to).
+type seriesRange struct{ from, to string }
+
+// selectSeries returns the ranges of series names a query reads: everything
+// starting with prefix, or only the given names that start with it. A name's
+// range ends at name+"\x00", the smallest string above it, so reading one
+// series never walks the thousands of others under the same prefix (each
+// core's CPU modes, each interface) that the charts do not show.
+func selectSeries(prefix string, names []string) []seriesRange {
+	if len(names) == 0 {
+		return []seriesRange{{prefix, prefixEnd(prefix)}}
+	}
+	var out []seriesRange
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(names))) {
+		if strings.HasPrefix(name, prefix) {
+			out = append(out, seriesRange{name, name + "\x00"})
+		}
+	}
+	return out
+}
+
 // QueryWindow 查询以 prefix 开头的序列在一段时间内的数据，同时返回数据的精度和覆盖的时间段（给 Aggregate 用）。
-// 24 小时以内用 10 秒精度，更长用 5 分钟精度。
-func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to time.Time) (map[string][]Point, Window, error) {
+// 给了 names 时只查其中以 prefix 开头的这几条（完整的序列名）。24 小时以内用 10 秒精度，更长用 5 分钟精度。
+func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to time.Time, names ...string) (map[string][]Point, Window, error) {
 	c.historyMu.RLock()
 	defer c.historyMu.RUnlock()
 	now := time.Now()
+	ranges := selectSeries(prefix, names)
 	// Taken before reading the database: a point leaves memory only after its
 	// commit, so it is either here or in the database read below.
-	unsaved := c.unsavedPoints(prefix, from, to)
+	unsaved := c.unsavedPoints(ranges, from, to)
 	out := map[string][]Point{}
 	add := func(series string, ts int64, value float64) {
 		out[series] = append(out[series], Point{Time: time.Unix(ts, 0), Value: value})
@@ -857,20 +879,22 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 	const queryBatch = 2048
 	if to.Sub(from) <= keepRaw+rawSlack && from.After(now.Add(-keepRaw-rawSlack)) {
 		for _, q := range queries {
-			params := nodestore.QueryRawParams{Prefix: prefix, PrefixEnd: prefixEnd(prefix), FromTs: from.Unix(), ToTs: to.Unix(), AfterTs: from.Unix() - 1}
-			for {
-				rows, err := q.QueryRaw(ctx, params)
-				if err != nil {
-					return nil, Window{}, err
+			for _, r := range ranges {
+				params := nodestore.QueryRawParams{Prefix: r.from, PrefixEnd: r.to, FromTs: from.Unix(), ToTs: to.Unix(), AfterTs: from.Unix() - 1}
+				for {
+					rows, err := q.QueryRaw(ctx, params)
+					if err != nil {
+						return nil, Window{}, err
+					}
+					for _, r := range rows {
+						add(r.Series, r.Ts, r.Value)
+					}
+					if len(rows) < queryBatch {
+						break
+					}
+					last := rows[len(rows)-1]
+					params.AfterSeries, params.AfterTs = last.Series, last.Ts
 				}
-				for _, r := range rows {
-					add(r.Series, r.Ts, r.Value)
-				}
-				if len(rows) < queryBatch {
-					break
-				}
-				last := rows[len(rows)-1]
-				params.AfterSeries, params.AfterTs = last.Series, last.Ts
 			}
 		}
 		for series, points := range unsaved {
@@ -888,20 +912,22 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 		return out, Window{Res: Interval, From: maxTime(from, now.Add(-keepRaw)), To: minTime(to, now)}, nil
 	}
 	for _, q := range queries {
-		params := nodestore.QueryM5Params{Prefix: prefix, PrefixEnd: prefixEnd(prefix), FromTs: from.Unix(), ToTs: to.Unix(), AfterTs: from.Unix() - 1}
-		for {
-			rows, err := q.QueryM5(ctx, params)
-			if err != nil {
-				return nil, Window{}, err
+		for _, r := range ranges {
+			params := nodestore.QueryM5Params{Prefix: r.from, PrefixEnd: r.to, FromTs: from.Unix(), ToTs: to.Unix(), AfterTs: from.Unix() - 1}
+			for {
+				rows, err := q.QueryM5(ctx, params)
+				if err != nil {
+					return nil, Window{}, err
+				}
+				for _, r := range rows {
+					add(r.Series, r.Ts, r.Value)
+				}
+				if len(rows) < queryBatch {
+					break
+				}
+				last := rows[len(rows)-1]
+				params.AfterSeries, params.AfterTs = last.Series, last.Ts
 			}
-			for _, r := range rows {
-				add(r.Series, r.Ts, r.Value)
-			}
-			if len(rows) < queryBatch {
-				break
-			}
-			last := rows[len(rows)-1]
-			params.AfterSeries, params.AfterTs = last.Series, last.Ts
 		}
 	}
 	// 5 分钟的点取窗口起点：覆盖起点不早于 from 的窗口，到 to 所在的窗口为止，且只有已经降采样的

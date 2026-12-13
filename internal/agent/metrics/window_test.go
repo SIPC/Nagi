@@ -125,6 +125,56 @@ func TestQueryPrefixRange(t *testing.T) {
 	}
 }
 
+// Charts name the few series they draw; node: also holds each core's and each
+// interface's series. Only the named ones come back, from the 10-second and
+// 5-minute tables and from samples not yet written, never a series that merely
+// starts with a requested name (node:cpu is a prefix of node:cpu@0:user).
+func TestQueryWindowNames(t *testing.T) {
+	ctx := t.Context()
+	d, err := db.OpenMigrated(ctx, filepath.Join(t.TempDir(), "node.db"), nodestore.Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	c := New(d, nil, "", nil)
+	v := map[string]float64{"node:cpu": 1, "node:cpu@0:user_percent": 2, "node:cpu_cores": 3, "node:mem": 4, "node:interface@eth0:rx_bytes_total": 5, "c:p/web:cpu": 6}
+	names := []string{"node:mem", "node:cpu", "node:cpu", "node:missing", "c:p/web:cpu"}
+	check := func(label string, got map[string][]Point, err error, points int) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || len(got["node:cpu"]) != points || len(got["node:mem"]) != points || got["node:cpu"][0].Value != 1 || got["node:mem"][0].Value != 4 {
+			t.Fatalf("%s: %v", label, got)
+		}
+	}
+
+	at := time.Now().Add(-10 * time.Minute).Truncate(Interval)
+	for i := range 3 {
+		if err := c.store(ctx, at.Add(time.Duration(i)*Interval), v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.keep(sample{at.Add(3 * Interval), v})
+	got, _, err := c.QueryWindow(ctx, "node:", at.Add(-time.Second), at.Add(time.Minute), names...)
+	check("raw and unsaved", got, err, 4)
+
+	old := time.Now().Add(-3 * 24 * time.Hour).Truncate(bucket)
+	for name, value := range v {
+		if _, err := d.ExecContext(ctx, `INSERT INTO metrics_m5 VALUES (?,?,?),(?,?,?)`, name, old.Unix(), value, name, old.Add(bucket).Unix(), value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _, err = c.QueryWindow(ctx, "node:", old.Add(-time.Hour), old.Add(47*time.Hour), names...)
+	check("m5", got, err, 2)
+
+	// No names: the whole prefix, as before.
+	got, _, err = c.QueryWindow(ctx, "node:", at.Add(-time.Second), at.Add(time.Minute))
+	if err != nil || len(got) != 5 {
+		t.Fatalf("whole prefix: %d series, err %v", len(got), err)
+	}
+}
+
 func TestQueryWindowKeepsEveryPointAcrossBatches(t *testing.T) {
 	for _, table := range []string{"metrics_raw", "metrics_m5"} {
 		t.Run(table, func(t *testing.T) {

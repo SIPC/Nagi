@@ -169,8 +169,8 @@ func TestOfflineNodeMetricsFromRecentCopy(t *testing.T) {
 	t0 := time.Now().Add(-10 * time.Minute).Truncate(2 * time.Minute)
 	sample := func(seq int64, at time.Time, cpu float64) []logstore.Event {
 		return []logstore.Event{
-			{Seq: seq, Time: at, Category: logstore.Metrics, Kind: "sample", Data: map[string]any{"interval_seconds": 60, "values": []map[string]any{{"series": "node:cpu", "value": cpu}, {"series": "c:p1/web/web:cpu", "value": 99}}}},
-			{Seq: seq + 1, Time: at, Category: logstore.Metrics, Kind: "sample.end", Data: map[string]any{"interval_seconds": 60, "points": 2, "chunks": 1}},
+			{Seq: seq, Time: at, Category: logstore.Metrics, Kind: "sample", Data: map[string]any{"interval_seconds": 60, "values": []map[string]any{{"series": "node:cpu", "value": cpu}, {"series": "node:cpu@0:user_percent", "value": 7}, {"series": "c:p1/web/web:cpu", "value": 99}}}},
+			{Seq: seq + 1, Time: at, Category: logstore.Metrics, Kind: "sample.end", Data: map[string]any{"interval_seconds": 60, "points": 3, "chunks": 1}},
 		}
 	}
 	events := append(sample(1, t0, 10), sample(3, t0.Add(time.Minute), 30)...)
@@ -188,7 +188,7 @@ func TestOfflineNodeMetricsFromRecentCopy(t *testing.T) {
 	}
 	nc := nagiv1connect.NewNodeServiceClient(&hc, h.srv.URL)
 	from := timestamppb.New(t0.Add(-time.Hour))
-	raw, err := nc.QueryNodeMetrics(t.Context(), connect.NewRequest(&nagiv1.QueryNodeMetricsRequest{NodeId: "offline-node", Prefix: "node:", From: from}))
+	raw, err := nc.QueryNodeMetrics(t.Context(), connect.NewRequest(&nagiv1.QueryNodeMetricsRequest{NodeId: "offline-node", Prefix: "node:", From: from, Names: []string{"node:cpu", "node:mem"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +199,10 @@ func TestOfflineNodeMetricsFromRecentCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if s := merged.Msg.GetSeries(); len(s) != 2 {
+		t.Fatalf("without names the whole prefix: %v", s)
+	}
+	merged.Msg.Series = merged.Msg.Series[:1]
 	if s := merged.Msg.GetSeries(); len(s) != 1 || len(s[0].GetValues()) != 1 || s[0].GetValues()[0] != 20 || s[0].GetTimes()[0] != t0.Unix() {
 		t.Fatalf("aggregated history: %v", s)
 	}

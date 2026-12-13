@@ -65,4 +65,45 @@ public interface QueryNodeMetricsRequestOrBuilder extends
    * @return The step.
    */
   long getStep();
+
+  /**
+   * <pre>
+   * 只要这几条序列，见 QueryMetricsRequest.names。
+   * </pre>
+   *
+   * <code>repeated string names = 6 [json_name = "names"];</code>
+   * @return A list containing the names.
+   */
+  java.util.List<java.lang.String>
+      getNamesList();
+  /**
+   * <pre>
+   * 只要这几条序列，见 QueryMetricsRequest.names。
+   * </pre>
+   *
+   * <code>repeated string names = 6 [json_name = "names"];</code>
+   * @return The count of names.
+   */
+  int getNamesCount();
+  /**
+   * <pre>
+   * 只要这几条序列，见 QueryMetricsRequest.names。
+   * </pre>
+   *
+   * <code>repeated string names = 6 [json_name = "names"];</code>
+   * @param index The index of the element to return.
+   * @return The names at the given index.
+   */
+  java.lang.String getNames(int index);
+  /**
+   * <pre>
+   * 只要这几条序列，见 QueryMetricsRequest.names。
+   * </pre>
+   *
+   * <code>repeated string names = 6 [json_name = "names"];</code>
+   * @param index The index of the element to return.
+   * @return The names at the given index.
+   */
+  com.google.protobuf.ByteString
+      getNamesBytes(int index);
 }

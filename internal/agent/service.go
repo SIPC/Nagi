@@ -41,6 +41,10 @@ func (s *agentService) QueryMetrics(ctx context.Context, req *nagiv1.QueryMetric
 	return queryMetrics(ctx, s.metrics, req)
 }
 
+// maxMetricNames bounds QueryMetricsRequest.names: each name is its own
+// primary-key read. A chart asks for a handful.
+const maxMetricNames = 100
+
 // Both the legacy control API and mesh use the same local history and aggregation.
 func queryMetrics(ctx context.Context, collector *metrics.Collector, req *nagiv1.QueryMetricsRequest) (*nagiv1.QueryMetricsResponse, error) {
 	if collector == nil {
@@ -59,10 +63,10 @@ func queryMetrics(ctx context.Context, collector *metrics.Collector, req *nagiv1
 	if req.GetFrom() != nil {
 		from = req.GetFrom().AsTime()
 	}
-	if !from.Before(to) || req.GetStep() < 0 || req.GetStep() > int64((30*24*time.Hour)/time.Second) {
+	if !from.Before(to) || req.GetStep() < 0 || req.GetStep() > int64((30*24*time.Hour)/time.Second) || len(req.GetNames()) > maxMetricNames {
 		return nil, status.Error(codes.InvalidArgument, "无效的统计时间范围或聚合步长")
 	}
-	data, w, err := collector.QueryWindow(ctx, req.GetPrefix(), from, to)
+	data, w, err := collector.QueryWindow(ctx, req.GetPrefix(), from, to, req.GetNames()...)
 	if err != nil {
 		return nil, toStatus(err)
 	}

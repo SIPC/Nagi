@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -225,7 +226,7 @@ func (a *API) copiedNodeMetrics(ctx context.Context, nodeID string, q *nagiv1.Qu
 			}
 			res = max(res, time.Duration(s.Interval)*time.Second)
 			for _, v := range s.Values {
-				if strings.HasPrefix(v.Series, q.GetPrefix()) {
+				if strings.HasPrefix(v.Series, q.GetPrefix()) && (len(q.GetNames()) == 0 || slices.Contains(q.GetNames(), v.Series)) {
 					data[v.Series] = append(data[v.Series], metrics.Point{Time: e.Time.Truncate(time.Second), Value: v.Value})
 				}
 			}
@@ -263,6 +264,10 @@ func (a *API) queryNodeMetrics(ctx context.Context, nodeID string, q *nagiv1.Que
 	out, err := nagiv1.NewLogServiceClient(cc).QueryMetrics(ctx, q)
 	if err != nil {
 		return nil, a.logError(nodeID, err)
+	}
+	// Nodes before names was added return the whole prefix; keep the reply the same.
+	if len(q.GetNames()) > 0 {
+		out.Series = slices.DeleteFunc(out.Series, func(s *nagiv1.MetricSeries) bool { return !slices.Contains(q.GetNames(), s.GetName()) })
 	}
 	return out, nil
 }

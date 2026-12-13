@@ -102,6 +102,13 @@ func nodeDetails(procRoot, sysRoot string) Source {
 		}
 		if ok("network", netErr) {
 			for name, n := range devices {
+				// A veth is one end of a container's link: each container
+				// (re)creation brings a new name and 16 more series, which
+				// bloated chart history on busy nodes (74 on 裸金属). Container
+				// traffic is in the container's own series; the bridge stays.
+				if strings.HasPrefix(name, "veth") {
+					continue
+				}
 				prefix := "node:interface@" + name + ":"
 				for metric, x := range map[string]uint64{"rx_bytes": n.RxBytes, "tx_bytes": n.TxBytes, "rx_packets": n.RxPackets,
 					"tx_packets": n.TxPackets, "rx_errors": n.RxErrors, "tx_errors": n.TxErrors, "rx_dropped": n.RxDropped, "tx_dropped": n.TxDropped} {
