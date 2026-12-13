@@ -8,6 +8,16 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.3
+
+### Fixes
+
+- Fixed charts timing out for 1-hour, 24-hour and longer ranges on nodes with many containers. Nodes no longer record traffic of containers' virtual network interfaces; container traffic is still in each container's monitoring.
+
+### Upgrade notes
+
+- Upgrade both the panel and the node to this version for the faster chart queries.
+
 ## v0.38.0-pre.2
 
 This is a pre-release for trying out changes before the stable release. Only panels and nodes on the pre-release channel are offered it (see [pre-releases](docs/development.md#预发布版本), in Chinese). v0.38.0-pre.1 was not released, and everything in it is included in this version.
