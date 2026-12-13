@@ -51,10 +51,10 @@ jobs:
             go test $(go list ./... | grep -v /internal/pkg/mesh)
           fi
 
-      # 检查依赖和标准库里会被调用到的已知漏洞。
+      # 检查依赖和标准库里会被调用到的已知漏洞，只放过 scripts/vulncheck.sh 里暂时没有修复版本的几个。
       - name: Vulnerability check
         if: matrix.shard == 'rest'
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: sh scripts/vulncheck.sh
 
   build:
     runs-on: ubuntu-latest

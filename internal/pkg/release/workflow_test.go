@@ -144,3 +144,58 @@ func TestReleaseWorkflow(t *testing.T) {
 		t.Errorf("make_latest：%q", with["make_latest"])
 	}
 }
+
+// scripts/vulncheck.sh：代码会调用到的漏洞都算失败，只放过 ALLOW 里「编号 模块」完全对得上、而且还没有修复版本的；
+// 只在依赖里、调用不到的不算。用假的 govulncheck（GOVULNCHECK）给出 JSON。
+func TestVulncheckScript(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("没有 sh")
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("没有 jq")
+	}
+	// called 是会被调用到的一项（trace[0] 有 function），imported 是只在依赖里的一项。
+	called := func(id, module, fixed string) string {
+		return `{"finding":{"osv":"` + id + `","fixed_version":"` + fixed + `","trace":[{"module":"` + module + `","package":"p","function":"F"}]}}`
+	}
+	imported := func(id, module string) string {
+		return `{"finding":{"osv":"` + id + `","trace":[{"module":"` + module + `","package":"p"}]}}`
+	}
+	cases := []struct {
+		name     string
+		findings []string
+		ok       bool
+	}{
+		{"没有漏洞", nil, true},
+		{"只有放过的几项", []string{called("GO-2026-6810", "github.com/go-jose/go-jose/v3", ""), called("GO-2026-6813", "github.com/go-jose/go-jose/v3", "")}, true},
+		{"调用不到的不算", []string{imported("GO-2026-9999", "example.com/m")}, true},
+		{"别的漏洞", []string{called("GO-2026-6810", "github.com/go-jose/go-jose/v3", ""), called("GO-2026-7052", "golang.org/x/net", "v0.64.0")}, false},
+		{"同一编号在别的模块", []string{called("GO-2026-6810", "github.com/go-jose/go-jose/v4", "v4.1.6")}, false},
+		{"放过的一项有了修复版本", []string{called("GO-2026-6811", "github.com/go-jose/go-jose/v3", "v3.0.6")}, false},
+		{"标准库", []string{called("GO-2026-7049", "stdlib", "go1.26.12")}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			json := strings.Join(append([]string{`{"config":{}}`}, c.findings...), "\n") + "\n"
+			os.WriteFile(dir+"/out.json", []byte(json), 0o644)
+			// -format json 时打印 JSON、返回 0（和 govulncheck 一样）；失败时脚本再不带 -format 跑一次打印详情。
+			os.WriteFile(dir+"/fake", []byte("#!/bin/sh\n[ \"$1\" = -format ] && cat \""+dir+"/out.json\"\nexit 0\n"), 0o755)
+			cmd := exec.Command(sh, "../../../scripts/vulncheck.sh")
+			cmd.Env = append(os.Environ(), "GOVULNCHECK="+dir+"/fake")
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != c.ok {
+				t.Fatalf("应%s：%v\n%s", map[bool]string{true: "通过", false: "失败"}[c.ok], err, out)
+			}
+		})
+	}
+	// govulncheck 本身运行出错时失败，不能当作没有漏洞。
+	dir := t.TempDir()
+	os.WriteFile(dir+"/fake", []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	cmd := exec.Command(sh, "../../../scripts/vulncheck.sh")
+	cmd.Env = append(os.Environ(), "GOVULNCHECK="+dir+"/fake")
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("govulncheck 出错时应失败：%s", out)
+	}
+}

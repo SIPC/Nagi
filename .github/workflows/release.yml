@@ -108,7 +108,7 @@ jobs:
 
       # 不恢复缓存：缓存是别的任务写的，被改过的模块源码可能让检查假通过。
       - name: Vulnerability check
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: sh scripts/vulncheck.sh
 
   build:
     runs-on: ubuntu-latest
