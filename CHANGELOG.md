@@ -12,6 +12,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 ### 修复
 
+- 修复已知漏洞，提升安全性。
 - 修复容器较多的节点查看 1 小时、24 小时等较长时间范围的监控图表时超时的问题；节点不再记录容器虚拟网卡的流量，容器的流量仍在容器的监控中。
 
 ### 升级说明

@@ -12,6 +12,7 @@ curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | su
 
 ### Fixes
 
+- Fixed known vulnerabilities and improved security.
 - Fixed charts timing out for 1-hour, 24-hour and longer ranges on nodes with many containers. Nodes no longer record traffic of containers' virtual network interfaces; container traffic is still in each container's monitoring.
 
 ### Upgrade notes
