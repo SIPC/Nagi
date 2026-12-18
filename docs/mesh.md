@@ -328,7 +328,6 @@ mesh 上的每个请求都由 WireGuard 认证了来源，伪造不了发起方�
 | 其他节点 | 调用只给面板的接口（卷文件、节点文件），调用方不是任何面板 | `agent/meshservice.go` 的 `authorizePanel` | `meshservice:<方法>` |
 | 其他节点 | 连接无权访问的项目，或者连接容器没有开放的端口（TCP） | `agent/intranet.go` | `intranet:connect` |
 | 其他节点 | 同步不属于它的副本 | `agent/replica.go` 的 `authorizeReplica` | `replica:sync` |
-| 面板 | 代发告警超过频率上限 | `nodes.panelService.RelayAlert` | `relay_alert_limit` |
 
 - **上报**：节点把拒绝记下来（调用方公钥、方法、项目、容器、端口、时间，`agent/violations.go`），每 10 秒一批，经控制连接调用 `PanelService.ReportViolations` 告诉所有连着的面板。每 10 分钟最多上报 200 条，超出的只计数。上报的节点也可能被攻破，拿上报诬陷别的节点或者刷屏，所以面板把**上报的节点**记为审计记录的操作者（类别 `security`，动作 `violation`，`actor_type = node`），被指控的一方记在对象里（`target_type = node`，没登记的公钥写成 `mesh:<公钥>`）和详情的 `offender`、`offender_id` 里。每个上报的节点 10 分钟内最多记 200 条，超出的只计数；方法、项目、容器截到 64 个字符。
 - **排除正常情况**：项目放行刚撤销的 2 分钟内（断开项目连接、移除节点），已有连接的重连不算：节点在代理计划换掉时记下被撤销放行的调用方。放行刚改过时（新连接了项目、容器换了节点、副本换了源节点），各节点拿到新配置有先有后，先拿到的一方发起的请求会被还没拿到的一方拒绝：所以记下的越权先等 30 秒，按那时的配置再查一次，已经允许了就不报（`violations.addCheck`）。被移除、还在保留期里的面板调用只给面板的接口也不算。
