@@ -8,6 +8,12 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.4
+
+### Fixes
+
+- Fixed the panel recording a node as violating its permissions, and warning that it might be compromised, when the node retried alerts while an alert channel kept failing.
+
 ## v0.38.0-pre.3
 
 ### Fixes

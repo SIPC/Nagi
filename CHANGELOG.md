@@ -8,6 +8,12 @@
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.4
+
+### 修复
+
+- 修复告警渠道持续发送失败时，节点补发告警被面板记为「上报节点越权」并提示疑似被攻破的问题。
+
 ## v0.38.0-pre.3
 
 ### 修复
