@@ -283,8 +283,8 @@ func (p *panelService) RelayAlert(ctx context.Context, req *nagiv1.RelayAlertReq
 	if req.GetAlert() == nil {
 		return nil, status.Error(codes.InvalidArgument, "缺少告警")
 	}
+	// 超限只拒绝，不算越权：渠道持续发不出去时，正常节点每 30 秒补发一次队列，也会超限。
 	if !p.r.allowRelay(p.conn.NodeID) {
-		p.r.PanelViolation(ctx, p.conn, "relay_alert_limit", "")
 		return nil, status.Error(codes.ResourceExhausted, "代发的告警过多，请稍后重试")
 	}
 	a := req.GetAlert()

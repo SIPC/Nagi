@@ -398,7 +398,7 @@ func (r *Registry) recordPanelViolation(ctx context.Context, nodeID, name, metho
 		ActorName: name, Via: audit.ViaNode, Params: string(params), Result: audit.ResultDenied})
 }
 
-// PanelViolation 记一条面板自己发现的越权（伪造面板指纹、乱报地址超限、代发告警超限等），标为「面板发现」。
+// PanelViolation 记一条面板自己发现的越权（上报不属于它的容器等），标为「面板发现」。
 // 节点能让面板不停地发现同一种越权（例如每次上报都带上一批不属于它的容器），所以审计和告警一样合并：
 // 同一个节点的同一种越权 10 分钟内只马上记第一条，之后的只计数，到 10 分钟时补一条汇总（suppressed 是没记的条数）。
 func (r *Registry) PanelViolation(ctx context.Context, c *Conn, method, detail string) {
