@@ -48,6 +48,44 @@ func write(t *testing.T, p, content string) {
 	}
 }
 
+func TestMountedUploadChecksSpaceBeforeTruncation(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	target := filepath.Join(dir, "mounted")
+	old := strings.Repeat("a", MaxEdit+1)
+	write(t, target, old)
+	write(t, filepath.Join(dir, "upload"), "replacement")
+	src, err := root.Open("upload")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	checks := 0
+	check := func(path string, size int64) error {
+		checks++
+		if b, err := os.ReadFile(target); err != nil || string(b) != old || path != target || size != 11 {
+			t.Fatalf("unexpected preflight: %s, %d bytes, old size %d: %v", path, size, len(b), err)
+		}
+		if checks != 2 {
+			return status.Error(codes.ResourceExhausted, "low space")
+		}
+		return nil
+	}
+	if started, err := overwriteMounted(root, "mounted", src, check); started || code(err) != codes.ResourceExhausted {
+		t.Fatalf("low space: started=%t, err=%v", started, err)
+	}
+	if started, err := overwriteMounted(root, "mounted", src, check); !started || err != nil {
+		t.Fatalf("retry: started=%t, err=%v", started, err)
+	}
+	if b, err := os.ReadFile(target); err != nil || string(b) != "replacement" || checks != 2 {
+		t.Fatalf("got %d bytes, %d checks: %v", len(b), checks, err)
+	}
+}
+
 func TestAccess(t *testing.T) {
 	s, dir := newService(t)
 	cases := map[string]string{

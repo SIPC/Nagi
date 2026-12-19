@@ -533,13 +533,20 @@ func writeAt(root *os.Root, base string, r io.Reader, mode fs.FileMode, uid, gid
 		return false, fsErr(err)
 	}
 	defer src.Close()
-	target := filepath.Join(root.Name(), base)
 	if upload {
+		return overwriteMounted(root, base, src, metrics.CheckBulk)
+	}
+	return overwriteMounted(root, base, src, nil)
+}
+
+// 单文件挂载不能改名替换。截断前一次检查整个上传，截断后不能再因预留空间策略中断写入。
+func overwriteMounted(root *os.Root, base string, src *os.File, check func(string, int64) error) (bool, error) {
+	if check != nil {
 		info, err := src.Stat()
 		if err != nil {
 			return false, fsErr(err)
 		}
-		if err := metrics.CheckBulk(target, info.Size()); err != nil {
+		if err := check(filepath.Join(root.Name(), base), info.Size()); err != nil {
 			return false, fsErr(err)
 		}
 	}
@@ -547,11 +554,7 @@ func writeAt(root *os.Root, base string, r io.Reader, mode fs.FileMode, uid, gid
 	if err != nil {
 		return false, fsErr(err)
 	}
-	dstFile = dst
-	if upload {
-		dstFile = (&metrics.DiskGuard{Dir: target, Bulk: true}).Writer(dst)
-	}
-	_, err = io.Copy(dstFile, src)
+	_, err = io.Copy(dst, src)
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}
