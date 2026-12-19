@@ -14,6 +14,7 @@ This is a prerelease. Upgrade the panel and nodes together. Older nodes lack det
 
 ### Disk management
 
+- The panel makes fewer database queries to acknowledge new batches of log copies faster. It still checks individual records when a batch overlaps stored or previously deleted records.
 - The node's Disk tab shows space used by containers, volumes, snapshots, replicas, Docker, logs and metrics. Nagi never deletes leftover directories automatically. After checking usage and backups, an administrator must enter the full path. The node rechecks the directory's identity and whether it is in use.
 - Disk alerts now default to 75% usage and recover below 70%. When space runs low, nodes restrict uploads and image pulls and pause ordinary log and metric writes. History may have gaps. New log stores size their budget automatically. Existing stores without an explicit budget keep 5 GiB.
 - Snapshot budgets are off by default. When enabled, each container gets its own budget. Budget cleanup keeps pinned snapshots and the three newest scheduled snapshots. Rollbacks protect the target snapshot. Restores estimate space conservatively using logical file sizes and available inodes before stopping containers. An interrupted restore cannot undo all file replacements as a batch.

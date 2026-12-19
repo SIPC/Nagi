@@ -343,4 +343,17 @@ func TestRecentCopyReceiptsStayFastWithManyTombstones(t *testing.T) {
 	if got != 1280 || next != 2*n+1280 {
 		t.Fatalf("copies: %d next %d", got, next)
 	}
+	// Both ends are new but the middle sequence was deleted. Neither a
+	// fresh endpoint nor the absence of live records proves the batch is new.
+	batch := logstore.CopyBatch{Source: "disk", Category: logstore.Container, Through: 4}
+	for _, seq := range []int64{2, 3, 4} {
+		batch.Events = append(batch.Events, logstore.Event{Seq: seq, Source: "disk", Time: at, Received: at, Category: logstore.Container, Kind: "stdout", Data: fmt.Sprint(seq)})
+	}
+	if err := c.Merge(ctx, "node", batch); err != nil {
+		t.Fatal(err)
+	}
+	page, _, err := c.Read(ctx, "node", "disk", logstore.Filter{Category: logstore.Container, Limit: 2})
+	if err != nil || len(page.Events) != 2 || page.Events[0].Seq != 2 || page.Events[1].Seq != 4 {
+		t.Fatalf("overlapping deletion: %+v %v", page.Events, err)
+	}
 }

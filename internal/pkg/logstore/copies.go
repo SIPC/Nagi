@@ -334,6 +334,18 @@ func (c *Copies) receive(ctx context.Context, node string, b CopyBatch, fromPane
 			return err
 		}
 		defer tx.Rollback()
+		// Entries are strictly increasing. For a fresh range, two index probes
+		// replace both lookups per record. A gap or overlap is never evidence
+		// that a particular record exists: check each one if either probe hits.
+		var overlap bool
+		if len(entries) > 0 {
+			first := entries[0].e.Seq
+			if err := tx.QueryRowContext(ctx, deletedQuery+` OR EXISTS(
+				SELECT 1 FROM copy_origins WHERE node=? AND origin=? AND remote_seq BETWEEN ? AND ?)`,
+				node, b.Source, b.Category, last, first, node, b.Source, first, last).Scan(&overlap); err != nil {
+				return err
+			}
+		}
 		// Reuse each statement for the bounded batch instead of parsing the
 		// same SQL up to 256 times while holding the receipt transaction.
 		findEvent, err := tx.PrepareContext(ctx, `SELECT e.time_ns,e.category,e.kind,e.project,e.object,e.data FROM log_events e JOIN copy_origins o ON o.local_seq=e.seq WHERE o.node=? AND o.origin=? AND o.remote_seq=?`)
@@ -359,18 +371,20 @@ func (c *Copies) receive(ctx context.Context, node string, b CopyBatch, fromPane
 		now := time.Now().UTC().UnixNano()
 		for _, v := range entries {
 			e := v.e
-			var at int64
-			var category, kind, project, object string
-			var data []byte
-			err := findEvent.QueryRowContext(ctx, node, b.Source, e.Seq).Scan(&at, &category, &kind, &project, &object, &data)
-			if err == nil {
-				if at != e.Time.UnixNano() || category != e.Category || kind != clipText(e.Kind, 200) || project != clipText(e.Project, 200) || object != clipText(e.Object, 1000) || !bytes.Equal(data, v.data) {
-					return ErrCopyConflict
+			if overlap {
+				var at int64
+				var category, kind, project, object string
+				var data []byte
+				err := findEvent.QueryRowContext(ctx, node, b.Source, e.Seq).Scan(&at, &category, &kind, &project, &object, &data)
+				if err == nil {
+					if at != e.Time.UnixNano() || category != e.Category || kind != clipText(e.Kind, 200) || project != clipText(e.Project, 200) || object != clipText(e.Object, 1000) || !bytes.Equal(data, v.data) {
+						return ErrCopyConflict
+					}
+					continue
 				}
-				continue
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
+				if !errors.Is(err, sql.ErrNoRows) {
+					return err
+				}
 			}
 			received := now
 			if fromPanel {
@@ -384,12 +398,14 @@ func (c *Copies) receive(ctx context.Context, node string, b CopyBatch, fromPane
 			}
 			// A node may reconnect behind a peer-recovered record that this
 			// panel has since pruned. Neither upload path may resurrect it.
-			var deleted bool
-			if err := findDeleted.QueryRowContext(ctx, node, b.Source, b.Category, e.Seq, e.Seq).Scan(&deleted); err != nil {
-				return err
-			}
-			if deleted {
-				continue
+			if overlap {
+				var deleted bool
+				if err := findDeleted.QueryRowContext(ctx, node, b.Source, b.Category, e.Seq, e.Seq).Scan(&deleted); err != nil {
+					return err
+				}
+				if deleted {
+					continue
+				}
 			}
 			res, err := insertEvent.ExecContext(ctx, e.Time.UnixNano(), received, e.Category, p, clipText(e.Kind, 200), clipText(e.Project, 200), clipText(e.Object, 1000), v.data)
 			if err != nil {
