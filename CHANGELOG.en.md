@@ -8,6 +8,21 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.5
+
+This is a prerelease. Upgrade the panel and nodes together. Older nodes lack detailed storage scans, leftover directory checks, snapshot budgets and the new disk safeguards.
+
+### Disk management
+
+- The node's Disk tab shows space used by containers, volumes, snapshots, replicas, Docker, logs and metrics. Nagi never deletes leftover directories automatically. After checking usage and backups, an administrator must enter the full path. The node rechecks the directory's identity and whether it is in use.
+- Disk alerts now default to 75% usage and recover below 70%. When space runs low, nodes restrict uploads and image pulls and pause ordinary log and metric writes. History may have gaps. New log stores size their budget automatically. Existing stores without an explicit budget keep 5 GiB.
+- Snapshot budgets are off by default. When enabled, each container gets its own budget. Budget cleanup keeps pinned snapshots and the three newest scheduled snapshots. Rollbacks protect the target snapshot. Restores estimate space conservatively using logical file sizes and available inodes before stopping containers. An interrupted restore cannot undo all file replacements as a batch.
+
+### Before downgrading
+
+- Nodes query old and new metric tables together without rewriting existing points. Older nodes cannot query or expire points in the new tables until upgraded again.
+- Older versions accept only integers from 5 to 10 for `capacity_gib`. If set to zero, a fraction or a value below 5, remove the setting or choose a compatible integer first.
+
 ## v0.38.0-pre.4
 
 ### Fixes
