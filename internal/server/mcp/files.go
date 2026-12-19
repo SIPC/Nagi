@@ -25,7 +25,7 @@ import (
 
 const (
 	readLimit  = 256 << 10
-	writeLimit = 1 << 20
+	writeLimit = 5 << 20
 )
 
 type FileArg struct {
@@ -189,7 +189,7 @@ func isText(b []byte) bool { return utf8.Valid(b) && !bytes.ContainsRune(b, 0) }
 type ReadFileArgs struct {
 	FileArg
 	// 二进制文件用 base64 返回（和网页的下载一样不改内容）。
-	Encoding string `json:"encoding,omitempty" jsonschema:"text (default), base64 for binary files, or sha256 for just the digest up to 50 MiB"`
+	Encoding string `json:"encoding,omitempty" jsonschema:"text (default), base64 for binary files, or sha256 for just the digest up to 100 MiB"`
 }
 
 func toolReadFile(c *call, in ReadFileArgs) (any, error) {
@@ -226,19 +226,15 @@ func toolReadFile(c *call, in ReadFileArgs) (any, error) {
 
 type WriteFileArgs struct {
 	FileArg
-	Content        string  `json:"content,omitempty" jsonschema:"the whole new text content (at most 1 MB)"`
-	ContentBase64  string  `json:"content_base64,omitempty" jsonschema:"instead of content: the whole new content as base64, for binary files (at most 1 MB decoded)"`
-	UploadSHA256   *string `json:"upload_sha256,omitempty" jsonschema:"instead of inline content: SHA-256 hex of the new file to request a one-time binary PUT (up to 50 MiB); nothing is written until PUT succeeds"`
-	ExpectedSHA256 string  `json:"expected_sha256,omitempty" jsonschema:"required when the file exists: the sha256 from read_file, so a file changed in between is not overwritten"`
+	Content        string `json:"content,omitempty" jsonschema:"the whole new text content (at most 5 MiB UTF-8)"`
+	ContentBase64  string `json:"content_base64,omitempty" jsonschema:"instead of content: the whole new content as base64, for binary files (at most 5 MiB decoded)"`
+	ExpectedSHA256 string `json:"expected_sha256,omitempty" jsonschema:"required when the file exists: the sha256 from read_file, so a file changed in between is not overwritten"`
 }
 
 func toolWriteFile(c *call, in WriteFileArgs) (any, error) {
 	ref, err := c.fileRef(in.FileArg)
 	if err != nil {
 		return nil, err
-	}
-	if in.UploadSHA256 != nil {
-		return c.prepareUpload(ref, in)
 	}
 	content, err := writeContent(in.Content, in.ContentBase64)
 	if err != nil {
@@ -259,7 +255,7 @@ func (c *call) writeFile(ref *nagiv1.VolumeFileRef, content io.Reader, expected,
 		}
 		cur, err := c.fileDigest(ref)
 		if errors.Is(err, api.ErrFileTooLarge) {
-			return nil, errors.New("the existing file is larger than 50 MiB and cannot be overwritten here")
+			return nil, errors.New("the existing file is larger than 100 MiB and cannot be overwritten here")
 		} else if err != nil {
 			return nil, err
 		}

@@ -64,7 +64,7 @@ func TestSendVolumeFile(t *testing.T) {
 		}
 		return sendVolumeFile(stream, &nagiv1.VolumeUploadChunk{Ref: &nagiv1.VolumeFileRef{Path: "a.bin"}, CreateOnly: true}, r)
 	}
-	data := make([]byte, 50<<20)
+	data := make([]byte, 100<<20)
 	data[0], data[len(data)-1] = 1, 2
 	if err := send(bytes.NewReader(data)); err != nil {
 		t.Fatal(err)

@@ -17,6 +17,8 @@ import (
 // 所以和 node_exec 一样：只有管理员、令牌勾了「节点终端」才有（令牌做不了高权限确认，生成令牌时确认过，见
 // auth.User.ElevatedFor）；修改每次都先预览，用户同意后带确认码执行（新建目录除外）。节点在本地关闭了节点访问时节点拒绝。
 
+const nodeWriteLimit = 1 << 20
+
 func init() {
 	ln := nagiv1connect.NodeServiceListNodesProcedure
 	node := func(t tool) tool {
@@ -258,8 +260,8 @@ func toolWriteNodeFile(c *call, in WriteNodeFileArgs) (any, error) {
 		return nil, err
 	}
 	content := []byte(in.Content)
-	if len(content) > writeLimit {
-		return nil, fmt.Errorf("content is larger than %d KB", writeLimit>>10)
+	if len(content) > nodeWriteLimit {
+		return nil, fmt.Errorf("content is larger than %d KB", nodeWriteLimit>>10)
 	}
 	if !isText(content) {
 		return nil, errors.New("only text content can be written to node files")

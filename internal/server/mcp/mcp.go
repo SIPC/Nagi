@@ -59,7 +59,7 @@ type handler struct {
 	o       Options
 	clients clients
 	schemas *mcp.SchemaCache
-	http    *mcp.StreamableHTTPHandler
+	http    http.Handler
 
 	mu      sync.Mutex
 	calls   map[int64][]callStamp
@@ -94,7 +94,7 @@ func Mount(mux *http.ServeMux, o Options) {
 		account:  nagiv1connect.NewAuthServiceClient(hc, base),
 		alerts:   nagiv1connect.NewAlertServiceClient(hc, base),
 	}
-	h.http = mcp.NewStreamableHTTPHandler(h.server, &mcp.StreamableHTTPOptions{
+	opts := mcp.StreamableHTTPOptions{
 		Logger: o.Log,
 		// 不保存会话：每个请求单独处理。面板更新、重启以后客户端拿着旧会话来也能接着用，内存里也不会攒下不再用的会话。
 		// 部署这类工具的进度通知在请求的响应流里发，不受影响。
@@ -102,7 +102,11 @@ func Mount(mux *http.ServeMux, o Options) {
 		// SDK 默认拒绝「从本机地址进来、Host 不是 localhost」的请求（防 DNS 重绑定）。面板绑定域名时请求都由本机的
 		// Caddy 转发，正是这种情况。/mcp 只认请求头里的令牌，浏览器不会自动带上，DNS 重绑定拿不到权限，所以关掉。
 		DisableLocalhostProtection: true,
-	})
+	}
+	regular := mcp.NewStreamableHTTPHandler(h.server, &opts)
+	writeOpts := opts
+	writeOpts.MaxRequestBodyBytes = maxWriteRequest
+	h.http = h.watchDenied(regular, mcp.NewStreamableHTTPHandler(h.server, &writeOpts))
 	mux.Handle("/mcp", h)
 	o.OAuth.Mount(mux)
 }
@@ -143,7 +147,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPut {
 		h.upload(rec, r)
 	} else {
-		mw(h.watchDenied(h.http)).ServeHTTP(rec, r)
+		mw(h.http).ServeHTTP(rec, r)
 	}
 	// 被拒绝的请求记一条，排查客户端连不上时看面板日志就知道原因。没带令牌的 401 是 OAuth 发现流程的第一步，不记。
 	if rec.status >= 400 && rec.status != http.StatusUnauthorized {

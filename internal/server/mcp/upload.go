@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	uploadLimit = 50 << 20
+	uploadLimit = 100 << 20
 	uploadTTL   = 5 * time.Minute
 )
 
@@ -29,14 +29,21 @@ type pendingUpload struct {
 	expires                  time.Time
 }
 
-func (c *call) prepareUpload(ref *nagiv1.VolumeFileRef, in WriteFileArgs) (any, error) {
-	if in.Content != "" || in.ContentBase64 != "" {
-		return nil, errors.New("upload_sha256 cannot be combined with content or content_base64")
+type UploadFileArgs struct {
+	FileArg
+	UploadSHA256   string `json:"upload_sha256" jsonschema:"SHA-256 hex of the new file to upload (up to 100 MiB)"`
+	ExpectedSHA256 string `json:"expected_sha256,omitempty" jsonschema:"required to overwrite: SHA-256 of the existing file from read_file with encoding sha256"`
+}
+
+func toolUploadFile(c *call, in UploadFileArgs) (any, error) {
+	ref, err := c.fileRef(in.FileArg)
+	if err != nil {
+		return nil, err
 	}
 	if len(ref.GetPath()) > 4096 || len(ref.GetVolume()) > 255 {
 		return nil, errors.New("volume or path too long")
 	}
-	if !directdl.ValidSHA256(*in.UploadSHA256) || in.ExpectedSHA256 != "" && !directdl.ValidSHA256(in.ExpectedSHA256) {
+	if !directdl.ValidSHA256(in.UploadSHA256) || in.ExpectedSHA256 != "" && !directdl.ValidSHA256(in.ExpectedSHA256) {
 		return nil, errors.New("expected a 64-digit hexadecimal SHA-256")
 	}
 	if c.req == nil || c.req.Extra == nil || c.req.Extra.TokenInfo == nil {
@@ -50,7 +57,7 @@ func (c *call) prepareUpload(ref *nagiv1.VolumeFileRef, in WriteFileArgs) (any, 
 	ticket := auth.NewSecret()
 	key := auth.HashToken(ticket)
 	h := c.h
-	h.uploads.Store(key, pendingUpload{ref, tokenHash, in.ExpectedSHA256, *in.UploadSHA256, time.Now().Add(uploadTTL)})
+	h.uploads.Store(key, pendingUpload{ref, tokenHash, in.ExpectedSHA256, in.UploadSHA256, time.Now().Add(uploadTTL)})
 	time.AfterFunc(uploadTTL, func() { h.uploads.Delete(key) })
 	return map[string]any{"method": "PUT", "url": extra["endpoint"], "upload_token": ticket, "max_bytes": uploadLimit, "expires_in_seconds": int(uploadTTL.Seconds()),
 		"next": "No file written yet. PUT the raw file to url with Authorization: Bearer <upload_token>. One use only; keep the token private. Check the HTTP response for success."}, nil
@@ -69,7 +76,7 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "access token no longer valid", http.StatusUnauthorized)
 		return
 	}
-	t := writeFileTool
+	t := uploadFileTool
 	if !t.allowedFor(u, h.o.Standby) {
 		h.recordDenied(r.Context(), u, t.name, "file upload no longer allowed")
 		http.Error(w, "file upload no longer allowed", http.StatusForbidden)
@@ -92,7 +99,7 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
 		h.record(ctx, u, t, args, audit.ResultFailed, notes.Mark(err), 0, time.Since(start), col)
 		var large *http.MaxBytesError
 		if errors.As(err, &large) {
-			http.Error(w, "file exceeds 50 MiB", http.StatusRequestEntityTooLarge)
+			http.Error(w, "file exceeds 100 MiB", http.StatusRequestEntityTooLarge)
 		} else {
 			http.Error(w, toolError(err).Error(), http.StatusBadRequest)
 		}

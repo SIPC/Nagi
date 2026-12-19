@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -75,18 +76,24 @@ func TestBinaryUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 两种工具分别计每分钟调用次数，避免测试触发限流。
+	inline := auth.NewSecret()
+	inlineID, err := q.InsertAccessToken(ctx, store.AccessToken{UserID: 1, Name: "inline", Source: auth.TokenSourcePersonal, TokenHash: auth.HashToken(inline), AllowExec: true, AllowWrite: true, CreatedAt: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mux := http.NewServeMux()
 	mux.Handle(nagiv1connect.NewProjectServiceHandler(&uploadProjects{m: m}))
 	files := FileAccess{
 		Read: func(ctx context.Context, ref *nagiv1.VolumeFileRef, limit int64, dst io.Writer) error {
-			if limit != 50<<20 {
+			if limit != 100<<20 {
 				return fmt.Errorf("unexpected digest limit %d", limit)
 			}
 			return m.ReadVolumeFile(ctx, ref, func(chunk *nagiv1.VolumeFileChunk) error { _, err := dst.Write(chunk.GetData()); return err })
 		},
 		Write: func(ctx context.Context, ref *nagiv1.VolumeFileRef, data io.Reader, expected string, create bool) error {
-			if auth.CurrentUser(ctx).TokenID != id {
+			if token := auth.CurrentUser(ctx).TokenID; token != id && token != inlineID {
 				return fmt.Errorf("missing upload identity")
 			}
 			_, err := m.UploadVolumeFile(ctx, ref, data, project.UploadCheck{ExpectedSHA256: expected, CreateOnly: create}, func() error { return nil })
@@ -120,31 +127,54 @@ func TestBinaryUpload(t *testing.T) {
 		}
 		return string(b)
 	}
+	for _, field := range []string{"content", "content_base64"} {
+		data := bytes.Repeat([]byte{'\n'}, 5<<20)
+		value := string(data)
+		if field == "content_base64" {
+			data[0] = 0xff
+			value = base64.StdEncoding.EncodeToString(data)
+		}
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_file","arguments":{"project":"shop","container":"web","volume":".data","path":%q,%q:%q}}}`, field, field, value)
+		res := request("POST", inline, strings.NewReader(body), 200)
+		if !strings.Contains(res, digest(data)) {
+			t.Fatalf("%s: %.300s", field, res)
+		}
+		if got, err := os.ReadFile(filepath.Join(dir, "data", field)); err != nil || !bytes.Equal(got, data) {
+			t.Fatalf("%s: %v", field, err)
+		}
+	}
+	padding := strings.Repeat(" ", 4<<20)
+	request("POST", inline, strings.NewReader(`{"jsonrpc":"2.0","id":4,"method":"tools/list"}`+padding), 413)
+	request("POST", inline, strings.NewReader(`[{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"write_file"}}]`+padding), 413)
 	issue := func(sum, old string) string {
 		t.Helper()
-		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_file","arguments":{"project":"shop","container":"web","volume":".data","path":"release.bin","upload_sha256":%q,"expected_sha256":%q}}}`, sum, old)
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"upload_file","arguments":{"project":"shop","container":"web","volume":".data","path":"release.bin","upload_sha256":%q,"expected_sha256":%q}}}`, sum, old)
 		res := request("POST", secret, strings.NewReader(body), 200)
 		_, line, _ := strings.Cut(res, "data: ")
 		var rpc struct {
 			Result struct{ Content []struct{ Text string } }
 		}
 		var result struct {
-			Token string `json:"upload_token"`
-			URL   string
+			Token    string `json:"upload_token"`
+			MaxBytes int    `json:"max_bytes"`
+			URL      string
 		}
 		if json.Unmarshal([]byte(line), &rpc) != nil || len(rpc.Result.Content) != 1 || json.Unmarshal([]byte(rpc.Result.Content[0].Text), &result) != nil || result.Token == "" || result.URL != "https://"+strings.TrimPrefix(srv.URL, "http://")+"/mcp" {
 			t.Fatalf("issue: %s", res)
 		}
+		if result.MaxBytes != 104857600 {
+			t.Fatalf("max_bytes = %d", result.MaxBytes)
+		}
 		return result.Token
 	}
-	data := bytes.Repeat([]byte{0xff, 0, 1, 2}, (50<<20)/4)
+	data := bytes.Repeat([]byte{0xff, 0, 1, 2}, (100<<20)/4+1)[:100<<20]
 	sum := digest(data)
 	key := issue(sum, "")
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatal("issuing ticket wrote the file")
 	}
 	res := request("PUT", key, bytes.NewReader(data), 200)
-	if !strings.Contains(res, sum) || !strings.Contains(res, `"size_bytes":52428800`) {
+	if !strings.Contains(res, sum) || !strings.Contains(res, `"size_bytes":104857600`) {
 		t.Fatal(res)
 	}
 	request("PUT", key, nil, 401)
@@ -177,6 +207,9 @@ func TestBinaryUpload(t *testing.T) {
 			t.Fatal("upload leaked to audit")
 		}
 		if e.Result == audit.ResultFailed {
+			if e.Action != "mcp:upload_file" {
+				t.Fatalf("upload audit: %s", e.Action)
+			}
 			failed++
 		}
 	}
