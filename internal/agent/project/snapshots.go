@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/SIPC/nagi/internal/agent/compose"
+	"github.com/SIPC/nagi/internal/agent/fileops"
 	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/agent/snapshot"
 	"github.com/SIPC/nagi/internal/agent/store/nodestore"
@@ -43,11 +44,13 @@ var snapshotIgnore = []string{"/data/.checkout/", "/data/.restore/"}
 
 func (m *Manager) openRepo(ctx context.Context, s *nagiv1.ContainerSpec) (*snapshot.Repo, error) {
 	id := uid(s.GetProjectId(), s.GetName())
-	rep, err := snapshot.Open(ctx, id, containerPaths{root: s.GetDir()}.backupsDir(), s.GetBackupPassword(), filepath.Join(m.stateDir, id))
+	dir := containerPaths{root: s.GetDir()}.backupsDir()
+	rep, err := snapshot.Open(ctx, id, dir, s.GetBackupPassword(), filepath.Join(m.stateDir, id))
 	if err != nil {
 		return nil, err
 	}
 	rep.Limit = int(spec.SnapshotLimit(s.GetSnapshotLimit()))
+	rep.CheckWrite = (&metrics.DiskGuard{Dir: dir}).Check
 	return rep, nil
 }
 
@@ -135,6 +138,9 @@ func (m *Manager) takeSnapshot(ctx context.Context, projectID, container string,
 	}
 	if c.Spec.GetVersion() == 0 {
 		return "", invalid("容器 %s 还没有部署过", container)
+	}
+	if err := metrics.CheckDisk(containerPaths{root: c.Spec.GetDir()}.backupsDir(), 0); err != nil {
+		return "", err
 	}
 	rep, err := m.openRepo(ctx, c.Spec)
 	if err != nil {
@@ -286,7 +292,7 @@ func (m *Manager) ReclaimSpace(ctx context.Context, projectID, container string)
 		return 0, err
 	}
 	dir := containerPaths{root: c.Spec.GetDir()}.backupsDir()
-	before := dirSize(dir)
+	before, beforeErr := dirSize(ctx, dir, 0)
 	rep, err := m.openRepo(ctx, c.Spec)
 	if err != nil {
 		return 0, err
@@ -300,34 +306,59 @@ func (m *Manager) ReclaimSpace(ctx context.Context, projectID, container string)
 	_ = m.nodeQ.SetContainerMaintenanceTime(ctx, nodestore.SetContainerMaintenanceTimeParams{
 		LastMaintenance: time.Now().Unix(), ProjectID: projectID, Name: container,
 	})
-	freed = max(before-dirSize(dir), 0)
+	if beforeErr == nil {
+		if after, err := dirSize(ctx, dir, 0); err == nil {
+			freed = max(before-after, 0)
+		}
+	}
 	if err := rep.Verify(ctx); err != nil {
 		return freed, fmt.Errorf("清理后检查快照：%w", err)
 	}
 	return freed, nil
 }
 
-// dirSize 是目录里文件的总大小。
-func dirSize(dir string) int64 {
+// 预算预检只需确认仓库超过阈值，不必数完整个目录。
+func dirSize(ctx context.Context, dir string, threshold int64) (int64, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
 	var n int64
-	filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			if info, err := d.Info(); err == nil {
-				n += info.Size()
+	err = fileops.Scan(ctx, root, 200_000, func(_ string, d fs.DirEntry) error {
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			n += info.Size()
+			if threshold > 0 && n > threshold {
+				return fs.SkipAll
 			}
 		}
 		return nil
 	})
-	return n
+	return n, err
 }
 
 // maintain 运行快照仓库维护，回收过期快照和失败的快照留下的空间。每个容器每天一次，不依赖快照成功。
 func (m *Manager) maintain(ctx context.Context, s *nagiv1.ContainerSpec) (err error) {
-	_, finish := m.taskLog("maintain", s.GetProjectId(), s.GetName(), nil)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	log, finish := m.taskLog("maintain", s.GetProjectId(), s.GetName(), func(string) {})
 	defer func() { finish(err) }()
 	l := m.lock(s.GetProjectId(), s.GetName())
 	l.Lock()
 	defer l.Unlock()
+	c, err := m.Get(ctx, s.GetProjectId(), s.GetName())
+	if err != nil {
+		return err
+	}
+	if c.Spec.GetVersion() == 0 || time.Since(c.LastMaintain) < maintainGap {
+		return nil
+	}
+	s = c.Spec
 	rep, err := m.openRepo(ctx, s)
 	if err != nil {
 		return err
@@ -335,6 +366,28 @@ func (m *Manager) maintain(ctx context.Context, s *nagiv1.ContainerSpec) (err er
 	defer rep.Close(ctx)
 	if err := rep.Maintain(ctx, false); err != nil {
 		return err
+	}
+	// 仓库文件总大小是上界。没超过时不用遍历快照树。
+	if budget := int64(s.GetSnapshotBudgetMib()) << 20; budget > 0 {
+		check, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		n, err := dirSize(check, containerPaths{root: s.GetDir()}.backupsDir(), budget)
+		var id string
+		if err == nil && n > budget {
+			select {
+			case m.budgetScan <- struct{}{}:
+				id, err = rep.TrimScheduled(check, budget)
+				<-m.budgetScan
+			default:
+				log("快照容量统计繁忙，留到下次维护")
+			}
+		}
+		if err != nil {
+			// 常规维护已经成功，不因预算统计超限每小时重跑完整维护。
+			log(fmt.Sprintf("检查快照容量预算失败：%v", err))
+		} else if id != "" {
+			log(fmt.Sprintf("超出快照预算 %d MiB，已淘汰定时快照 %s", s.GetSnapshotBudgetMib(), id))
+		}
 	}
 	return m.nodeQ.SetContainerMaintenanceTime(ctx, nodestore.SetContainerMaintenanceTimeParams{
 		LastMaintenance: time.Now().Unix(), ProjectID: s.GetProjectId(), Name: s.GetName(),
@@ -367,6 +420,15 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, projectID, container, sid
 	if k := snapshot.Kind(tags["kind"]); k != snapshot.Scheduled && k != snapshot.Manual {
 		return invalid("只能从定时快照或手动快照恢复")
 	}
+	if err := rep.CheckRestore(ctx, sid, snapshotDirs(c.Spec)); err != nil {
+		return err
+	}
+	mayPull := m.needsPull(ctx, c.Spec)
+	if mayPull {
+		if err := m.checkPull(ctx); err != nil {
+			return err
+		}
+	}
 	files := composeFiles(c.Spec)
 	onLine("停止容器 " + container)
 	if err := compose.Stop(ctx, files, onLine); err != nil {
@@ -381,7 +443,7 @@ func (m *Manager) RestoreSnapshot(ctx context.Context, projectID, container, sid
 		return err
 	}
 	onLine("重新启动容器 " + container)
-	if err := compose.Up(ctx, files, onLine); err != nil {
+	if err := m.up(ctx, files, "", mayPull, onLine); err != nil {
 		return err
 	}
 	_ = m.SyncNetworks(ctx, projectID)
@@ -408,13 +470,25 @@ func (m *Manager) DeleteSnapshot(ctx context.Context, projectID, container, sid 
 	}
 	err = rep.Delete(ctx, sid)
 	if errors.Is(err, snapshot.ErrNotDeletable) {
-		return invalid("版本快照用于回滚，不能删除")
+		return invalid("版本快照或固定快照不能删除")
 	}
 	return err
 }
 
 // Snapshots 列出容器的快照，最新的在前。
-func (m *Manager) Snapshots(ctx context.Context, projectID, container string) ([]*nagiv1.Snapshot, error) {
+func (m *Manager) Snapshots(ctx context.Context, ref *nagiv1.ContainerRef) (*nagiv1.ListSnapshotsResponse, error) {
+	projectID, container := ref.GetProjectId(), ref.GetContainer()
+	if ref.GetAnalyzeStorage() {
+		select {
+		case m.budgetScan <- struct{}{}:
+			defer func() { <-m.budgetScan }()
+		default:
+			return nil, invalid("节点正在分析快照，请稍后重试")
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+	}
 	c, err := m.Get(ctx, projectID, container)
 	if err != nil {
 		return nil, err
@@ -425,11 +499,20 @@ func (m *Manager) Snapshots(ctx context.Context, projectID, container string) ([
 		return nil, err
 	}
 	defer rep.Close(ctx)
+	if ref.GetAnalyzeStorage() {
+		list, usage, err := rep.Analyze(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &nagiv1.ListSnapshotsResponse{Snapshots: snapshotsProto(list, container), Storage: &nagiv1.SnapshotStorage{
+			PackedBytes: usage.Total, KindBytes: usage.ByKind, ExclusiveBytes: usage.Exclusive,
+		}}, nil
+	}
 	list, err := rep.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return snapshotsProto(list, container), nil
+	return &nagiv1.ListSnapshotsResponse{Snapshots: snapshotsProto(list, container)}, nil
 }
 
 func snapshotsProto(list []snapshot.Info, container string) []*nagiv1.Snapshot {
@@ -463,7 +546,11 @@ func restorePreserved(ctx context.Context, rep *snapshot.Repo, sid string, mp co
 		return err
 	}
 	defer root.Close()
+	g := &writeGuard{dir: mp.dataDir()}
 	for _, rel := range preserve {
+		if err := g.entry(); err != nil {
+			return err
+		}
 		src := filepath.Join(tmp, filepath.FromSlash(rel))
 		info, err := os.Lstat(src)
 		if errors.Is(err, os.ErrNotExist) {
@@ -479,7 +566,7 @@ func restorePreserved(ctx context.Context, rep *snapshot.Repo, sid string, mp co
 				return err
 			}
 			if info.Mode().IsRegular() {
-				if err := copyFileInto(root, rel, src, info.Mode().Perm()); err != nil {
+				if err := copyGuarded(root, rel, src, info.Mode().Perm(), g); err != nil {
 					return err
 				}
 			}
@@ -492,7 +579,7 @@ func restorePreserved(ctx context.Context, rep *snapshot.Repo, sid string, mp co
 		if err != nil {
 			return err
 		}
-		err = syncRoot(sub, src, nil, func(string) {}, nil)
+		err = syncRoot(sub, src, nil, func(string) {}, g)
 		sub.Close()
 		if err != nil {
 			return err

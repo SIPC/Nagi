@@ -11,6 +11,7 @@ import (
 
 	"github.com/SIPC/nagi/internal/agent/compose"
 	"github.com/SIPC/nagi/internal/agent/docker"
+	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/agent/snapshot"
 	"github.com/SIPC/nagi/internal/pkg/spec"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
@@ -101,6 +102,19 @@ func (m *Manager) Deploy(ctx context.Context, s *nagiv1.ContainerSpec, o DeployO
 	preserve := spec.PreservePaths(s.GetConfig(), cp, mp.dataDir())
 	stateful := spec.IsStateful(s.GetConfig(), cp, preserve)
 
+	// 不在空间不足时跳过部署前的恢复点继续覆盖业务数据。
+	if stateful && o.Previous > 0 {
+		if err := metrics.CheckDisk(mp.backupsDir(), 0); err != nil {
+			return res, err
+		}
+	}
+	// 在恢复数据、替换文件之前先检查，实际拉取时再持续检查。
+	mayPull := m.mayPull(ctx, cp, s.GetImages())
+	if o.PullImages || mayPull {
+		if err := m.checkPull(ctx); err != nil {
+			return res, err
+		}
+	}
 	if err := writeSecrets(mp, s); err != nil {
 		return res, err
 	}
@@ -110,20 +124,43 @@ func (m *Manager) Deploy(ctx context.Context, s *nagiv1.ContainerSpec, o DeployO
 	}
 	defer rep.Close(ctx)
 
+	if o.RestoreDataFrom > 0 {
+		rep.RestoreID, err = findPreDeploy(ctx, rep, o.RestoreDataFrom)
+		if err != nil {
+			return res, err
+		}
+	}
 	// 1. 有状态容器，部署前保存一份它的运行数据，回滚时可以一起恢复。
 	if stateful && o.Previous > 0 {
 		onLine("部署前保存数据快照")
 		if _, err := m.snapshotWithPause(ctx, rep, containerLabel(s.GetProjectId(), name), snapshot.PreDeploy,
 			snapshotDirs(s),
 			nil, map[string]string{"container": name, "from_version": strconv.FormatInt(o.Previous, 10)}, true, onLine); err != nil {
-			onLine("警告：部署前数据快照失败，继续部署：" + err.Error())
+			return res, fmt.Errorf("部署前数据快照失败，已停止部署：%w", err)
 		}
 	}
 
+	var filesID string
+	demand := make(snapshot.RestoreSpace)
+	if o.FilesFrom > 0 {
+		filesID, err = findVersionFiles(ctx, rep, o.FilesFrom)
+		if err != nil {
+			return res, err
+		}
+		if err := demand.Add(ctx, rep, filesID, []snapshot.Dir{{Name: "data", Path: mp.restoreDir()}, {Name: "data", Path: mp.dataDir()}}); err != nil {
+			return res, err
+		}
+	}
 	// 2. 回滚并恢复数据：先停止这个容器，再恢复 volumes/ 和保留路径。
 	if o.RestoreDataFrom > 0 {
-		sid, err := findPreDeploy(ctx, rep, o.RestoreDataFrom)
-		if err != nil {
+		sid := rep.RestoreID
+		dirs := snapshotDirs(s)
+		if len(preserve) == 0 {
+			dirs = dirs[1:]
+		} else {
+			dirs = append(dirs, snapshot.Dir{Name: "data", Path: mp.restoreDir()})
+		}
+		if err := demand.Add(ctx, rep, sid, dirs); err != nil {
 			return res, err
 		}
 		onLine("停止容器并恢复数据")
@@ -171,15 +208,11 @@ func (m *Manager) Deploy(ctx context.Context, s *nagiv1.ContainerSpec, o DeployO
 		os.RemoveAll(mp.uploadDir())
 	}
 	if o.FilesFrom > 0 {
-		sid, err := findVersionFiles(ctx, rep, o.FilesFrom)
-		if err != nil {
-			return res, err
-		}
 		onLine("恢复版本文件")
 		tmp := mp.restoreDir()
 		os.RemoveAll(tmp)
 		defer os.RemoveAll(tmp)
-		if err := rep.Restore(ctx, sid, "data", tmp); err != nil {
+		if err := rep.Restore(ctx, filesID, "data", tmp); err != nil {
 			return res, fmt.Errorf("恢复版本文件: %w", err)
 		}
 		if err := syncDir(tmp, mp.dataDir(), preserve, onLine); err != nil {
@@ -213,7 +246,7 @@ func (m *Manager) Deploy(ctx context.Context, s *nagiv1.ContainerSpec, o DeployO
 	onLine(fmt.Sprintf("部署容器 %s 的版本 %d", name, s.GetVersion()))
 	if o.PullImages {
 		onLine("拉取最新的镜像")
-		if err := compose.Pull(ctx, files, onLine); err != nil {
+		if err := m.pullImages(ctx, files, onLine); err != nil {
 			return res, fmt.Errorf("拉取镜像: %w", err)
 		}
 		m.clearImageUpdates(s.GetProjectId(), name)
@@ -230,16 +263,24 @@ func (m *Manager) Deploy(ctx context.Context, s *nagiv1.ContainerSpec, o DeployO
 		undo()
 		return res, err
 	}
-	if err := compose.Up(ctx, files, onLine); err != nil {
+	start := func(ctx context.Context) error {
+		if err := compose.Up(ctx, files, onLine); err != nil {
+			return err
+		}
+		if svcs := spec.DataServices(cp, mp.dataDir()); filesChanged && len(svcs) > 0 {
+			onLine("文件已更新，重建容器：" + strings.Join(svcs, "、"))
+			return compose.Recreate(ctx, files, svcs, onLine)
+		}
+		return nil
+	}
+	if mayPull {
+		err = metrics.GuardPull(ctx, m.docker, start)
+	} else {
+		err = start(ctx)
+	}
+	if err != nil {
 		undo()
 		return res, err
-	}
-	if svcs := spec.DataServices(cp, mp.dataDir()); filesChanged && len(svcs) > 0 {
-		onLine("文件已更新，重建容器：" + strings.Join(svcs, "、"))
-		if err := compose.Recreate(ctx, files, svcs, onLine); err != nil {
-			undo()
-			return res, err
-		}
 	}
 	if err := m.SyncNetworks(ctx, s.GetProjectId()); err != nil {
 		onLine("警告：接入项目内网失败：" + err.Error())
@@ -261,6 +302,66 @@ func (m *Manager) Deploy(ctx context.Context, s *nagiv1.ContainerSpec, o DeployO
 		onLine("对外开放：" + spec.RouteLabel(r))
 	}
 	return res, nil
+}
+
+// compose up 也可能隐式拉取。已有的固定版本允许在低空间时从本地启动。
+func (m *Manager) mayPull(ctx context.Context, cp *types.Project, pins map[string]string) bool {
+	for name, svc := range cp.Services {
+		if svc.PullPolicy == types.PullPolicyNever {
+			continue
+		}
+		ref := pins[name]
+		if ref == "" {
+			ref = svc.Image
+		}
+		switch svc.PullPolicy {
+		case "", types.PullPolicyMissing, types.PullPolicyIfNotPresent:
+			tag := ref[strings.LastIndexByte(ref, '/')+1:]
+			if !strings.Contains(tag, ":") || strings.HasSuffix(tag, ":latest") {
+				return true
+			}
+			if _, err := m.docker.ImageID(ctx, ref); err != nil {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) checkPull(ctx context.Context) error {
+	if root, err := m.docker.DockerRoot(ctx); err == nil && root != "" {
+		return metrics.CheckBulk(root, 0)
+	}
+	return nil
+}
+
+func (m *Manager) needsPull(ctx context.Context, s *nagiv1.ContainerSpec) bool {
+	cp, err := spec.Load(ctx, s.GetConfig(), s.GetName(), s.GetSharedEnv(), containerPaths{root: s.GetDir()}.dataDir(), composeFiles(s).ProjectName)
+	if err != nil {
+		return true
+	}
+	return m.mayPull(ctx, cp, s.GetImages())
+}
+
+func (m *Manager) up(ctx context.Context, files compose.Files, service string, mayPull bool, onLine func(string)) error {
+	run := func(ctx context.Context) error {
+		if service != "" {
+			return compose.UpServices(ctx, files, []string{service}, onLine)
+		}
+		return compose.Up(ctx, files, onLine)
+	}
+	if mayPull {
+		return metrics.GuardPull(ctx, m.docker, run)
+	}
+	return run(ctx)
+}
+
+func (m *Manager) pullImages(ctx context.Context, files compose.Files, onLine func(string)) error {
+	return metrics.GuardPull(ctx, m.docker, func(ctx context.Context) error {
+		return compose.Pull(ctx, files, onLine)
+	})
 }
 
 // writeOverride 生成并写入容器的叠加配置。
@@ -309,7 +410,7 @@ func (m *Manager) Start(ctx context.Context, s *nagiv1.ContainerSpec, onLine fun
 	if err := m.writeOverride(ctx, s, cp); err != nil {
 		return err
 	}
-	if err := compose.Up(ctx, composeFiles(s), onLine); err != nil {
+	if err := m.up(ctx, composeFiles(s), "", m.mayPull(ctx, cp, s.GetImages()), onLine); err != nil {
 		return err
 	}
 	return m.SyncNetworks(ctx, s.GetProjectId())
@@ -339,7 +440,7 @@ func (m *Manager) Control(ctx context.Context, projectID, container string, acti
 		if len(instances) > 0 {
 			err = compose.Start(ctx, files, onLine)
 		} else {
-			err = compose.Up(ctx, files, onLine)
+			err = m.up(ctx, files, "", m.needsPull(ctx, c.Spec), onLine)
 		}
 	case nagiv1.ContainerAction_CONTAINER_ACTION_STOP:
 		return compose.Stop(ctx, files, onLine)
@@ -387,7 +488,8 @@ func (m *Manager) ControlService(ctx context.Context, projectID, container, serv
 		if slices.ContainsFunc(instances, func(in docker.Instance) bool { return in.Service == service }) {
 			err = compose.Start(ctx, files, onLine, service)
 		} else {
-			err = compose.UpServices(ctx, files, []string{service}, onLine)
+			cp.Services = types.Services{service: cp.Services[service]}
+			err = m.up(ctx, files, service, m.mayPull(ctx, cp, s.GetImages()), onLine)
 		}
 	case nagiv1.ContainerAction_CONTAINER_ACTION_STOP:
 		return compose.Stop(ctx, files, onLine, service)

@@ -12,6 +12,63 @@ import (
 	"github.com/SIPC/nagi/internal/pkg/logstore"
 )
 
+func TestReopenOverBudgetHistory(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	legacy, err := db.OpenMigrated(ctx, filepath.Join(dir, "node.db"), nodestore.Migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+	path := filepath.Join(dir, "metrics.db")
+	d, err := OpenHistory(ctx, path, legacy, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.Exec(`WITH RECURSIVE s(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM s WHERE i<3800)
+		INSERT INTO metrics_raw SELECT printf('%0500d',i),1,1 FROM s`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const limit = 4 << 20
+	if n, err := logstore.FileBytes(path); err != nil || n <= limit {
+		t.Fatalf("history size %d: %v", n, err)
+	}
+	j, err := logstore.Open(ctx, filepath.Join(dir, "logs.db"), limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	c := New(legacy, nil, "", nil)
+	if err := c.UseBudget(ctx, j, path, false); err != nil {
+		t.Fatal(err)
+	}
+	closeDB, err := c.MigrateHistory(ctx, path, j)
+	if closeDB != nil {
+		defer closeDB()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Truncate(Interval)
+	if err := c.store(ctx, now, map[string]float64{"node:cpu": 17}); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := j.Space(ctx); err != nil || u.Total > limit {
+		t.Fatalf("quota after write: %+v %v", u, err)
+	}
+	expireAll(t, c, now)
+	if _, _, n := span(t, c.db, "metrics_raw"); n != 0 {
+		t.Fatalf("expired samples left: %d", n)
+	}
+	points, err := c.Query(ctx, "node:", now.Add(-time.Second), now.Add(time.Second))
+	if err != nil || len(points["node:cpu"]) != 1 || points["node:cpu"][0].Value != 17 {
+		t.Fatalf("points=%v err=%v", points, err)
+	}
+}
+
 func TestMetricHistorySharesPhysicalBudgetAndRetainsAudit(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()

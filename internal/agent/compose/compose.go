@@ -120,6 +120,7 @@ func baseEnv() []string {
 
 func run(ctx context.Context, dockerConfig string, args []string, onLine func(string)) error {
 	cmd := exec.CommandContext(ctx, "docker", args...)
+	cancelWithPlugin(cmd)
 	// 不让 compose 输出颜色和进度动画，方便按行转发。
 	cmd.Env = append(baseEnv(), "COMPOSE_ANSI=never", "COMPOSE_PROGRESS=plain", "NO_COLOR=1")
 	if dockerConfig != "" {

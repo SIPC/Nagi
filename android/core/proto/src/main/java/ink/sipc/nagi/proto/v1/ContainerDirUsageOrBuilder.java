@@ -89,4 +89,16 @@ public interface ContainerDirUsageOrBuilder extends
    * @return The partial.
    */
   boolean getPartial();
+
+  /**
+   * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+   * @return The retainedIdentity.
+   */
+  java.lang.String getRetainedIdentity();
+  /**
+   * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+   * @return The bytes for retainedIdentity.
+   */
+  com.google.protobuf.ByteString
+      getRetainedIdentityBytes();
 }

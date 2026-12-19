@@ -244,7 +244,7 @@ func TestSamplesCommitOncePerMinuteAndStayQueryable(t *testing.T) {
 	defer c.CloseReader()
 	commits := func() int {
 		var n int
-		if err := history.QueryRow(`SELECT count(DISTINCT ts) FROM metrics_raw`).Scan(&n); err != nil {
+		if err := history.QueryRow(`SELECT count(DISTINCT ts) FROM points_raw`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -334,7 +334,7 @@ func TestShutdownDuringPeriodicFlushKeepsSamples(t *testing.T) {
 		t.Fatal("shutdown did not finish")
 	}
 	var n int
-	if err := history.QueryRowContext(ctx, `SELECT count(*) FROM metrics_raw`).Scan(&n); err != nil {
+	if err := history.QueryRowContext(ctx, `SELECT count(*) FROM points_raw`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 6 || c.Dropped() != 0 {

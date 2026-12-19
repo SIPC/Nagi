@@ -65,6 +65,8 @@ message ProjectSettings {
   SnapshotSchedule snapshot_schedule = 6;
   // 容器出站限制（见 docs/agent.md#出站限制）。只有管理员能改。
   Egress egress = 7;
+  // 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+  optional uint32 snapshot_budget_mib = 8;
 }
 
 // Egress 是一个项目的容器出站限制：容器能不能访问节点本机、私有网段和链路本地地址。
@@ -469,6 +471,8 @@ message ContainerSpec {
   EffectiveAlertRules effective_alert_rules = 28;
   // 有映射层覆盖的映射（键是映射名）生效的告警规则；没有的映射用 effective_alert_rules。
   map<string, EffectiveAlertRules> route_alert_rules = 29;
+  // 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+  uint32 snapshot_budget_mib = 30;
 }
 
 // BackupTarget 是接收副本的节点。

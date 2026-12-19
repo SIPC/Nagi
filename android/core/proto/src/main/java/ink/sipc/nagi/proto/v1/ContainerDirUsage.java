@@ -23,6 +23,7 @@ public  final class ContainerDirUsage extends
     projectName_ = "";
     container_ = "";
     dir_ = "";
+    retainedIdentity_ = "";
   }
   public static final int PROJECT_ID_FIELD_NUMBER = 1;
   private java.lang.String projectId_;
@@ -338,6 +339,53 @@ public  final class ContainerDirUsage extends
   private void clearPartial() {
 
     partial_ = false;
+  }
+
+  public static final int RETAINED_IDENTITY_FIELD_NUMBER = 9;
+  private java.lang.String retainedIdentity_;
+  /**
+   * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+   * @return The retainedIdentity.
+   */
+  @java.lang.Override
+  public java.lang.String getRetainedIdentity() {
+    return retainedIdentity_;
+  }
+  /**
+   * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+   * @return The bytes for retainedIdentity.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getRetainedIdentityBytes() {
+    return com.google.protobuf.ByteString.copyFromUtf8(retainedIdentity_);
+  }
+  /**
+   * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+   * @param value The retainedIdentity to set.
+   */
+  private void setRetainedIdentity(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+
+    retainedIdentity_ = value;
+  }
+  /**
+   * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+   */
+  private void clearRetainedIdentity() {
+
+    retainedIdentity_ = getDefaultInstance().getRetainedIdentity();
+  }
+  /**
+   * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+   * @param value The bytes for retainedIdentity to set.
+   */
+  private void setRetainedIdentityBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    retainedIdentity_ = value.toStringUtf8();
+
   }
 
   public static ink.sipc.nagi.proto.v1.ContainerDirUsage parseFrom(
@@ -773,6 +821,55 @@ public  final class ContainerDirUsage extends
       return this;
     }
 
+    /**
+     * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+     * @return The retainedIdentity.
+     */
+    @java.lang.Override
+    public java.lang.String getRetainedIdentity() {
+      return instance.getRetainedIdentity();
+    }
+    /**
+     * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+     * @return The bytes for retainedIdentity.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getRetainedIdentityBytes() {
+      return instance.getRetainedIdentityBytes();
+    }
+    /**
+     * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+     * @param value The retainedIdentity to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRetainedIdentity(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.setRetainedIdentity(value);
+      return this;
+    }
+    /**
+     * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRetainedIdentity() {
+      copyOnWrite();
+      instance.clearRetainedIdentity();
+      return this;
+    }
+    /**
+     * <code>string retained_identity = 9 [json_name = "retainedIdentity"];</code>
+     * @param value The bytes for retainedIdentity to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRetainedIdentityBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.setRetainedIdentityBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ContainerDirUsage)
   }
   @java.lang.Override
@@ -797,10 +894,11 @@ public  final class ContainerDirUsage extends
             "volumesBytes_",
             "backupsBytes_",
             "partial_",
+            "retainedIdentity_",
           };
           java.lang.String info =
-              "\u0000\b\u0000\u0000\u0001\b\b\u0000\u0000\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
-              "\u0004\u0208\u0005\u0002\u0006\u0002\u0007\u0002\b\u0007";
+              "\u0000\t\u0000\u0000\u0001\t\t\u0000\u0000\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
+              "\u0004\u0208\u0005\u0002\u0006\u0002\u0007\u0002\b\u0007\t\u0208";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

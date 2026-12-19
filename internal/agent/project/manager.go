@@ -101,7 +101,8 @@ type Manager struct {
 	// specs 缓存 Statuses 用到的 compose 服务列表（见 specServices）。
 	specs specCache
 	// due 记着正在运行定时快照和维护的容器（见 SnapshotDue）。
-	due dueRuns
+	due        dueRuns
+	budgetScan chan struct{} // 同一节点一次只做一个仓库的深度统计。
 }
 
 // NewManager 创建容器管理器。
@@ -114,13 +115,14 @@ func NewManager(nodeDB *sql.DB, dc *docker.Client, pool, stateDir string) (*Mana
 		return nil, fmt.Errorf("容器网段池 %q 必须是 IPv4 且不小于 /%d", pool, projectSubnetBits)
 	}
 	return &Manager{
-		nodeDB:    nodeDB,
-		nodeQ:     nodestore.New(nodeDB),
-		docker:    dc,
-		pool:      pfx.Masked(),
-		stateDir:  stateDir,
-		locks:     map[string]*sync.Mutex{},
-		repoLocks: map[string]*sync.RWMutex{},
+		nodeDB:     nodeDB,
+		nodeQ:      nodestore.New(nodeDB),
+		docker:     dc,
+		pool:       pfx.Masked(),
+		stateDir:   stateDir,
+		locks:      map[string]*sync.Mutex{},
+		repoLocks:  map[string]*sync.RWMutex{},
+		budgetScan: make(chan struct{}, 1),
 	}, nil
 }
 
@@ -271,17 +273,25 @@ func (m *Manager) Get(ctx context.Context, projectID, container string) (*Cached
 
 // List 返回本节点上缓存的所有容器。读不懂的跳过。
 func (m *Manager) List(ctx context.Context) []*Cached {
+	out, _ := m.Inventory(ctx)
+	return out
+}
+
+// Inventory 还报告清单不完整，避免把读取失败的容器当作遗留目录。
+func (m *Manager) Inventory(ctx context.Context) ([]*Cached, error) {
 	rows, err := m.nodeQ.ListContainers(ctx)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	out := make([]*Cached, 0, len(rows))
 	for _, r := range rows {
-		if c, err := fromRow(r); err == nil {
+		if c, e := fromRow(r); e == nil {
 			out = append(out, c)
+		} else {
+			err = e
 		}
 	}
-	return out
+	return out, err
 }
 
 // projectContainers 返回本节点上某个项目的容器。

@@ -519,26 +519,6 @@ const maxPulls = 2
 
 var pullSlots = make(chan struct{}, maxPulls)
 
-// pullDiskInterval 是拉取过程中检查磁盘剩余空间的间隔。
-var pullDiskInterval = 5 * time.Second
-
-// watchPullDisk 在拉取过程中定期检查磁盘（check 是 metrics.CheckDisk），剩余空间不足时以它的错误为原因取消拉取。
-func watchPullDisk(ctx context.Context, check func() error, stop context.CancelCauseFunc) {
-	t := time.NewTicker(pullDiskInterval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			if err := check(); err != nil {
-				stop(err)
-				return
-			}
-		}
-	}
-}
-
 func (s *agentService) PullImage(req *nagiv1.PullImageRequest, stream nagiv1.AgentService_PullImageServer) (retErr error) {
 	ref, domain, err := normalizeImageRef(req.GetImage())
 	if err != nil {
@@ -554,8 +534,6 @@ func (s *agentService) PullImage(req *nagiv1.PullImageRequest, stream nagiv1.Age
 	// 调用方取消时停止（PullImage 不在 detach 的范围内，见 isFollowStream）。
 	ctx, cancel := context.WithTimeout(stream.Context(), pullTimeout)
 	defer cancel()
-	ctx, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
 	a := s.node
 	taskID, started := rand.Text(), time.Now()
 	pulled := false
@@ -568,23 +546,18 @@ func (s *agentService) PullImage(req *nagiv1.PullImageRequest, stream nagiv1.Age
 		}
 		a.cfg.Logs.Report(logstore.Event{Category: logstore.Task, Kind: "image.pull", Object: ref, Data: data})
 	}()
-	if root, err := a.docker.DockerRoot(ctx); err == nil && root != "" {
-		if err := metrics.CheckDisk(root, 0); err != nil {
-			return status.Error(codes.ResourceExhausted, err.Error())
-		}
-		// 拉取过程中也定期检查：镜像很大时，开始时够用不代表拉完还够。空间不足就停下。
-		go watchPullDisk(ctx, func() error { return metrics.CheckDisk(root, 0) }, stop)
-	}
-	a.log.Info("拉取镜像", "image", ref)
-	err = a.docker.Pull(ctx, ref, globalRegistryAuth(ctx, domain), func(p docker.PullProgress) {
-		a.cfg.Logs.Report(logstore.Event{Category: logstore.Task, Kind: "image.pull", Object: ref,
-			Data: map[string]any{"task_id": taskID, "phase": "progress", "status": p.Status, "current": p.Current,
-				"total": p.Total, "layers_done": p.LayersDone, "layers": p.Layers}})
-		_ = stream.Send(&nagiv1.ImagePullEvent{Status: p.Status, Current: p.Current, Total: p.Total, LayersDone: int32(p.LayersDone), Layers: int32(p.Layers)})
+	err = metrics.GuardPull(ctx, a.docker, func(ctx context.Context) error {
+		a.log.Info("拉取镜像", "image", ref)
+		return a.docker.Pull(ctx, ref, globalRegistryAuth(ctx, domain), func(p docker.PullProgress) {
+			a.cfg.Logs.Report(logstore.Event{Category: logstore.Task, Kind: "image.pull", Object: ref,
+				Data: map[string]any{"task_id": taskID, "phase": "progress", "status": p.Status, "current": p.Current,
+					"total": p.Total, "layers_done": p.LayersDone, "layers": p.Layers}})
+			_ = stream.Send(&nagiv1.ImagePullEvent{Status: p.Status, Current: p.Current, Total: p.Total, LayersDone: int32(p.LayersDone), Layers: int32(p.Layers)})
+		})
 	})
 	var low *metrics.LowDiskError
 	switch {
-	case errors.As(context.Cause(ctx), &low):
+	case errors.As(err, &low):
 		a.log.Warn("拉取镜像时磁盘空间不足，已停止", "image", ref, "err", low)
 		return status.Error(codes.ResourceExhausted, low.Error())
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):

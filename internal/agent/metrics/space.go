@@ -1,9 +1,13 @@
 package metrics
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"sync"
+	"time"
+
+	"github.com/SIPC/nagi/internal/agent/docker"
 )
 
 // 磁盘剩余空间低于这两个值之一时不再写入大块数据（定时快照、副本同步、上传），免得把磁盘写满。
@@ -38,13 +42,67 @@ func (e *LowDiskError) Error() string {
 // CheckDisk 在 path 所在磁盘再写入 need 字节后剩余空间会低于 MinFreeBytes 或 MinFreePercent，
 // 或者剩余的 inode 已经低于 MinFreeInodes 或 MinFreePercent 时返回 *LowDiskError。读不到时不拦。
 func CheckDisk(path string, need int64) error {
+	return CheckRestore(path, need, 0)
+}
+
+func CheckRestore(path string, need, entries int64) error {
+	return checkSpace(path, need, entries, MinFreePercent)
+}
+
+// CheckBulk leaves extra room for backups and recovery before an upload or image pull.
+func CheckBulk(path string, need int64) error {
+	return checkSpace(path, need, 0, 10)
+}
+
+// GuardPull 以 Docker 数据盘为准，手动拉取、部署和热备预拉共用。
+func GuardPull(ctx context.Context, dc *docker.Client, pull func(context.Context) error) error {
+	root, err := dc.DockerRoot(ctx)
+	if err != nil || root == "" {
+		return pull(ctx) // 和其他磁盘检查一致，读不到不拦。
+	}
+	return guardPull(ctx, root, 5*time.Second, pull)
+}
+
+func guardPull(ctx context.Context, root string, interval time.Duration, pull func(context.Context) error) error {
+	if err := CheckBulk(root, 0); err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := CheckBulk(root, 0); err != nil {
+					stop(err)
+					return
+				}
+			}
+		}
+	}()
+	err := pull(ctx)
+	stop(nil)
+	<-done
+	if low, ok := context.Cause(ctx).(*LowDiskError); ok {
+		return low
+	}
+	return err
+}
+
+func checkSpace(path string, need, entries, percent int64) error {
 	total, free := diskSpace(path)
 	left := free - max(need, 0)
-	if total > 0 && (left < MinFreeBytes || left*100 < total*MinFreePercent) {
+	if total > 0 && (left < MinFreeBytes || left < (total*percent+99)/100) {
 		return &LowDiskError{Total: total, Free: free}
 	}
 	// 不限制 inode 个数的文件系统（btrfs 等）总数报 0，不拦。
-	if inodes, freeInodes := diskInodes(path); inodes > 0 && (freeInodes < MinFreeInodes || freeInodes*100 < inodes*MinFreePercent) {
+	if inodes, freeInodes := diskInodes(path); inodes > 0 && freeInodes-entries < max(MinFreeInodes, (inodes*MinFreePercent+99)/100) {
 		return &LowDiskError{Total: total, Free: free, Inodes: inodes, FreeInodes: freeInodes}
 	}
 	return nil
@@ -55,6 +113,7 @@ func CheckDisk(path string, need int64) error {
 // 各用各的话，每一路都能在两次检查之间写将近 DiskCheckEvery，路数多了就绕过了检查。
 type DiskGuard struct {
 	Dir     string
+	Bulk    bool // 上传和解压项目包时保留更多空间。
 	mu      sync.Mutex
 	written int64 // 上次检查以后写了多少
 	checked bool
@@ -64,8 +123,12 @@ type DiskGuard struct {
 func (g *DiskGuard) Check(n int) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if !g.checked || g.written >= DiskCheckEvery {
-		if err := CheckDisk(g.Dir, 0); err != nil {
+	if n == 0 || !g.checked || g.written >= DiskCheckEvery {
+		check := CheckDisk
+		if g.Bulk {
+			check = CheckBulk
+		}
+		if err := check(g.Dir, 0); err != nil {
 			return err
 		}
 		g.checked, g.written = true, 0

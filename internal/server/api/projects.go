@@ -116,6 +116,7 @@ func (s *projectService) CreateProject(ctx context.Context, req *connect.Request
 		}
 		if !u.Can(auth.PermSnapshots) {
 			st.SnapshotIntervalMinutes, st.SnapshotLimit, st.SnapshotSchedule = 0, 0, nil
+			st.SnapshotBudgetMib = nil
 		}
 		if !u.Can(auth.PermNetwork) {
 			st.InternalPorts = nil
@@ -555,8 +556,7 @@ func (s *projectService) RestoreVolumeFile(ctx context.Context, req *connect.Req
 }
 
 func (s *projectService) ListSnapshots(ctx context.Context, req *connect.Request[nagiv1.ContainerRef]) (*connect.Response[nagiv1.ListSnapshotsResponse], error) {
-	list, err := s.Projects.Snapshots(ctx, req.Msg.GetProjectId(), req.Msg.GetContainer())
-	return reply(&nagiv1.ListSnapshotsResponse{Snapshots: list}, err)
+	return reply(s.Projects.Snapshots(ctx, req.Msg))
 }
 
 func (s *projectService) CreateSnapshot(ctx context.Context, req *connect.Request[nagiv1.ContainerRef], out *connect.ServerStream[nagiv1.DeployEvent]) error {
@@ -628,6 +628,7 @@ func keepSettings(u auth.User, next, cur *nagiv1.ProjectSettings) {
 	}
 	if !u.Can(auth.PermSnapshots) {
 		next.SnapshotIntervalMinutes, next.SnapshotLimit, next.SnapshotSchedule = cur.GetSnapshotIntervalMinutes(), cur.GetSnapshotLimit(), cur.GetSnapshotSchedule()
+		next.SnapshotBudgetMib = cur.SnapshotBudgetMib
 	}
 	if !u.Can(auth.PermNetwork) {
 		next.InternalPorts, next.Egress = cur.GetInternalPorts(), cur.GetEgress()

@@ -270,6 +270,7 @@ var settingsParams = map[string]struct {
 var projectSettingPerms = map[string]auth.Perm{
 	"internal_ports": auth.PermNetwork, "egress": auth.PermNetwork, "alert_rules": auth.PermAlerts,
 	"snapshot_interval_minutes": auth.PermSnapshots, "snapshot_limit": auth.PermSnapshots, "snapshot_schedule": auth.PermSnapshots,
+	"snapshot_budget_mib": auth.PermSnapshots,
 }
 
 // hideSettingsParams 去掉项目设置的参数里查看者没有相应权限的项，返回去掉以后的参数，以及有没有去掉。

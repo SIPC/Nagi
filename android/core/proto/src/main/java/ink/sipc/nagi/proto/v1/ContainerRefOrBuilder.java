@@ -33,4 +33,14 @@ public interface ContainerRefOrBuilder extends
    */
   com.google.protobuf.ByteString
       getContainerBytes();
+
+  /**
+   * <pre>
+   * 仅 ListSnapshots，显式请求深度统计。
+   * </pre>
+   *
+   * <code>bool analyze_storage = 3 [json_name = "analyzeStorage"];</code>
+   * @return The analyzeStorage.
+   */
+  boolean getAnalyzeStorage();
 }

@@ -287,7 +287,7 @@ func toolSetAlertRules(c *call, in SetAlertRulesArgs) (any, error) {
 
 type NodeAlertArgs struct {
 	Node           string          `json:"node" jsonschema:"node name or ID"`
-	DiskPercent    *uint32         `json:"disk_percent,omitempty" jsonschema:"alert when disk use exceeds this percent, default 90; 0 means the default"`
+	DiskPercent    *uint32         `json:"disk_percent,omitempty" jsonschema:"alert when disk use exceeds this percent, default 75; 0 means the default"`
 	MemPercent     *uint32         `json:"mem_percent,omitempty" jsonschema:"alert when memory use stays above this percent for mem_minutes, default 90"`
 	MemMinutes     *uint32         `json:"mem_minutes,omitempty" jsonschema:"default 5"`
 	CertDays       *uint32         `json:"cert_days,omitempty" jsonschema:"alert when an HTTPS certificate expires within this many days, default 7"`

@@ -13,7 +13,8 @@ const GiB int64 = 1 << 30
 // Config 是本机 logs/config.json 的配置。面板和它的内嵌节点共用一份额度。
 // 修改后重启生效；包含接入的旧历史库，不包含业务库和 Docker 自己的轮换文件。
 type Config struct {
-	CapacityGiB              int    `json:"capacity_gib"`
+	CapacityGiB              float64 `json:"capacity_gib"`
+	autoCapacity             bool
 	MetricsEverySeconds      int    `json:"metrics_every_seconds"`
 	NodeDetails              bool   `json:"node_details"`
 	ContainerRescanSeconds   int    `json:"container_rescan_seconds"`
@@ -52,6 +53,7 @@ func DefaultConfig() Config {
 // LoadConfig 读取本机配置，不存在时用默认值；无效配置不悄悄回退。
 func LoadConfig(dir string) (Config, error) {
 	c := DefaultConfig()
+	c.CapacityGiB = 0
 	b, err := os.ReadFile(filepath.Join(dir, "config.json"))
 	if err != nil && !os.IsNotExist(err) {
 		return c, err
@@ -61,8 +63,11 @@ func LoadConfig(dir string) (Config, error) {
 			return c, fmt.Errorf("日志配置: %w", err)
 		}
 	}
-	if c.CapacityGiB < 5 || c.CapacityGiB > 10 {
-		return c, fmt.Errorf("capacity_gib 必须在 5～10 之间")
+	if c.CapacityGiB == 0 {
+		c.autoCapacity = true
+		c.CapacityGiB = 5 // 旧库保留原额度；新库在 OpenLocal 中按所在磁盘计算。
+	} else if c.CapacityGiB < 0.5 || c.CapacityGiB > 10 {
+		return c, fmt.Errorf("capacity_gib 必须是 0（默认）或 0.5～10 之间的数")
 	}
 	// 现有指标采集每 10 秒一次。这里只调日志入库频率，不改变告警采样和旧图表的统计契约。
 	if c.MetricsEverySeconds < 10 || c.MetricsEverySeconds > 86400 || c.MetricsEverySeconds%10 != 0 {

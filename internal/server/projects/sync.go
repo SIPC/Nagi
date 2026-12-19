@@ -54,8 +54,9 @@ func (s *Service) specFor(ctx context.Context, p store.Project, c store.Containe
 		Revision: c.Revision, ProjectRevision: p.Revision, Version: version,
 		DeployKey: sec.DeployKey, DeployKeyPub: c.DeployKeyPub, DockerConfig: docker, BackupPassword: sec.BackupPassword,
 		SnapshotLimit: settings.GetSnapshotLimit(), InternalPorts: settings.GetInternalPorts(),
-		DisplayName:      c.DisplayName,
-		SnapshotSchedule: effectiveSnapshotSchedule(settings, c), ProjectSnapshotSchedule: spec.ProjectSnapshotSchedule(settings),
+		SnapshotBudgetMib: settings.GetSnapshotBudgetMib(),
+		DisplayName:       c.DisplayName,
+		SnapshotSchedule:  effectiveSnapshotSchedule(settings, c), ProjectSnapshotSchedule: spec.ProjectSnapshotSchedule(settings),
 	}
 	sp.SnapshotIntervalMinutes = spec.LegacySnapshotInterval(sp.SnapshotSchedule)
 	sp.EffectiveAlertRules, sp.AlertRules = s.containerRules(ctx, settings, c)

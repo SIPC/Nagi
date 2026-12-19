@@ -170,17 +170,20 @@ func toolInspectNodeStorage(c *call, in NodeArg) (any, error) {
 		Partial   bool    `json:"incomplete,omitempty"`
 	}
 	out := struct {
-		Node          string  `json:"node"`
-		Disks         []disk  `json:"disks"`
-		Images        total   `json:"docker_images"`
-		Containers    total   `json:"docker_container_layers"`
-		Volumes       total   `json:"docker_volumes"`
-		BuildCache    total   `json:"docker_build_cache"`
-		LargestImages []image `json:"largest_images"`
-		ContainerDirs []dir   `json:"container_dirs"`
-		ReplicasGB    float64 `json:"replicas_gb"`
-		DockerError   string  `json:"docker_error,omitempty"`
-		Note          string  `json:"note"`
+		Node          string         `json:"node"`
+		Disks         []disk         `json:"disks"`
+		Images        total          `json:"docker_images"`
+		Containers    total          `json:"docker_container_layers"`
+		Volumes       total          `json:"docker_volumes"`
+		BuildCache    total          `json:"docker_build_cache"`
+		LargestImages []image        `json:"largest_images"`
+		ContainerDirs []dir          `json:"container_dirs"`
+		RetainedDirs  []dir          `json:"retained_dirs,omitempty"`
+		ScanPartial   *bool          `json:"scan_partial,omitempty"`
+		History       map[string]any `json:"history,omitempty"`
+		ReplicasGB    float64        `json:"replicas_gb"`
+		DockerError   string         `json:"docker_error,omitempty"`
+		Note          string         `json:"note"`
 	}{Node: n.GetName(), Disks: []disk{}, Images: tot(st.GetImages()), Containers: tot(st.GetContainers()), Volumes: tot(st.GetVolumes()),
 		BuildCache: tot(st.GetBuildCache()), LargestImages: []image{}, ContainerDirs: []dir{}, ReplicasGB: gb(st.GetReplicasBytes()), DockerError: st.GetDockerError(),
 		Note: "read-only. Reclaimable image space and build cache are usually safe to clean on the node; volumes, container data and snapshots can hold business data. This tool cleans nothing; see list_node_images and prune_node_images."}
@@ -194,13 +197,27 @@ func toolInspectNodeStorage(c *call, in NodeArg) (any, error) {
 	for _, im := range st.GetLargestImages() {
 		out.LargestImages = append(out.LargestImages, image{Name: im.GetName(), GB: gb(im.GetBytes()), Containers: im.GetContainers()})
 	}
-	for _, d := range st.GetContainerDirs() {
+	out.ScanPartial = st.ScanPartial
+	if st.HistoryBudgetBytes > 0 {
+		out.History = map[string]any{"gb": gb(st.HistoryBytes), "budget_gb": gb(st.HistoryBudgetBytes), "automatic": st.HistoryAutomatic,
+			"journal_gb": gb(st.JournalBytes), "journal_reusable_gb": gb(st.JournalReusableBytes), "metrics_gb": gb(st.MetricsBytes)}
+	}
+	if st.ScanPartial != nil {
+		out.Note += " History includes journal and metrics; reusable pages are inside the journal. Retained directories may still be in use; verify ownership before any action."
+	}
+	usage := func(d *nagiv1.ContainerDirUsage) dir {
 		project := d.GetProjectName()
 		if project == "" {
 			project = d.GetProjectId()
 		}
-		out.ContainerDirs = append(out.ContainerDirs, dir{Project: strings.TrimSpace(project), Container: d.GetContainer(), Dir: d.GetDir(),
-			DataGB: gb(d.GetDataBytes()), VolumesGB: gb(d.GetVolumesBytes()), BackupsGB: gb(d.GetBackupsBytes()), Partial: d.GetPartial()})
+		return dir{Project: strings.TrimSpace(project), Container: d.GetContainer(), Dir: d.GetDir(),
+			DataGB: gb(d.GetDataBytes()), VolumesGB: gb(d.GetVolumesBytes()), BackupsGB: gb(d.GetBackupsBytes()), Partial: d.GetPartial()}
+	}
+	for _, d := range st.ContainerDirs {
+		out.ContainerDirs = append(out.ContainerDirs, usage(d))
+	}
+	for _, d := range st.RetainedDirs {
+		out.RetainedDirs = append(out.RetainedDirs, usage(d))
 	}
 	return out, nil
 }

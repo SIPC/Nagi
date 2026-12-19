@@ -13,3 +13,5 @@ func fileOwner(info fs.FileInfo) (uid, gid int) {
 	}
 	return -1, -1
 }
+
+func changeTime(st *syscall.Stat_t) int64 { return st.Ctim.Nano() }

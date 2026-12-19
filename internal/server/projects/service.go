@@ -479,6 +479,9 @@ const (
 
 func cleanSettings(in *nagiv1.ProjectSettings) (*nagiv1.ProjectSettings, error) {
 	out := &nagiv1.ProjectSettings{SnapshotIntervalMinutes: in.GetSnapshotIntervalMinutes(), SnapshotLimit: in.GetSnapshotLimit()}
+	if in != nil {
+		out.SnapshotBudgetMib = in.SnapshotBudgetMib
+	}
 	ports, err := spec.CleanInternalPorts(in.GetInternalPorts())
 	if err != nil {
 		return nil, err

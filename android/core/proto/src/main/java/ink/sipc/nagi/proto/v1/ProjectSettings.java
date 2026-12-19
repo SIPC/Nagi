@@ -570,6 +570,56 @@ public  final class ProjectSettings extends
     bitField0_ = (bitField0_ & ~0x00000004);
   }
 
+  public static final int SNAPSHOT_BUDGET_MIB_FIELD_NUMBER = 8;
+  private int snapshotBudgetMib_;
+  /**
+   * <pre>
+   * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+   * </pre>
+   *
+   * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+   * @return Whether the snapshotBudgetMib field is set.
+   */
+  @java.lang.Override
+  public boolean hasSnapshotBudgetMib() {
+    return ((bitField0_ & 0x00000008) != 0);
+  }
+  /**
+   * <pre>
+   * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+   * </pre>
+   *
+   * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+   * @return The snapshotBudgetMib.
+   */
+  @java.lang.Override
+  public int getSnapshotBudgetMib() {
+    return snapshotBudgetMib_;
+  }
+  /**
+   * <pre>
+   * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+   * </pre>
+   *
+   * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+   * @param value The snapshotBudgetMib to set.
+   */
+  private void setSnapshotBudgetMib(int value) {
+    bitField0_ |= 0x00000008;
+    snapshotBudgetMib_ = value;
+  }
+  /**
+   * <pre>
+   * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+   * </pre>
+   *
+   * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+   */
+  private void clearSnapshotBudgetMib() {
+    bitField0_ = (bitField0_ & ~0x00000008);
+    snapshotBudgetMib_ = 0;
+  }
+
   public static ink.sipc.nagi.proto.v1.ProjectSettings parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -1245,6 +1295,58 @@ public  final class ProjectSettings extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+     * </pre>
+     *
+     * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+     * @return Whether the snapshotBudgetMib field is set.
+     */
+    @java.lang.Override
+    public boolean hasSnapshotBudgetMib() {
+      return instance.hasSnapshotBudgetMib();
+    }
+    /**
+     * <pre>
+     * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+     * </pre>
+     *
+     * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+     * @return The snapshotBudgetMib.
+     */
+    @java.lang.Override
+    public int getSnapshotBudgetMib() {
+      return instance.getSnapshotBudgetMib();
+    }
+    /**
+     * <pre>
+     * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+     * </pre>
+     *
+     * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+     * @param value The snapshotBudgetMib to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSnapshotBudgetMib(int value) {
+      copyOnWrite();
+      instance.setSnapshotBudgetMib(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+     * </pre>
+     *
+     * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSnapshotBudgetMib() {
+      copyOnWrite();
+      instance.clearSnapshotBudgetMib();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ProjectSettings)
   }
   @java.lang.Override
@@ -1270,10 +1372,12 @@ public  final class ProjectSettings extends
             "alertRules_",
             "snapshotSchedule_",
             "egress_",
+            "snapshotBudgetMib_",
           };
           java.lang.String info =
-              "\u0000\u0007\u0000\u0001\u0001\u0007\u0007\u0000\u0002\u0000\u0001\u001b\u0002\u000b" +
-              "\u0003\u021a\u0004\u000b\u0005\u1009\u0000\u0006\u1009\u0001\u0007\u1009\u0002";
+              "\u0000\b\u0000\u0001\u0001\b\b\u0000\u0002\u0000\u0001\u001b\u0002\u000b\u0003\u021a" +
+              "\u0004\u000b\u0005\u1009\u0000\u0006\u1009\u0001\u0007\u1009\u0002\b\u100b\u0003" +
+              "";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

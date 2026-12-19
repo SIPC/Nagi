@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -664,8 +664,10 @@ function ContainerSchedule({ project, container, onDone }: { project: Project; c
 // action 返回 null 的行（不能在这里操作的快照）显示「随版本回滚」；返回空字符串时不显示操作。
 function SnapshotRows({
   snapshots,
+  exclusive,
   action,
 }: {
+  exclusive?: Record<string, bigint>;
   snapshots: {
     id: string;
     kind: string;
@@ -699,6 +701,7 @@ function SnapshotRows({
               { content: fmtBytes(Number(sn.size)), num: true },
               { content: sn.version > 0n ? `v${sn.version}` : "" },
             ]}
+            sub={exclusive && s.exclusive(fmtBytes(Number(exclusive[sn.id] ?? 0n)))}
             actionsWidth="w-28"
             actions={
               action(sn.id, sn.kind) ?? (
@@ -736,6 +739,9 @@ function SnapshotList({
   const s = t.projectData.snapshots;
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
+  const [scan, setScan] = useState<AbortController>();
+  const analyzing = !!scan;
+  useEffect(() => () => scan?.abort(), [scan, project.id, container, c.nodeId, c.dir]);
   const [error, setError] = useState("");
   // 容器换了节点（目录）以后是另一个快照仓库。
   const queryKey = ["snapshots", project.id, container, c.nodeId, c.dir];
@@ -746,13 +752,37 @@ function SnapshotList({
   });
   if (snapshots.isPending) return <RowsSkeleton />;
   if (snapshots.error) return <QueryError error={errorMessage(snapshots.error)} onRetry={() => snapshots.refetch()} />;
+  const list = snapshots.data.snapshots;
+  const storage = error || analyzing ? undefined : snapshots.data.storage;
+  const analyze = async () => {
+    setError("");
+    const controller = new AbortController();
+    setScan(controller);
+    try {
+      const result = await projectClient.listSnapshots({ projectId: project.id, container, analyzeStorage: true }, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!result.storage) setError(s.noAnalysis);
+      else if (queryClient.getQueryData(queryKey) === snapshots.data) queryClient.setQueryData(queryKey, result);
+      else setError(s.changed);
+    } catch (err) {
+      if (!controller.signal.aborted) setError(errorMessage(err));
+    } finally {
+      setScan(undefined);
+    }
+  };
+  const shared = storage && storage.packedBytes - Object.values(storage.kindBytes).reduce((a, b) => a + b, 0n);
+  const weekAgo = Date.now() / 1000 - 7 * 86400;
+  const recent = list.filter((sn) => sn.kind === "predeploy" && Number(sn.time?.seconds) >= weekAgo);
+  const recentBytes = storage && recent.reduce((sum, sn) => sum + (storage.exclusiveBytes[sn.id] ?? 0n), 0n);
   const restore = async (id: string) =>
     (await confirmAction(s.restoreConfirm(container, t.common.list(c.config?.backupPaths ?? [])), { action: s.restore, danger: true })) &&
     run(() => projectClient.restoreSnapshot({ projectId: project.id, container, snapshotId: id }));
   const remove = async (id: string) => {
     // 确认框写明是哪一份（时间），列表里可能有好几份看起来差不多的。
     const snap = snapshots.data.snapshots.find((x) => x.id === id);
-    if (!(await confirmAction(s.deleteConfirm(snapshotTime(snap?.time ? toDate(snap.time) : undefined)), { action: s.deleteAction, danger: true }))) return;
+    const warning = snap?.kind === "predeploy" ? s.rollbackLoss : "";
+    const estimate = storage ? s.estimate(fmtBytes(Number(storage.exclusiveBytes[id] ?? 0n))) : s.unknown;
+    if (!(await confirmAction([s.deleteConfirm(snapshotTime(toDate(snap?.time))), warning, estimate].join(" "), { action: s.deleteAction, danger: true }))) return;
     setDeleting(true);
     setError("");
     try {
@@ -770,14 +800,31 @@ function SnapshotList({
   return (
     <>
       {error && <Alert>{error}</Alert>}
+      {!!list.length && <div className="grid gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <span className="font-medium">{storage ? s.packed(fmtBytes(Number(storage.packedBytes))) : s.logical}</span>
+          <Button readOnlyOk variant="outline" disabled={busy || deleting || analyzing || snapshots.isFetching} onClick={analyze}>
+            {analyzing && <Spinner />}{analyzing ? s.analyzing : s.analyze}
+          </Button>
+        </div>
+        {storage && <>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+            {Object.entries(snapshotKinds).map(([kind, label]) => <span key={kind}>{label} {fmtBytes(Number(storage.kindBytes[kind] ?? 0n))}</span>)}
+            <span>{s.shared} {fmtBytes(Number(shared))}</span>
+          </div>
+          {!!recent.length && <p>{s.recent(recent.length, fmtBytes(Number(recentBytes)))}</p>}
+          <p className="text-muted-foreground">{s.analysisHint}</p>
+        </>}
+      </div>}
       <SnapshotRows
-        snapshots={snapshots.data.snapshots}
+        snapshots={list}
+        exclusive={storage?.exclusiveBytes}
         action={(id, kind) =>
           kind === "version" ? null : (
             <RowMenu
               items={[
-                ...(kind === "scheduled" || kind === "manual" ? [{ label: s.restore, disabled: busy || deleting, onSelect: () => restore(id) }] : []),
-                { label: t.common.actions.delete, danger: true, disabled: busy || deleting, onSelect: () => remove(id) },
+                ...(kind === "scheduled" || kind === "manual" ? [{ label: s.restore, disabled: busy || deleting || analyzing, onSelect: () => restore(id) }] : []),
+                { label: t.common.actions.delete, danger: true, disabled: busy || deleting || analyzing, onSelect: () => remove(id) },
               ]}
             />
           )

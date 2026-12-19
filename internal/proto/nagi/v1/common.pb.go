@@ -381,9 +381,11 @@ type ProjectSettings struct {
 	// 定时快照的计划，容器可以单独设置（Container.snapshot_schedule）。为空时按 snapshot_interval_minutes 的间隔。
 	SnapshotSchedule *SnapshotSchedule `protobuf:"bytes,6,opt,name=snapshot_schedule,json=snapshotSchedule,proto3" json:"snapshot_schedule,omitempty"`
 	// 容器出站限制（见 docs/agent.md#出站限制）。只有管理员能改。
-	Egress        *Egress `protobuf:"bytes,7,opt,name=egress,proto3" json:"egress,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Egress *Egress `protobuf:"bytes,7,opt,name=egress,proto3" json:"egress,omitempty"`
+	// 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+	SnapshotBudgetMib *uint32 `protobuf:"varint,8,opt,name=snapshot_budget_mib,json=snapshotBudgetMib,proto3,oneof" json:"snapshot_budget_mib,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ProjectSettings) Reset() {
@@ -463,6 +465,13 @@ func (x *ProjectSettings) GetEgress() *Egress {
 		return x.Egress
 	}
 	return nil
+}
+
+func (x *ProjectSettings) GetSnapshotBudgetMib() uint32 {
+	if x != nil && x.SnapshotBudgetMib != nil {
+		return *x.SnapshotBudgetMib
+	}
+	return 0
 }
 
 // Egress 是一个项目的容器出站限制：容器能不能访问节点本机、私有网段和链路本地地址。
@@ -2500,8 +2509,10 @@ type ContainerSpec struct {
 	EffectiveAlertRules *EffectiveAlertRules `protobuf:"bytes,28,opt,name=effective_alert_rules,json=effectiveAlertRules,proto3" json:"effective_alert_rules,omitempty"`
 	// 有映射层覆盖的映射（键是映射名）生效的告警规则；没有的映射用 effective_alert_rules。
 	RouteAlertRules map[string]*EffectiveAlertRules `protobuf:"bytes,29,rep,name=route_alert_rules,json=routeAlertRules,proto3" json:"route_alert_rules,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+	SnapshotBudgetMib uint32 `protobuf:"varint,30,opt,name=snapshot_budget_mib,json=snapshotBudgetMib,proto3" json:"snapshot_budget_mib,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ContainerSpec) Reset() {
@@ -2735,6 +2746,13 @@ func (x *ContainerSpec) GetRouteAlertRules() map[string]*EffectiveAlertRules {
 		return x.RouteAlertRules
 	}
 	return nil
+}
+
+func (x *ContainerSpec) GetSnapshotBudgetMib() uint32 {
+	if x != nil {
+		return x.SnapshotBudgetMib
+	}
+	return 0
 }
 
 // BackupTarget 是接收副本的节点。
@@ -6844,7 +6862,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
-	"\fnetwork_name\x18\x03 \x01(\tR\vnetworkName\"\xf2\x02\n" +
+	"\fnetwork_name\x18\x03 \x01(\tR\vnetworkName\"\xbf\x03\n" +
 	"\x0fProjectSettings\x12.\n" +
 	"\n" +
 	"shared_env\x18\x01 \x03(\v2\x0f.nagi.v1.EnvVarR\tsharedEnv\x12:\n" +
@@ -6854,7 +6872,9 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\valert_rules\x18\x05 \x01(\v2\x13.nagi.v1.AlertRulesR\n" +
 	"alertRules\x12F\n" +
 	"\x11snapshot_schedule\x18\x06 \x01(\v2\x19.nagi.v1.SnapshotScheduleR\x10snapshotSchedule\x12'\n" +
-	"\x06egress\x18\a \x01(\v2\x0f.nagi.v1.EgressR\x06egress\"2\n" +
+	"\x06egress\x18\a \x01(\v2\x0f.nagi.v1.EgressR\x06egress\x123\n" +
+	"\x13snapshot_budget_mib\x18\b \x01(\rH\x00R\x11snapshotBudgetMib\x88\x01\x01B\x16\n" +
+	"\x14_snapshot_budget_mib\"2\n" +
 	"\x06Egress\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x14\n" +
 	"\x05allow\x18\x02 \x03(\tR\x05allow\"W\n" +
@@ -7057,7 +7077,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\tcontainer\x18\x05 \x01(\tR\tcontainer\"l\n" +
 	"\x0eProjectSummary\x12*\n" +
 	"\aproject\x18\x01 \x01(\v2\x10.nagi.v1.ProjectR\aproject\x12.\n" +
-	"\x06status\x18\x02 \x01(\v2\x16.nagi.v1.ProjectStatusR\x06status\"\xb3\v\n" +
+	"\x06status\x18\x02 \x01(\v2\x16.nagi.v1.ProjectStatusR\x06status\"\xe3\v\n" +
 	"\rContainerSpec\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12!\n" +
@@ -7092,7 +7112,8 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x19project_snapshot_schedule\x18\x1a \x01(\v2\x19.nagi.v1.SnapshotScheduleR\x17projectSnapshotSchedule\x12/\n" +
 	"\abackups\x18\x1b \x03(\v2\x15.nagi.v1.BackupTargetR\abackups\x12P\n" +
 	"\x15effective_alert_rules\x18\x1c \x01(\v2\x1c.nagi.v1.EffectiveAlertRulesR\x13effectiveAlertRules\x12W\n" +
-	"\x11route_alert_rules\x18\x1d \x03(\v2+.nagi.v1.ContainerSpec.RouteAlertRulesEntryR\x0frouteAlertRules\x1a9\n" +
+	"\x11route_alert_rules\x18\x1d \x03(\v2+.nagi.v1.ContainerSpec.RouteAlertRulesEntryR\x0frouteAlertRules\x12.\n" +
+	"\x13snapshot_budget_mib\x18\x1e \x01(\rR\x11snapshotBudgetMib\x1a9\n" +
 	"\vImagesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a`\n" +
@@ -7776,6 +7797,7 @@ func file_nagi_v1_common_proto_init() {
 	if File_nagi_v1_common_proto != nil {
 		return
 	}
+	file_nagi_v1_common_proto_msgTypes[2].OneofWrappers = []any{}
 	file_nagi_v1_common_proto_msgTypes[26].OneofWrappers = []any{}
 	file_nagi_v1_common_proto_msgTypes[32].OneofWrappers = []any{
 		(*DeployEvent_Output)(nil),

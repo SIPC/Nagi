@@ -9,6 +9,23 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+func TestSnapshotBudgetUpdate(t *testing.T) {
+	old := &nagiv1.ProjectSettings{SnapshotBudgetMib: proto.Uint32(512)}
+	for _, tc := range []struct {
+		input *uint32
+		want  uint32
+	}{{nil, 512}, {proto.Uint32(0), 0}, {proto.Uint32(1024), 1024}} {
+		next, err := cleanSettings(&nagiv1.ProjectSettings{SnapshotSchedule: &nagiv1.SnapshotSchedule{IntervalMinutes: 60}, SnapshotBudgetMib: tc.input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mergeSnapshotSchedule(next, old)
+		if next.SnapshotBudgetMib == nil || next.GetSnapshotBudgetMib() != tc.want {
+			t.Fatalf("got %v, want budget %d", next, tc.want)
+		}
+	}
+}
+
 // 容器单独设置的计划存进数据库能读回来；全是默认值时也和"没有单独设置"区分开；清空后改回用项目的。
 func TestContainerSnapshotScheduleStored(t *testing.T) {
 	ctx := context.Background()

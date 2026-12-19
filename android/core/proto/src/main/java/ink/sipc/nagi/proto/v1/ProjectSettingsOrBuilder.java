@@ -154,4 +154,23 @@ public interface ProjectSettingsOrBuilder extends
    * @return The egress.
    */
   ink.sipc.nagi.proto.v1.Egress getEgress();
+
+  /**
+   * <pre>
+   * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+   * </pre>
+   *
+   * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+   * @return Whether the snapshotBudgetMib field is set.
+   */
+  boolean hasSnapshotBudgetMib();
+  /**
+   * <pre>
+   * 每个容器快照仓库的软预算。0 关闭，更新时省略则保留原值。
+   * </pre>
+   *
+   * <code>optional uint32 snapshot_budget_mib = 8 [json_name = "snapshotBudgetMib"];</code>
+   * @return The snapshotBudgetMib.
+   */
+  int getSnapshotBudgetMib();
 }

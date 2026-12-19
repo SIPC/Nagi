@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/SIPC/nagi/internal/pkg/diskspace"
 )
 
 // readCPU 返回 /proc/stat 里累计的 CPU 总时间和空闲时间（单位：jiffies）。
@@ -61,8 +63,7 @@ func readMem() (total, available uint64, ok bool) {
 
 // DiskSpace 返回 path 所在文件系统的总量和可用量（字节），读不到时都是 0。
 func DiskSpace(path string) (total, free int64) {
-	t, f, _ := readDisk(path)
-	return int64(t), int64(f)
+	return diskspace.Stat(path)
 }
 
 // DiskInodes 返回 path 所在文件系统的 inode 总数和剩余数。读不到、或者文件系统不限制 inode 个数（例如 btrfs 报 0）时都是 0。
@@ -76,11 +77,8 @@ func DiskInodes(path string) (total, free int64) {
 
 // readDisk 返回 path 所在文件系统的总量和可用量（字节）。
 func readDisk(path string) (total, free uint64, ok bool) {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(path, &st); err != nil {
-		return 0, 0, false
-	}
-	return st.Blocks * uint64(st.Bsize), st.Bavail * uint64(st.Bsize), true
+	t, f := DiskSpace(path)
+	return uint64(t), uint64(f), t > 0
 }
 
 // mountOf 返回 path 所在的挂载点：/proc/self/mountinfo 里是 path 前缀的最长的挂载点。

@@ -296,8 +296,8 @@ func TestStrictestRules(t *testing.T) {
 	e.mu.Lock()
 	r := e.nodeRules()
 	e.mu.Unlock()
-	if d := r.get(alert.RuleDisk); d.GetThreshold() != 80 || d.GetRecoverThreshold() != 70 {
-		t.Fatalf("磁盘应取 80/70：%v", d)
+	if d := r.get(alert.RuleDisk); d.GetThreshold() != 75 || d.GetRecoverThreshold() != 70 {
+		t.Fatalf("p3 未指定磁盘阈值，默认 75/70 比 p1 和 p2 更严格：%v", d)
 	}
 	if c := r.get(alert.RuleCert); c.GetThreshold() != 14 || c.GetRecoverThreshold() != 20 {
 		t.Fatalf("证书是越低越糟的规则，应取 14/20：%v", c)

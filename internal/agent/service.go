@@ -257,11 +257,11 @@ func (s *agentService) RestoreVolumeFile(ctx context.Context, req *nagiv1.Volume
 }
 
 func (s *agentService) ListSnapshots(ctx context.Context, req *nagiv1.ContainerRef) (*nagiv1.ListSnapshotsResponse, error) {
-	list, err := s.projects.Snapshots(ctx, req.GetProjectId(), req.GetContainer())
+	list, err := s.projects.Snapshots(ctx, req)
 	if err != nil {
 		return nil, toStatus(err)
 	}
-	return &nagiv1.ListSnapshotsResponse{Snapshots: list}, nil
+	return list, nil
 }
 
 func (s *agentService) CreateSnapshot(req *nagiv1.ContainerRef, stream nagiv1.AgentService_CreateSnapshotServer) error {

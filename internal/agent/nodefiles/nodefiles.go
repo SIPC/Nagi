@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -27,6 +28,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/SIPC/nagi/internal/agent/fileops"
 	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/pkg/byterange"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
@@ -503,7 +505,12 @@ func writeAt(root *os.Root, base string, r io.Reader, mode fs.FileMode, uid, gid
 		return false, fsErr(err)
 	}
 	defer root.Remove(tmp)
-	_, err = io.Copy(f, r)
+	var dstFile io.Writer = f
+	_, upload := r.(*os.File)
+	if upload {
+		dstFile = (&metrics.DiskGuard{Dir: root.Name(), Bulk: true}).Writer(f)
+	}
+	_, err = io.Copy(dstFile, r)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -526,11 +533,25 @@ func writeAt(root *os.Root, base string, r io.Reader, mode fs.FileMode, uid, gid
 		return false, fsErr(err)
 	}
 	defer src.Close()
+	target := filepath.Join(root.Name(), base)
+	if upload {
+		info, err := src.Stat()
+		if err != nil {
+			return false, fsErr(err)
+		}
+		if err := metrics.CheckBulk(target, info.Size()); err != nil {
+			return false, fsErr(err)
+		}
+	}
 	dst, err := root.OpenFile(base, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
 		return false, fsErr(err)
 	}
-	_, err = io.Copy(dst, src)
+	dstFile = dst
+	if upload {
+		dstFile = (&metrics.DiskGuard{Dir: target, Bulk: true}).Writer(dst)
+	}
+	_, err = io.Copy(dstFile, src)
 	if cerr := dst.Close(); err == nil {
 		err = cerr
 	}
@@ -761,6 +782,45 @@ func unescapeMount(s string) string {
 	return b.String()
 }
 
+// DirIdentity 将磁盘页的确认绑定到扫描时的目录，而非可重复使用的路径。
+func DirIdentity(ctx context.Context, parent *os.Root, name string) string {
+	info, err := parent.Lstat(name)
+	if err != nil || !info.IsDir() {
+		return ""
+	}
+	root, err := parent.OpenRoot(name)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
+	// 每项包含相对路径，合并结果与文件系统的枚举顺序无关。
+	var sum [sha256.Size]byte
+	add := func(p string, i fs.FileInfo) {
+		st := i.Sys().(*syscall.Stat_t)
+		var changed int64
+		if p != "." {
+			changed = changeTime(st)
+		} // 移入待删除目录会改变根自身的 ctime。
+		h := sha256.Sum256([]byte(fmt.Sprintf("%q:%d:%d:%d:%d:%d:%d", p, st.Dev, st.Ino, i.Mode(), i.Size(), i.ModTime().UnixNano(), changed)))
+		for j, b := range h {
+			sum[j] ^= b
+		}
+	}
+	add(".", info)
+	err = fileops.Scan(ctx, root, 500000, func(p string, _ fs.DirEntry) error {
+		i, err := root.Lstat(p)
+		if err != nil {
+			return err
+		}
+		add(p, i)
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(sum[:])
+}
+
 // Delete 删除文件或目录。符号链接只删链接本身，所以只解开上级，不解开最后一段。
 func (s *Service) Delete(req *nagiv1.DeleteNodeFileRequest) error {
 	clean, err := cleanPath(req.GetPath())
@@ -789,7 +849,12 @@ func (s *Service) Delete(req *nagiv1.DeleteNodeFileRequest) error {
 	if a == AccessReadonly {
 		return checkWrite(a, false)
 	}
-	if (info.IsDir() || a == AccessConfirm) && req.GetConfirmName() != path.Base(real) {
+	retained := req.GetRetainedIdentity() != ""
+	if retained {
+		if real != req.GetPath() || req.GetConfirmName() != real || !info.IsDir() {
+			return denied("目录已变化，请重新扫描确认")
+		}
+	} else if (info.IsDir() || a == AccessConfirm) && req.GetConfirmName() != path.Base(real) {
 		return status.Error(codes.FailedPrecondition, "请输入名称确认")
 	}
 	if info.IsDir() {
@@ -803,7 +868,11 @@ func (s *Service) Delete(req *nagiv1.DeleteNodeFileRequest) error {
 				return denied("目录包含容器目录，请先删除容器")
 			}
 		}
-		for _, m := range mountPoints() {
+		mounts := mountPoints()
+		if retained && len(mounts) == 0 {
+			return denied("无法核实挂载点")
+		}
+		for _, m := range mounts {
 			if under(m, real) {
 				return denied("不能删除挂载点或包含挂载点的目录")
 			}
@@ -816,6 +885,23 @@ func (s *Service) Delete(req *nagiv1.DeleteNodeFileRequest) error {
 		return err
 	}
 	defer root.Close()
+	if retained {
+		// 先移出原路径，再复核身份。并发重建同名目录不会被 RemoveAll 波及。
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if DirIdentity(ctx, root, base) != req.GetRetainedIdentity() {
+			return denied("目录已变化，请重新扫描确认")
+		}
+		tmp := ".nagi-remove-" + rand.Text()
+		if err := root.Rename(base, tmp); err != nil {
+			return fsErr(err)
+		}
+		moved, err := root.Lstat(tmp)
+		if err != nil || !os.SameFile(info, moved) || DirIdentity(ctx, root, tmp) != req.GetRetainedIdentity() {
+			return denied("目录已变化，未删除，请检查 " + path.Join(parent, tmp))
+		}
+		base = tmp
+	}
 	return fsErr(root.RemoveAll(base))
 }
 
@@ -1032,7 +1118,7 @@ func (s *Service) Upload(p string, confirmed bool, r io.Reader) (int64, error) {
 	}
 	defer f.Close()
 	// 写到目标位置还要再占一份空间（暂存的文件写完才删）。
-	if err := metrics.CheckDisk(path.Dir(real), n); err != nil {
+	if err := metrics.CheckBulk(path.Dir(real), n); err != nil {
 		return 0, fsErr(err)
 	}
 	if _, err := writeAt(root, base, f, mode, uid, gid); err != nil {
@@ -1047,7 +1133,7 @@ func (s *Service) stage(r io.Reader) (string, int64, error) {
 	if err := os.MkdirAll(s.StagingDir, 0o700); err != nil {
 		return "", 0, fsErr(err)
 	}
-	if err := metrics.CheckDisk(s.StagingDir, 0); err != nil {
+	if err := metrics.CheckBulk(s.StagingDir, 0); err != nil {
 		return "", 0, fsErr(err)
 	}
 	if old, err := os.ReadDir(s.StagingDir); err == nil {
@@ -1061,7 +1147,7 @@ func (s *Service) stage(r io.Reader) (string, int64, error) {
 	if err != nil {
 		return "", 0, fsErr(err)
 	}
-	guard := &metrics.DiskGuard{Dir: s.StagingDir}
+	guard := &metrics.DiskGuard{Dir: s.StagingDir, Bulk: true}
 	n, err := io.Copy(guard.Writer(f), io.LimitReader(r, MaxUpload+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr

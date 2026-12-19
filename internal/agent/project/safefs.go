@@ -138,12 +138,7 @@ func syncRoot(root *os.Root, src string, preserve []string, onLine func(string),
 	})
 }
 
-// copyFileInto 把 src 复制到根 root 下的 rel，需要时创建上级目录。
-func copyFileInto(root *os.Root, rel, src string, mode os.FileMode) error {
-	return copyGuarded(root, rel, src, mode, nil)
-}
-
-// copyGuarded 和 copyFileInto 一样，g 不为 nil 时按写入的字节数检查磁盘。
+// copyGuarded 把 src 复制到 root 下的 rel，g 不为 nil 时按写入的字节数检查磁盘。
 func copyGuarded(root *os.Root, rel, src string, mode os.FileMode, g *writeGuard) error {
 	if dir := filepath.Dir(rel); dir != "." {
 		if err := root.MkdirAll(dir, 0o755); err != nil {

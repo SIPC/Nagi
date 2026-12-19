@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/SIPC/nagi/internal/pkg/db"
+	"github.com/SIPC/nagi/internal/pkg/diskspace"
 )
 
 // 类别决定清理顺序，先清低优先级，再按采集顺序清最旧的。
@@ -159,15 +160,17 @@ type Migration struct {
 }
 
 type Store struct {
-	gate    chan struct{}
-	db      *sql.DB
-	path    string
-	source  string
-	budget  int64
-	dbLimit int64
-	closed  bool
-	w       writer
-	errors  atomic.Uint64
+	gate      chan struct{}
+	db        *sql.DB
+	path      string
+	source    string
+	budget    int64
+	automatic bool
+	statSpace func(string) (int64, int64)
+	dbLimit   int64
+	closed    bool
+	w         writer
+	errors    atomic.Uint64
 	// lastDisk is the physical size last measured under the gate (see Reserve).
 	lastDisk atomic.Int64
 	// Report 的失败仅写原始 stderr logger，不能递归写回自身。
@@ -203,13 +206,13 @@ func (s *Store) Migrations() []Migration {
 	return out
 }
 
-// Open 允许小额度供本地测试和未来近期副本使用；生产节点的 5～10 GiB 范围由 LoadConfig 校验。
+// Open 允许小额度供本地测试和近期副本使用；生产节点的范围由 LoadConfig 校验。
 // 额度包含此库的索引、WAL 和 SHM。20% 空间留给写事务/清理，不把逻辑正文大小冒充实际占盘。
 func Open(ctx context.Context, path string, budget int64) (*Store, error) {
-	return open(ctx, path, budget, true)
+	return open(ctx, path, budget, true, false)
 }
 
-func open(ctx context.Context, path string, budget int64, pruneOnOpen bool) (*Store, error) {
+func open(ctx context.Context, path string, budget int64, pruneOnOpen, auto bool) (*Store, error) {
 	if budget < 2<<20 {
 		return nil, fmt.Errorf("日志库额度不能小于 2 MiB")
 	}
@@ -217,7 +220,7 @@ func open(ctx context.Context, path string, budget int64, pruneOnOpen bool) (*St
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: d, path: path, budget: budget, dbLimit: budget * 4 / 5, gate: make(chan struct{}, 1), cleanup: make(chan struct{}, 1)}
+	s := &Store{db: d, path: path, statSpace: diskspace.Stat, budget: budget, dbLimit: budget * 4 / 5, gate: make(chan struct{}, 1), cleanup: make(chan struct{}, 1)}
 	fail := func(err error) (*Store, error) { d.Close(); return nil, err }
 	var vacuum int
 	if err := d.QueryRowContext(ctx, `PRAGMA auto_vacuum`).Scan(&vacuum); err != nil {
@@ -269,6 +272,20 @@ func open(ctx context.Context, path string, budget int64, pruneOnOpen bool) (*St
 			BEGIN DELETE FROM log_imported WHERE seq=OLD.seq; END;
 	`); err != nil {
 		return fail(err)
+	}
+	if auto {
+		// 只有新库没有 source。旧库沿用 5 GiB，避免在升级启动时突然淘汰历史。
+		if _, err := d.ExecContext(ctx, `INSERT OR IGNORE INTO log_meta SELECT 'auto_capacity','1' WHERE NOT EXISTS (SELECT 1 FROM log_meta WHERE key='source')`); err != nil {
+			return fail(err)
+		}
+		if err := d.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM log_meta WHERE key='auto_capacity')`).Scan(&s.automatic); err != nil {
+			return fail(err)
+		}
+		if s.automatic {
+			total, _ := diskspace.Stat(path)
+			s.budget = automaticBudget(total)
+			s.dbLimit = s.budget * 4 / 5
+		}
 	}
 	if err := indexGaps(ctx, d); err != nil {
 		return fail(err)
@@ -505,10 +522,11 @@ func (s *Store) writeRows(ctx context.Context, rows []row) error {
 }
 
 func (s *Store) write(ctx context.Context, rows []row, key string, position []byte, reconcile bool) error {
-	reserve, maxP := int64(32<<10), 0
+	reserve, maxP, minP := int64(32<<10), 0, 4
 	for _, r := range rows {
 		reserve += int64(len(r.data)) * 2
 		maxP = max(maxP, r.p)
+		minP = min(minP, r.p)
 	}
 	if err := s.lock(ctx); err != nil {
 		return err
@@ -516,6 +534,9 @@ func (s *Store) write(ctx context.Context, rows []row, key string, position []by
 	defer func() { <-s.gate }()
 	if s.closed {
 		return sql.ErrConnDone
+	}
+	if !s.admits(minP, reserve) {
+		return ErrCapacity
 	}
 	if err := s.prepare(ctx, maxP, reserve); err != nil {
 		return err
@@ -1097,7 +1118,11 @@ func OpenLocal(ctx context.Context, dir string) (*Store, Config, error) {
 	if err != nil {
 		return nil, c, err
 	}
-	s, err := Open(ctx, filepath.Join(dir, "logs.db"), int64(c.CapacityGiB)*GiB)
+	s, err := open(ctx, filepath.Join(dir, "logs.db"), int64(c.CapacityGiB*float64(GiB)), true, c.autoCapacity)
+	if err == nil {
+		c.CapacityGiB = float64(s.budget) / float64(GiB)
+		go s.watchSpace(ctx)
+	}
 	return s, c, err
 }
 

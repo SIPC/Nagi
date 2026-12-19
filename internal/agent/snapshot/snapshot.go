@@ -14,8 +14,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
+	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/kopia/kopia/fs"
 	"github.com/kopia/kopia/fs/virtualfs"
 	"github.com/kopia/kopia/repo"
@@ -24,6 +27,7 @@ import (
 	"github.com/kopia/kopia/repo/content"
 	"github.com/kopia/kopia/repo/maintenance"
 	"github.com/kopia/kopia/repo/manifest"
+	"github.com/kopia/kopia/repo/object"
 	"github.com/kopia/kopia/snapshot"
 	"github.com/kopia/kopia/snapshot/policy"
 	"github.com/kopia/kopia/snapshot/restore"
@@ -70,6 +74,24 @@ type Repo struct {
 	owner string
 	// Limit 是定时、手动、部署前快照合计最多保留的份数，0 表示不限。每次做完这三种快照后按它删除最老的。
 	Limit int
+	// RestoreID 是本次部署要恢复的快照，创建安全副本时两种淘汰规则都须跳过它。
+	RestoreID string
+	// CheckWrite 由节点按仓库所在盘检查，上传协程可并发调用。
+	CheckWrite func(int) error
+}
+
+type diskProgress struct {
+	upload.NullUploadProgress
+	check    func(int) error
+	stop     context.CancelCauseFunc
+	uploader *upload.Uploader
+}
+
+func (p *diskProgress) HashedBytes(n int64) {
+	if err := p.check(int(n)); err != nil {
+		p.stop(err)
+		p.uploader.Cancel()
+	}
 }
 
 // limited 是计入份数上限、可以手动删除的快照种类。版本文件不算，回滚要用。
@@ -213,7 +235,20 @@ func (r *Repo) CreateWithRoot(ctx context.Context, kind Kind, dirs []Dir, ignore
 		if len(prev) > 1 {
 			prev = prev[:1]
 		}
-		man, err := upload.NewUploader(w).Upload(ctx, root, tree, si, prev...)
+		u := upload.NewUploader(w)
+		if r.CheckWrite != nil {
+			if err := r.CheckWrite(0); err != nil {
+				return err
+			}
+			var stop context.CancelCauseFunc
+			ctx, stop = context.WithCancelCause(ctx)
+			defer stop(nil)
+			u.Progress = &diskProgress{check: r.CheckWrite, stop: stop, uploader: u}
+		}
+		man, err := u.Upload(ctx, root, tree, si, prev...)
+		if cause := context.Cause(ctx); cause != nil {
+			return cause
+		}
 		if err != nil {
 			return err
 		}
@@ -233,8 +268,16 @@ func (r *Repo) CreateWithRoot(ctx context.Context, kind Kind, dirs []Dir, ignore
 		if err := policy.SetPolicy(ctx, w, si, pol); err != nil {
 			return err
 		}
-		if _, err = policy.ApplyRetentionPolicy(ctx, w, si, true); err != nil {
+		expired, err := policy.ApplyRetentionPolicy(ctx, w, si, false)
+		if err != nil {
 			return err
+		}
+		for _, old := range expired {
+			if string(old) != r.RestoreID {
+				if err := w.DeleteManifest(ctx, old); err != nil {
+					return err
+				}
+			}
 		}
 		if Deletable(kind) {
 			return r.applyLimit(ctx, w)
@@ -262,11 +305,166 @@ func (r *Repo) applyLimit(ctx context.Context, w repo.RepositoryWriter) error {
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].StartTime.After(all[j].StartTime) })
 	for _, m := range all[r.Limit:] {
+		if len(m.Pins) > 0 || string(m.ID) == r.RestoreID {
+			continue
+		}
 		if err := w.DeleteManifest(ctx, m.ID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// TrimScheduled 按去重后的有效文件内容计算预算，不把等待维护的旧包再算一遍。
+// 每次维护最多淘汰一份有独占内容的旧定时快照。
+func (r *Repo) TrimScheduled(ctx context.Context, budget int64) (string, error) {
+	if budget <= 0 {
+		return "", nil
+	}
+	all, err := r.manifests(ctx)
+	if err != nil {
+		return "", err
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].StartTime.After(all[j].StartTime) })
+	var candidates []*snapshot.Manifest
+	count := 0
+	for _, m := range all {
+		if m.Source == r.source(Scheduled) && m.IncompleteReason == "" {
+			count++
+			if count > 3 && len(m.Pins) == 0 {
+				candidates = append(candidates, m)
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		return "", nil
+	}
+	usage, err := r.measure(ctx, all)
+	if err != nil || usage.Total <= budget {
+		return "", err
+	}
+	for i := len(candidates) - 1; i >= 0; i-- {
+		id := string(candidates[i].ID)
+		if usage.Exclusive[id] > 0 {
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+			return id, r.Delete(ctx, id)
+		}
+	}
+	return "", nil
+}
+
+func (r *Repo) manifests(ctx context.Context) ([]*snapshot.Manifest, error) {
+	ids, err := snapshot.ListSnapshotManifests(ctx, r.rep, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return snapshot.LoadSnapshots(ctx, r.rep, ids)
+}
+
+type Storage struct {
+	Total             int64
+	ByKind, Exclusive map[string]int64
+}
+
+// Analyze 与预算共用统计口径。列表和统计取自同一批清单。
+func (r *Repo) Analyze(ctx context.Context) ([]Info, *Storage, error) {
+	all, err := r.manifests(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	usage, err := r.measure(ctx, all)
+	if err != nil {
+		return nil, nil, err
+	}
+	var list []Info
+	for _, m := range all {
+		if kind := r.kind(m); kind != "" {
+			list = append(list, summary(m, kind))
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Time.After(list[j].Time) })
+	return list, usage, nil
+}
+
+func (r *Repo) kind(m *snapshot.Manifest) Kind {
+	for _, k := range []Kind{Scheduled, Manual, PreDeploy, Version} {
+		if m.Source == r.source(k) {
+			return k
+		}
+	}
+	return ""
+}
+
+func (r *Repo) measure(ctx context.Context, all []*snapshot.Manifest) (*Storage, error) {
+	// 同一块在一份快照内重复出现仍算独占；跨快照与跨类型分别判断。
+	// 每份清单用独立的 walker，否则 Kopia 会跳过前面见过的整棵子树。
+	type ref struct {
+		single *snapshot.Manifest
+		kind   Kind
+		bytes  int64
+	}
+	owners := make(map[content.ID]ref)
+	u := &Storage{ByKind: map[string]int64{}, Exclusive: map[string]int64{}}
+	for _, m := range all {
+		kind := r.kind(m)
+		root, err := snapshotfs.SnapshotRoot(r.rep, m)
+		if err != nil {
+			return nil, err
+		}
+		walker, err := snapshotfs.NewTreeWalker(ctx, snapshotfs.TreeWalkerOptions{
+			Parallelism: 1,
+			EntryCallback: func(ctx context.Context, e fs.Entry, oid object.ID, _ string) error {
+				if e.IsDir() || ctx.Err() != nil {
+					return ctx.Err()
+				}
+				blocks, err := r.rep.VerifyObject(ctx, oid)
+				if err != nil {
+					return err
+				}
+				for _, block := range blocks {
+					if owner, seen := owners[block]; seen {
+						if owner.single != m {
+							owner.single = nil
+						}
+						if owner.kind != kind {
+							owner.kind = ""
+						}
+						owners[block] = owner
+						continue
+					}
+					if len(owners) >= 500_000 {
+						return errors.New("快照统计超过 50 万个内容块，已停止分析")
+					}
+					info, err := r.rep.ContentInfo(ctx, block)
+					if err != nil {
+						return err
+					}
+					owners[block] = ref{m, kind, int64(info.PackedLength)}
+				}
+				return nil
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		err = walker.Process(ctx, root, string(m.ID))
+		walker.Close(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, owner := range owners {
+		u.Total += owner.bytes
+		if owner.kind != "" {
+			u.ByKind[string(owner.kind)] += owner.bytes
+		}
+		if owner.single != nil {
+			u.Exclusive[string(owner.single.ID)] += owner.bytes
+		}
+	}
+	return u, ctx.Err()
 }
 
 // Delete 删除一份定时、手动或部署前快照。占用的空间在之后的维护里回收。
@@ -277,13 +475,7 @@ func (r *Repo) Delete(ctx context.Context, id string) error {
 			return fmt.Errorf("读取快照: %w", err)
 		}
 		// 按快照来源判断种类，别的来源（版本文件）不能删。
-		var kind Kind
-		for _, k := range limited {
-			if man.Source == r.source(k) {
-				kind = k
-			}
-		}
-		if !Deletable(kind) {
+		if !Deletable(r.kind(man)) || len(man.Pins) > 0 {
 			return ErrNotDeletable
 		}
 		return w.DeleteManifest(ctx, man.ID)
@@ -299,6 +491,14 @@ type Info struct {
 	Tags map[string]string
 }
 
+func summary(m *snapshot.Manifest, k Kind) Info {
+	info := Info{ID: string(m.ID), Kind: k, Time: m.StartTime.ToTime(), Tags: m.Tags}
+	if m.RootEntry != nil && m.RootEntry.DirSummary != nil {
+		info.Size = m.RootEntry.DirSummary.TotalFileSize
+	}
+	return info
+}
+
 // List 列出某一种快照，最新的在前。kind 为空时列出全部。
 func (r *Repo) List(ctx context.Context, kinds ...Kind) ([]Info, error) {
 	if len(kinds) == 0 {
@@ -311,11 +511,7 @@ func (r *Repo) List(ctx context.Context, kinds ...Kind) ([]Info, error) {
 			return nil, err
 		}
 		for _, m := range mans {
-			info := Info{ID: string(m.ID), Kind: k, Time: m.StartTime.ToTime(), Tags: m.Tags}
-			if m.RootEntry != nil && m.RootEntry.DirSummary != nil {
-				info.Size = m.RootEntry.DirSummary.TotalFileSize
-			}
-			out = append(out, info)
+			out = append(out, summary(m, k))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Time.After(out[j].Time) })
@@ -427,6 +623,9 @@ func walkEntry(ctx context.Context, e fs.Entry, sub string, fn func(string, File
 // （例如 container.web/data）。target 里多余的文件会被删除，
 // 所以调用方要先决定好恢复到哪里（例如先恢复到临时目录，再按保留路径合并）。
 func (r *Repo) Restore(ctx context.Context, id, name, target string) error {
+	if err := r.CheckRestore(ctx, id, []Dir{{Name: name, Path: target}}); err != nil {
+		return err
+	}
 	child, err := r.entry(ctx, id, name)
 	if err != nil {
 		return err
@@ -435,6 +634,7 @@ func (r *Repo) Restore(ctx context.Context, id, name, target string) error {
 		return err
 	}
 	out := &restore.FilesystemOutput{
+		WriteFilesAtomically:   true,
 		TargetPath:             target,
 		OverwriteDirectories:   true,
 		OverwriteFiles:         true,
@@ -445,8 +645,72 @@ func (r *Repo) Restore(ctx context.Context, id, name, target string) error {
 		return err
 	}
 	// RestoreDirEntryAtDepth 默认 0 表示"浅恢复"（只生成占位文件），这里要完整恢复。
-	_, err = restore.Entry(ctx, r.rep, out, child, restore.Options{Parallel: 4, DeleteExtra: true, RestoreDirEntryAtDepth: math.MaxInt32})
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	var mu sync.Mutex
+	var lastBytes int64
+	var lastEntries int32
+	progress := func(_ context.Context, s restore.Stats) {
+		mu.Lock()
+		defer mu.Unlock()
+		n := s.RestoredFileCount + s.RestoredDirCount + s.RestoredSymlinkCount
+		if s.RestoredTotalFileSize-lastBytes >= metrics.DiskCheckEvery || n-lastEntries >= 256 {
+			lastBytes, lastEntries = s.RestoredTotalFileSize, n
+			if err := metrics.CheckDisk(target, 0); err != nil {
+				stop(err)
+			}
+		}
+	}
+	_, err = restore.Entry(ctx, r.rep, out, child, restore.Options{Parallel: 4, DeleteExtra: true, RestoreDirEntryAtDepth: math.MaxInt32, ProgressCallback: progress})
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
 	return err
+}
+
+func (r *Repo) CheckRestore(ctx context.Context, id string, dirs []Dir) error {
+	return make(RestoreSpace).Add(ctx, r, id, dirs)
+}
+
+// RestoreSpace 按目标盘合计多个恢复点的逻辑大小，包括恢复到临时目录的副本。
+type RestoreSpace map[uint64]struct{ bytes, entries int64 }
+
+func (byDevice RestoreSpace) Add(ctx context.Context, r *Repo, id string, dirs []Dir) error {
+	for _, d := range dirs {
+		e, err := r.entry(ctx, id, d.Name)
+		if d.Existing && errors.Is(err, fs.ErrEntryNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		dir, ok := e.(safeDir)
+		if !ok {
+			return fmt.Errorf("快照里没有 %s", d.Name)
+		}
+		s, err := dir.Directory.(fs.DirectoryWithSummary).Summary(ctx)
+		if err != nil {
+			return err
+		}
+		p := filepath.Clean(d.Path)
+		info, err := os.Stat(p)
+		for os.IsNotExist(err) && filepath.Dir(p) != p {
+			p = filepath.Dir(p)
+			info, err = os.Stat(p)
+		}
+		if err != nil {
+			return err
+		}
+		dev := uint64(info.Sys().(*syscall.Stat_t).Dev)
+		n := byDevice[dev]
+		n.bytes += s.TotalFileSize
+		n.entries += s.TotalFileCount + s.TotalDirCount + s.TotalSymlinkCount
+		byDevice[dev] = n
+		if err := metrics.CheckRestore(p, n.bytes, n.entries); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Verify 检查仓库里每份快照的目录和文件都还在：每个对象的内容都在索引里，所在的数据包也都在。不读文件内容。

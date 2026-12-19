@@ -174,6 +174,7 @@ var cleanedFields = map[string]string{
 	"nagi.v1.Container.host_network_services":     "保留：服务名",
 	"nagi.v1.ContainerDirUsage.dir":               "接口要节点管理（整个节点的磁盘明细）",
 	"nagi.v1.NodeStorage.container_dirs":          "接口要节点管理（整个节点的磁盘明细）",
+	"nagi.v1.NodeStorage.retained_dirs":           "接口要节点管理（整个节点的磁盘明细）",
 	"nagi.v1.FailoverConfig.witness":              "要高可用权限；看不到的见证节点清空",
 	"nagi.v1.GetUpdateStatusResponse.nodes":       "接口要面板设置；看不到的节点去掉",
 	"nagi.v1.ListNodesResponse.nodes":             "只留看得到的节点",
@@ -347,6 +348,7 @@ func (a *API) cleanProject(ctx context.Context, x *access, p *nagiv1.Project) {
 	}
 	if !x.can(auth.PermSnapshots) && p.Settings != nil {
 		p.Settings.SnapshotIntervalMinutes, p.Settings.SnapshotLimit, p.Settings.SnapshotSchedule = 0, 0, nil
+		p.Settings.SnapshotBudgetMib = nil
 	}
 	for _, c := range p.GetContainers() {
 		a.cleanContainer(ctx, x, c)

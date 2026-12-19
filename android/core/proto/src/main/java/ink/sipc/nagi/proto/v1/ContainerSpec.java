@@ -1993,6 +1993,44 @@ ink.sipc.nagi.proto.v1.EffectiveAlertRules defaultValue) {
     return internalGetMutableRouteAlertRules();
   }
 
+  public static final int SNAPSHOT_BUDGET_MIB_FIELD_NUMBER = 30;
+  private int snapshotBudgetMib_;
+  /**
+   * <pre>
+   * 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+   * </pre>
+   *
+   * <code>uint32 snapshot_budget_mib = 30 [json_name = "snapshotBudgetMib"];</code>
+   * @return The snapshotBudgetMib.
+   */
+  @java.lang.Override
+  public int getSnapshotBudgetMib() {
+    return snapshotBudgetMib_;
+  }
+  /**
+   * <pre>
+   * 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+   * </pre>
+   *
+   * <code>uint32 snapshot_budget_mib = 30 [json_name = "snapshotBudgetMib"];</code>
+   * @param value The snapshotBudgetMib to set.
+   */
+  private void setSnapshotBudgetMib(int value) {
+
+    snapshotBudgetMib_ = value;
+  }
+  /**
+   * <pre>
+   * 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+   * </pre>
+   *
+   * <code>uint32 snapshot_budget_mib = 30 [json_name = "snapshotBudgetMib"];</code>
+   */
+  private void clearSnapshotBudgetMib() {
+
+    snapshotBudgetMib_ = 0;
+  }
+
   public static ink.sipc.nagi.proto.v1.ContainerSpec parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -4160,6 +4198,46 @@ ink.sipc.nagi.proto.v1.EffectiveAlertRules defaultValue) {
       return this;
     }
 
+    /**
+     * <pre>
+     * 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+     * </pre>
+     *
+     * <code>uint32 snapshot_budget_mib = 30 [json_name = "snapshotBudgetMib"];</code>
+     * @return The snapshotBudgetMib.
+     */
+    @java.lang.Override
+    public int getSnapshotBudgetMib() {
+      return instance.getSnapshotBudgetMib();
+    }
+    /**
+     * <pre>
+     * 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+     * </pre>
+     *
+     * <code>uint32 snapshot_budget_mib = 30 [json_name = "snapshotBudgetMib"];</code>
+     * @param value The snapshotBudgetMib to set.
+     * @return This builder for chaining.
+     */
+    public Builder setSnapshotBudgetMib(int value) {
+      copyOnWrite();
+      instance.setSnapshotBudgetMib(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+     * </pre>
+     *
+     * <code>uint32 snapshot_budget_mib = 30 [json_name = "snapshotBudgetMib"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearSnapshotBudgetMib() {
+      copyOnWrite();
+      instance.clearSnapshotBudgetMib();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ContainerSpec)
   }
   @java.lang.Override
@@ -4211,13 +4289,15 @@ ink.sipc.nagi.proto.v1.EffectiveAlertRules defaultValue) {
             "effectiveAlertRules_",
             "routeAlertRules_",
             RouteAlertRulesDefaultEntryHolder.defaultEntry,
+            "snapshotBudgetMib_",
           };
           java.lang.String info =
-              "\u0000\u001d\u0000\u0001\u0001\u001d\u001d\u0002\u0004\u0000\u0001\u0208\u0002\u0208" +
+              "\u0000\u001e\u0000\u0001\u0001\u001e\u001e\u0002\u0004\u0000\u0001\u0208\u0002\u0208" +
               "\u0003\u0208\u0004\u0208\u0005\u0208\u0006\u0002\u0007\u0002\b\u0002\t\u1009\u0000" +
               "\n\u001b\u000b2\f\u001b\r\n\u000e\u0208\u000f\n\u0010\u0208\u0011\u000b\u0012\u0007" +
               "\u0013\u1009\u0001\u0014\u0208\u0015\u021a\u0016\u0208\u0017\u000b\u0018\u1009\u0002" +
-              "\u0019\u1009\u0003\u001a\u1009\u0004\u001b\u001b\u001c\u1009\u0005\u001d2";
+              "\u0019\u1009\u0003\u001a\u1009\u0004\u001b\u001b\u001c\u1009\u0005\u001d2\u001e\u000b" +
+              "";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

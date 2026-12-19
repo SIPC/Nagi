@@ -63,6 +63,7 @@ func (c *Collector) MigrateHistory(ctx context.Context, path string, budget *log
 			c.historyLegacy = legacy
 		}
 		c.db, c.q = history, nodestore.New(history)
+		c.compact = true
 		c.historyReadOnly = false
 		if c.lastDownsampledTo.IsZero() {
 			c.lastDownsampledTo = time.Now().Truncate(bucket)
@@ -112,6 +113,14 @@ func prepareHistory(ctx context.Context, path string, legacy *sql.DB, budget *lo
 	if report != nil {
 		report(progress)
 	}
+	// 已完成分库后调低额度，必须先让清理器接管旧库。只放行已有库的
+	// 表结构初始化，采样、建新库和复制 node.db 仍要先预留额度。
+	setupBudget := budget
+	if !hasLegacy {
+		if st, err := os.Stat(path); err == nil && st.Size() > 0 {
+			setupBudget = nil
+		}
+	}
 	if budget != nil {
 		var seq int
 		var name string
@@ -132,7 +141,7 @@ func prepareHistory(ctx context.Context, path string, legacy *sql.DB, budget *lo
 		}); err != nil {
 			return nil, nil, err
 		}
-		if err := budget.WriteArchive(ctx, 2, 256<<10, func() error { return nil }); err != nil {
+		if err := setupBudget.InitArchive(ctx, func() error { return nil }); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -162,14 +171,17 @@ func prepareHistory(ctx context.Context, path string, legacy *sql.DB, budget *lo
 	// be lost (commits not yet synced roll back), and the file is not corrupted. FULL paid an extra fsync of the whole WAL on every
 	// commit. journal_size_limit lets the WAL be reused at a steady size
 	// instead of truncated and grown again by every minute's commit.
-	if err := budget.WriteArchive(ctx, 2, 256<<10, func() error {
+	if err := setupBudget.InitArchive(ctx, func() error {
 		_, err := d.ExecContext(ctx, `PRAGMA synchronous=NORMAL;
 		PRAGMA journal_size_limit=`+strconv.Itoa(historyWALLimit)+`;
 		CREATE TABLE IF NOT EXISTS metrics_raw (series TEXT NOT NULL, ts INTEGER NOT NULL, value REAL NOT NULL, PRIMARY KEY(series,ts)) WITHOUT ROWID;
 		CREATE TABLE IF NOT EXISTS metrics_m5 (series TEXT NOT NULL, ts INTEGER NOT NULL, value REAL NOT NULL, PRIMARY KEY(series,ts)) WITHOUT ROWID;
 		CREATE INDEX IF NOT EXISTS metrics_raw_ts ON metrics_raw(ts);
 		CREATE INDEX IF NOT EXISTS metrics_m5_ts ON metrics_m5(ts);`)
-		return err
+		if err != nil {
+			return err
+		}
+		return initPoints(ctx, d)
 	}); err != nil {
 		return fail(err)
 	}
@@ -309,13 +321,13 @@ func prepareHistory(ctx context.Context, path string, legacy *sql.DB, budget *lo
 		if report != nil {
 			report(progress)
 		}
+		if !hasLegacy {
+			return nil
+		}
 		if err := budget.Reserve(ctx, 2, reserve+(64<<10)); err != nil {
 			return err
 		}
 		if err := func() error {
-			if dropped {
-				return nil
-			}
 			tx, err := legacy.BeginTx(ctx, nil)
 			if err != nil {
 				return err

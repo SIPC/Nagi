@@ -112,6 +112,44 @@ public  final class ContainerRef extends
 
   }
 
+  public static final int ANALYZE_STORAGE_FIELD_NUMBER = 3;
+  private boolean analyzeStorage_;
+  /**
+   * <pre>
+   * 仅 ListSnapshots，显式请求深度统计。
+   * </pre>
+   *
+   * <code>bool analyze_storage = 3 [json_name = "analyzeStorage"];</code>
+   * @return The analyzeStorage.
+   */
+  @java.lang.Override
+  public boolean getAnalyzeStorage() {
+    return analyzeStorage_;
+  }
+  /**
+   * <pre>
+   * 仅 ListSnapshots，显式请求深度统计。
+   * </pre>
+   *
+   * <code>bool analyze_storage = 3 [json_name = "analyzeStorage"];</code>
+   * @param value The analyzeStorage to set.
+   */
+  private void setAnalyzeStorage(boolean value) {
+
+    analyzeStorage_ = value;
+  }
+  /**
+   * <pre>
+   * 仅 ListSnapshots，显式请求深度统计。
+   * </pre>
+   *
+   * <code>bool analyze_storage = 3 [json_name = "analyzeStorage"];</code>
+   */
+  private void clearAnalyzeStorage() {
+
+    analyzeStorage_ = false;
+  }
+
   public static ink.sipc.nagi.proto.v1.ContainerRef parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -307,6 +345,46 @@ public  final class ContainerRef extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 仅 ListSnapshots，显式请求深度统计。
+     * </pre>
+     *
+     * <code>bool analyze_storage = 3 [json_name = "analyzeStorage"];</code>
+     * @return The analyzeStorage.
+     */
+    @java.lang.Override
+    public boolean getAnalyzeStorage() {
+      return instance.getAnalyzeStorage();
+    }
+    /**
+     * <pre>
+     * 仅 ListSnapshots，显式请求深度统计。
+     * </pre>
+     *
+     * <code>bool analyze_storage = 3 [json_name = "analyzeStorage"];</code>
+     * @param value The analyzeStorage to set.
+     * @return This builder for chaining.
+     */
+    public Builder setAnalyzeStorage(boolean value) {
+      copyOnWrite();
+      instance.setAnalyzeStorage(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 仅 ListSnapshots，显式请求深度统计。
+     * </pre>
+     *
+     * <code>bool analyze_storage = 3 [json_name = "analyzeStorage"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearAnalyzeStorage() {
+      copyOnWrite();
+      instance.clearAnalyzeStorage();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ContainerRef)
   }
   @java.lang.Override
@@ -325,10 +403,11 @@ public  final class ContainerRef extends
           java.lang.Object[] objects = new java.lang.Object[] {
             "projectId_",
             "container_",
+            "analyzeStorage_",
           };
           java.lang.String info =
-              "\u0000\u0002\u0000\u0000\u0001\u0002\u0002\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
-              "";
+              "\u0000\u0003\u0000\u0000\u0001\u0003\u0003\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
+              "\u0003\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

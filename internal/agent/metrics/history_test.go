@@ -265,7 +265,7 @@ func TestHistoryConflictAndCancellationKeepBothSourceTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer target.Close()
-	if err := target.QueryRow(`SELECT (SELECT count(*) FROM metrics_raw)+(SELECT count(*) FROM metrics_m5)`).Scan(&left); err != nil || left != 3 {
+	if err := target.QueryRow(`SELECT (SELECT count(*) FROM metrics_raw)+(SELECT count(*) FROM metrics_m5)+(SELECT count(*) FROM points_raw)+(SELECT count(*) FROM points_m5)`).Scan(&left); err != nil || left != 3 {
 		t.Fatalf("中断后的重试丢失或重复: %d %v", left, err)
 	}
 }

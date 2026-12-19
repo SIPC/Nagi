@@ -297,6 +297,8 @@ func TestExpiryBacklogDoesNotBlockWrites(t *testing.T) {
 	stop()
 	took := time.Since(began)
 	oldest, _, pointsAfter := span(t, history, "metrics_raw")
+	_, _, live := span(t, history, "points_raw")
+	pointsAfter += live
 	after, err := logstore.FileBytes(path)
 	if err != nil {
 		t.Fatal(err)

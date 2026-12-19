@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/SIPC/nagi/internal/agent/fileops"
+	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/agent/snapshot"
 	"github.com/SIPC/nagi/internal/pkg/byterange"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
@@ -471,6 +472,17 @@ func writeRootFile(root *os.Root, rel string, r io.Reader, mode fs.FileMode, uid
 			return 0, fileErr(err)
 		}
 	}
+	guard := metrics.DiskGuard{Dir: filepath.Join(root.Name(), dir)}
+	if staged, ok := r.(*os.File); ok {
+		info, err := staged.Stat()
+		if err != nil {
+			return 0, err
+		}
+		guard.Bulk = true
+		if err := metrics.CheckBulk(guard.Dir, info.Size()); err != nil {
+			return 0, err
+		}
+	}
 	suffix := make([]byte, 6)
 	_, _ = rand.Read(suffix)
 	tmp := filepath.Join(dir, ".nagi-tmp-"+hex.EncodeToString(suffix))
@@ -478,7 +490,7 @@ func writeRootFile(root *os.Root, rel string, r io.Reader, mode fs.FileMode, uid
 	if err != nil {
 		return 0, fileErr(err)
 	}
-	n, err := io.Copy(f, r)
+	n, err := io.Copy(guard.Writer(f), r)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -510,11 +522,15 @@ func stageUpload(dir string, r io.Reader) (string, error) {
 			}
 		}
 	}
+	if err := metrics.CheckBulk(dir, 0); err != nil {
+		return "", err
+	}
 	f, err := os.CreateTemp(dir, "upload-")
 	if err != nil {
 		return "", err
 	}
-	_, err = io.Copy(f, r)
+	guard := metrics.DiskGuard{Dir: dir, Bulk: true}
+	_, err = io.Copy(guard.Writer(f), r)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

@@ -137,4 +137,89 @@ public interface NodeStorageOrBuilder extends
    */
   com.google.protobuf.ByteString
       getDockerErrorBytes();
+
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  java.util.List<ink.sipc.nagi.proto.v1.ContainerDirUsage>
+      getRetainedDirsList();
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  ink.sipc.nagi.proto.v1.ContainerDirUsage getRetainedDirs(int index);
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  int getRetainedDirsCount();
+
+  /**
+   * <pre>
+   * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+   * </pre>
+   *
+   * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+   * @return Whether the scanPartial field is set.
+   */
+  boolean hasScanPartial();
+  /**
+   * <pre>
+   * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+   * </pre>
+   *
+   * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+   * @return The scanPartial.
+   */
+  boolean getScanPartial();
+
+  /**
+   * <pre>
+   * 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+   * </pre>
+   *
+   * <code>int64 history_bytes = 12 [json_name = "historyBytes"];</code>
+   * @return The historyBytes.
+   */
+  long getHistoryBytes();
+
+  /**
+   * <code>int64 history_budget_bytes = 13 [json_name = "historyBudgetBytes"];</code>
+   * @return The historyBudgetBytes.
+   */
+  long getHistoryBudgetBytes();
+
+  /**
+   * <code>bool history_automatic = 14 [json_name = "historyAutomatic"];</code>
+   * @return The historyAutomatic.
+   */
+  boolean getHistoryAutomatic();
+
+  /**
+   * <code>int64 journal_bytes = 15 [json_name = "journalBytes"];</code>
+   * @return The journalBytes.
+   */
+  long getJournalBytes();
+
+  /**
+   * <code>int64 journal_reusable_bytes = 16 [json_name = "journalReusableBytes"];</code>
+   * @return The journalReusableBytes.
+   */
+  long getJournalReusableBytes();
+
+  /**
+   * <code>int64 metrics_bytes = 17 [json_name = "metricsBytes"];</code>
+   * @return The metricsBytes.
+   */
+  long getMetricsBytes();
 }
