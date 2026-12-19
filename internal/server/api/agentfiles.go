@@ -59,11 +59,11 @@ func (a *API) meshFiles(ctx context.Context, ref *nagiv1.VolumeFileRef) (nagiv1.
 }
 
 // ReadVolumeFile 读卷里的一个文件，超过 limit 字节返回 ErrFileTooLarge。目录不能读（网页下载时会打包，这里不要）。
-func (a *API) ReadVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, limit int64) ([]byte, error) {
+func (a *API) ReadVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, limit int64, dst io.Writer) error {
 	if err := a.checkAgentFiles(ctx, ref.GetProjectId(), false); err != nil {
-		return nil, err
+		return err
 	}
-	data, err := a.readVolumeFile(ctx, ref, limit)
+	err := a.readVolumeFile(ctx, ref, limit, dst)
 	failure := ""
 	if err != nil {
 		failure = auditFailure(err)
@@ -71,45 +71,47 @@ func (a *API) ReadVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, lim
 	a.recordOperation(ctx, "/DownloadVolumeFile", ref, failure)
 	if err != nil && !errors.Is(err, ErrFileTooLarge) {
 		// 不经过 scopeCheck：返回前把成员看不到的节点换掉（审计里记的是原来的）。
-		return nil, fromGRPC(a.scrubFor(ctx, auth.CurrentUser(ctx), i18n.FromContext(ctx), err))
+		return fromGRPC(a.scrubFor(ctx, auth.CurrentUser(ctx), i18n.FromContext(ctx), err))
 	}
-	return data, err
+	return err
 }
 
-func (a *API) readVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, limit int64) ([]byte, error) {
+func (a *API) readVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, limit int64, dst io.Writer) error {
 	client, cc, err := a.meshFiles(ctx, ref)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer cc.Close()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream, err := client.VolumeDownload(ctx, ref)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	head, err := stream.Recv()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if head.GetArchive() {
-		return nil, i18n.New("这是目录，不是文件")
+		return i18n.New("这是目录，不是文件")
 	}
 	if head.GetSize() > limit {
-		return nil, ErrFileTooLarge
+		return ErrFileTooLarge
 	}
-	var out []byte
 	for {
 		c, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
-			return out, nil
+			return nil
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		out = append(out, c.GetData()...)
-		if int64(len(out)) > limit {
-			return nil, ErrFileTooLarge
+		limit -= int64(len(c.GetData()))
+		if limit < 0 {
+			return ErrFileTooLarge
+		}
+		if _, err := dst.Write(c.GetData()); err != nil {
+			return err
 		}
 	}
 }
@@ -117,7 +119,7 @@ func (a *API) readVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, lim
 // WriteVolumeFile 把 data 写成卷里的一个文件（新建或整个覆盖）。节点先写临时文件再改名，沿用原文件的权限和属主。
 // expectedSHA256 非空时，节点在写入前核对现在文件的 SHA-256，对不上返回 Aborted；createOnly 时文件已存在返回 AlreadyExists。
 // 旧版本的节点不认识这两个字段，会直接写入，调用方要自己先检查一遍。
-func (a *API) WriteVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, data []byte, expectedSHA256 string, createOnly bool) error {
+func (a *API) WriteVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, data io.Reader, expectedSHA256 string, createOnly bool) error {
 	if err := a.checkAgentFiles(ctx, ref.GetProjectId(), true); err != nil {
 		return err
 	}
@@ -136,26 +138,43 @@ func (a *API) WriteVolumeFile(ctx context.Context, ref *nagiv1.VolumeFileRef, da
 	return nil
 }
 
-func (a *API) writeVolumeFile(ctx context.Context, first *nagiv1.VolumeUploadChunk, data []byte) error {
+func (a *API) writeVolumeFile(ctx context.Context, first *nagiv1.VolumeUploadChunk, data io.Reader) error {
 	client, cc, err := a.meshFiles(ctx, first.GetRef())
 	if err != nil {
 		return err
 	}
 	defer cc.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	stream, err := client.VolumeUpload(ctx)
 	if err != nil {
 		return err
 	}
+	return sendVolumeFile(stream, first, data)
+}
+
+func sendVolumeFile(stream nagiv1.MeshService_VolumeUploadClient, first *nagiv1.VolumeUploadChunk, data io.Reader) error {
 	if err := stream.Send(first); err != nil {
 		return err
 	}
-	for len(data) > 0 {
-		n := min(len(data), 256<<10)
-		if err := stream.Send(&nagiv1.VolumeUploadChunk{Data: data[:n]}); err != nil {
-			break // 节点提前结束（例如拒绝），真正的原因在 CloseAndRecv 里。
+	buf := make([]byte, 256<<10)
+	for {
+		// 只有正常 EOF 才能 CloseAndRecv：节点把正常关流当成提交，中断必须取消 RPC。
+		n, err := data.Read(buf)
+		if err != nil && err != io.EOF {
+			return err
 		}
-		data = data[n:]
+		if n > 0 {
+			if sendErr := stream.Send(&nagiv1.VolumeUploadChunk{Data: buf[:n]}); sendErr != nil {
+				if sendErr == io.EOF {
+					_, sendErr = stream.CloseAndRecv()
+				}
+				return sendErr
+			}
+		}
+		if err != nil {
+			_, err = stream.CloseAndRecv()
+			return err
+		}
 	}
-	_, err = stream.CloseAndRecv()
-	return err
 }

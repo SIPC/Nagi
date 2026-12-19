@@ -216,8 +216,8 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | 工具 | 内容 | 用到的接口 |
 | --- | --- | --- |
 | `list_files` | 不带 `volume` 时列出容器的卷（`.data` 是容器的 data/ 目录，git 拉取、上传、回滚时会被替换，保留的路径除外）；带上时列出卷里的一个目录，带 `snapshot_id` 时列出快照里的，带 `sizes` 时统计每个子目录的大小 | `ListVolumes`、`ListVolumeFiles`、`ListVolumeDirSizes` |
-| `read_file` | 读一个文件，最多 256 KB，返回内容和 SHA-256。默认只读文本；`encoding` 为 `base64` 时任何文件都按 base64 返回。目录拒绝 | 节点的 `VolumeDownload` |
-| `write_file` | 新建或整个覆盖一个文件，最多 1 MB：文本放 `content`，二进制（例如要用 `extract_file` 解开的压缩包）放 `content_base64`。文件已经在时必须带 `expected_sha256`（`read_file` 返回的），期间被改过就拒绝，原来不在的文件期间被建了也拒绝（节点在写入前、持有容器锁时核对）；已有的文件超过 1 MB 时不能覆盖。`.data` 里的文件在 git 拉取、上传、回滚时被替换（保留路径除外）。写的是 `.env` 这类文件时，结果的 `warnings` 提醒改用变量：Nagi 不会把它传给 compose | 节点的 `VolumeUpload` |
+| `read_file` | 读一个文件，最多 256 KiB，返回内容和 SHA-256。默认只读文本；`encoding: "base64"` 可读二进制；`encoding: "sha256"` 只返回路径和摘要，支持到 50 MiB。目录拒绝 | 节点的 `VolumeDownload` |
+| `write_file` | 新建或整个覆盖一个卷文件。`content`（文本）或 `content_base64`（二进制）直接写入，解码后最多 1 MiB；`upload_sha256` 申请原始文件上传，最多 50 MiB。覆盖必须另带旧文件的 `expected_sha256`，旧文件超过 50 MiB 时拒绝。节点持有容器锁时核对目标，期间文件被改动或新建就拒绝。`.data` 里的文件在 git 拉取、上传、回滚时被替换（保留路径除外）。写 `.env` 时，结果的 `warnings` 提醒改用变量：Nagi 不会把它传给 compose | 节点的 `VolumeUpload` |
 | `move_files` | 在一个卷里移动、复制（`action` 为 `move`、`copy`）或原地改名（`rename`）。同名时默认什么都不改、返回冲突的名字，agent 再选 `conflict`：`rename`（保留两者）、`skip`、`overwrite`。覆盖会丢掉目标位置原来的内容，先预览，`confirm` 填预览给的确认码才执行 | `RenameVolumeFile`、`MoveVolumeFiles`、`CopyVolumeFiles` |
 | `compress_files` | 把同一个目录里的几项打包成 zip 或 tar.gz，放在同一个卷里。同名的处理同上 | `CompressVolumeFiles` |
 | `extract_file` | 解开 zip、tar.gz、tar：默认解到以压缩包命名的新目录（和网页一样），`merge` 时解到已有的目录里。同名的处理同上 | `ExtractVolumeFile` |
@@ -231,7 +231,19 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 
 读写都记进活动记录（`DownloadVolumeFile`、`UploadVolumeFile`、`CreateVolumeDir`、`RestoreVolumeFile`、`DeleteVolumeFile`、`RenameVolumeFile`、`MoveVolumeFiles`、`CopyVolumeFiles`、`CompressVolumeFiles`、`ExtractVolumeFile`、`DeleteUnusedVolume`），带着卷和路径。`create_dir`、`restore_file`、`delete_file`、`delete_volume`、`move_files`、`compress_files`、`extract_file` 会修改卷，令牌还要勾「可修改」。移动、复制、打包、解压在节点本地进行，过程中用进度通知推送已处理的文件数和字节数；和部署一样用不跟着客户端取消的 ctx，超过 10 分钟返回「仍在进行」。文件内容和日志一样当作不可信数据。
 
-网页的上传、下载走 HTTP（分块上传、断点续传、目录打包下载），MCP 不能传大文件：读写都以 1 MB 以内为限（读 256 KB），更大的文件用 `exec` 在容器里处理（例如从可信的地址下载），或者在网页上传。项目压缩包的上传部署（`/api/upload`）同样没有对应的工具，可以用 `write_file` 写入不超过 1 MB 的压缩包再 `extract_file`，或者改用 git 来源。
+#### 原始文件上传
+
+1. 在有文件的机器上算出新文件的 SHA-256（例如 `sha256sum release.zip`）。覆盖时，先用 `read_file` 的 `encoding: "sha256"` 取得旧文件摘要。
+2. 调用 `write_file`，带 `project`、`container`、`volume`、`path` 和 `upload_sha256`（新文件摘要，64 位十六进制），覆盖时另带 `expected_sha256`（旧文件摘要）。不传 `content` 或 `content_base64`。返回的 `url` 是原 MCP 地址，包含安全入口。此时还没写文件。
+3. 在能读到文件且能访问面板的机器上，用返回的 `upload_token` 向 `url` 发 PUT。请求体直接放文件，不用 Base64、JSON 或 multipart。示例中两个变量取自上一步，**不要用长期访问令牌代替上传凭证**。
+
+```sh
+curl --fail-with-body -H "Authorization: Bearer $upload_token" --upload-file release.zip "$url"
+```
+
+单文件最多 **52,428,800 字节**，即使没有 `Content-Length` 也按实际字节数限制，超限返回 413。上传凭证绑定目标和内容，5 分钟内可发起一次请求，失败或面板重启后需重新申请。PUT 时重新检查原令牌、来源网段和成员权限。签发和上传分别记入活动记录，凭证和文件内容不入记录。面板边传边核对摘要，传输中断、摘要不符或超限时节点放弃暂存文件。以 PUT 成功返回的 `size_bytes` 和 `sha256` 为准。
+
+只支持工具调用、不能发 HTTP PUT 的客户端仍可内联写小文件。更大的文件或需要断点续传时用网页上传。项目压缩包的上传部署（`/api/upload`）没有对应的工具，可以用 `write_file` 上传压缩包再 `extract_file`，或者改用 git 来源。
 
 ### 节点管理
 

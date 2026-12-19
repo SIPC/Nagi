@@ -42,7 +42,12 @@ func (s *Service) TokenUser(ctx context.Context, token, ip string) (User, store.
 	if !strings.HasPrefix(token, TokenPrefix) {
 		return User{}, store.AccessToken{}, ErrInvalidToken
 	}
-	t, err := s.q.AccessTokenByHash(ctx, HashToken(token))
+	return s.RecheckToken(ctx, HashToken(token), ip)
+}
+
+// RecheckToken 供一次性上传凭证在使用时重新核对原令牌，不必保存明文。hash 只能取自已验证的令牌。
+func (s *Service) RecheckToken(ctx context.Context, hash, ip string) (User, store.AccessToken, error) {
+	t, err := s.q.AccessTokenByHash(ctx, hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, t, ErrInvalidToken
 	} else if err != nil {

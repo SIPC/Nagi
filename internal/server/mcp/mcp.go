@@ -61,8 +61,9 @@ type handler struct {
 	schemas *mcp.SchemaCache
 	http    *mcp.StreamableHTTPHandler
 
-	mu    sync.Mutex
-	calls map[int64][]callStamp
+	mu      sync.Mutex
+	calls   map[int64][]callStamp
+	uploads sync.Map // 一次性凭证的哈希 → pendingUpload
 }
 
 type callStamp struct {
@@ -109,7 +110,7 @@ func Mount(mux *http.ServeMux, o Options) {
 // ServeHTTP 核对令牌后交给 SDK。没带令牌或令牌无效时返回 401，告诉客户端去哪里授权（OAuth 的发现流程）。
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID")
 	w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate")
 	if r.Method == http.MethodOptions {
@@ -123,7 +124,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if err != nil {
 			return nil, err
 		}
-		info := &mcpauth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{userExtra: u}}
+		info := &mcpauth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{userExtra: u, "tokenHash": t.TokenHash, "endpoint": oauth.ResourceURL(r)}}
 		if t.ExpiresAt > 0 {
 			info.Expiration = time.Unix(t.ExpiresAt, 0)
 		}
@@ -139,7 +140,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		IP: auth.RequestIP(r.RemoteAddr, r.Header), UserAgent: r.Header.Get("User-Agent"), Client: r.Header.Get("User-Agent"),
 	}))
 	rec := &statusRecorder{ResponseWriter: w}
-	mw(h.watchDenied(h.http)).ServeHTTP(rec, r)
+	if r.Method == http.MethodPut {
+		h.upload(rec, r)
+	} else {
+		mw(h.watchDenied(h.http)).ServeHTTP(rec, r)
+	}
 	// 被拒绝的请求记一条，排查客户端连不上时看面板日志就知道原因。没带令牌的 401 是 OAuth 发现流程的第一步，不记。
 	if rec.status >= 400 && rec.status != http.StatusUnauthorized {
 		h.o.Log.Warn("MCP 请求被拒绝", "method", r.Method, "status", rec.status, "ip", auth.RequestIP(r.RemoteAddr, r.Header), "host", auth.RequestHost(r))
