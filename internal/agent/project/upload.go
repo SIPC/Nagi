@@ -49,7 +49,7 @@ func (m *Manager) ReceiveUpload(ctx context.Context, projectID, container string
 		return res, err
 	}
 	p := containerPaths{root: c.Spec.GetDir()}
-	if err := metrics.CheckDisk(p.root, 0); err != nil {
+	if err := metrics.CheckBulk(p.root, 0); err != nil {
 		return res, err
 	}
 	// 接收和解压不持有项目锁，可能很慢；放到单独的临时目录，完成后再替换暂存的文件。
@@ -66,7 +66,7 @@ func (m *Manager) ReceiveUpload(ctx context.Context, projectID, container string
 	if err != nil {
 		return res, err
 	}
-	guard := &metrics.DiskGuard{Dir: p.root}
+	guard := &metrics.DiskGuard{Dir: p.root, Bulk: true}
 	res.Bytes, err = io.Copy(guard.Writer(f), io.LimitReader(r, maxUploadSize+1))
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -154,7 +154,27 @@ func (x *extractor) count() error {
 	if x.entries > maxUploadEntries {
 		return fmt.Errorf("压缩包里的文件和目录超过 %d 个", maxUploadEntries)
 	}
+	if (x.entries-1)%256 == 0 {
+		return x.guard.Check(0)
+	}
 	return nil
+}
+
+// 压缩包可以只列出叶子文件，隐式创建的每级父目录也消耗 inode。
+func (x *extractor) parents(dir string) error {
+	if dir == x.dst {
+		return os.MkdirAll(dir, 0755)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		return err
+	}
+	if err := x.count(); err != nil {
+		return err
+	}
+	if err := x.parents(filepath.Dir(dir)); err != nil {
+		return err
+	}
+	return os.Mkdir(dir, 0755)
 }
 
 // target 把压缩包里的路径变成 dst 下的路径。".." 等越界的部分在 dst 处截止。
@@ -175,7 +195,7 @@ func (x *extractor) file(name string, mode os.FileMode, r io.Reader) error {
 	if p == "" {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := x.parents(filepath.Dir(p)); err != nil {
 		return err
 	}
 	// 项目文件是给容器里的进程读的（进程常以非 root 用户运行），一律保证所有用户可读，
@@ -205,6 +225,9 @@ func (x *extractor) dir(name string) error {
 		return err
 	}
 	if p := x.target(name); p != "" {
+		if err := x.parents(filepath.Dir(p)); err != nil {
+			return err
+		}
 		return os.MkdirAll(p, 0o755)
 	}
 	return nil

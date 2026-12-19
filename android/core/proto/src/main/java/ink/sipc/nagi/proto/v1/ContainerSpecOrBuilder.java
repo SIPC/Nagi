@@ -562,4 +562,14 @@ ink.sipc.nagi.proto.v1.EffectiveAlertRules defaultValue);
 
   ink.sipc.nagi.proto.v1.EffectiveAlertRules getRouteAlertRulesOrThrow(
       java.lang.String key);
+
+  /**
+   * <pre>
+   * 每日维护后按仓库占用淘汰旧定时快照。0 关闭。
+   * </pre>
+   *
+   * <code>uint32 snapshot_budget_mib = 30 [json_name = "snapshotBudgetMib"];</code>
+   * @return The snapshotBudgetMib.
+   */
+  int getSnapshotBudgetMib();
 }

@@ -288,9 +288,14 @@ func (s *agentService) WriteNodeFile(_ context.Context, req *nagiv1.WriteNodeFil
 	return s.node.files.Write(req)
 }
 
-func (s *agentService) DeleteNodeFile(_ context.Context, req *nagiv1.DeleteNodeFileRequest) (*nagiv1.NodeFileOpResponse, error) {
+func (s *agentService) DeleteNodeFile(ctx context.Context, req *nagiv1.DeleteNodeFileRequest) (*nagiv1.NodeFileOpResponse, error) {
 	if err := s.node.checkNodeAccess(); err != nil {
 		return nil, err
+	}
+	if req.GetRetainedIdentity() != "" {
+		if err := s.checkRetained(ctx, req); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.node.files.Delete(req); err != nil {
 		return nil, err

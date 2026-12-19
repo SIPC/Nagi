@@ -146,7 +146,7 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | `list_snapshots` | 容器的快照：ID、类型、时间、大小，标出能不能用 `restore_snapshot` 恢复、能不能删除，以及项目的份数上限 | `ListSnapshots` |
 | `check_routes` | 端口映射的域名检查：是否解析到入口节点、证书状态。用面板自己的检查，不按 agent 给的地址发请求，不能被拿来探测内网 | `CheckDomains` |
 | `query_events` | 项目的活动记录，可以按容器、只看失败的筛选，翻页 | `ListProjectEvents` |
-| `inspect_node_storage` | 只给管理员（内容涉及节点上所有项目）：Docker 镜像、容器可写层、数据卷、构建缓存的占用和可回收空间，最大的镜像，每个容器的 data、volumes、快照占用。只读，不清理 | `GetNodeStorage`（节点的 `GetStorage`） |
+| `inspect_node_storage` | 只给管理员：Docker 各类占用、预计可回收空间和最大镜像，容器数据、卷、快照仓库、副本、待核实的遗留目录、日志与监控共享额度和日志库内可复用空间。只读，不清理；统计不完整时会标明 | `GetNodeStorage`（节点的 `GetStorage`） |
 | `list_versions` | 容器的全部版本：创建和部署时间、镜像、git 提交、是否保存了文件、回滚自哪个版本（`get_container` 只给最近 5 个） | `ListVersions` |
 | `get_node` | 一个节点的详情：系统和版本、占用、标签、告警规则、项目根目录、节点访问是否可用、面板不认识的容器和以节点为准的项目（见下面的 `adopt_*`）、信任的面板、节点上保存的副本 | `ListNodes`、`ListNodePanels`、`ListNodeReplicas` |
 | `get_alert_rules` | 「设置 → 告警」里的全部规则和全局生效值（内置默认值盖上全局设置）：开关、阈值、单位、持续和恢复时间、作用在节点、面板、容器还是端口映射上，包括节点网络（入站带宽和包速率突增、SYN cookie、监听队列溢出、UDP 收包错误）、面板不可达和多个节点同时断开；覆盖只列调用者能管的对象和规则名。只读，规则在网页上改 | `GetAlertRules` |

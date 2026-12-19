@@ -18,6 +18,7 @@ public  final class DeleteNodeFileRequest extends
     nodeId_ = "";
     path_ = "";
     confirmName_ = "";
+    retainedIdentity_ = "";
   }
   public static final int NODE_ID_FIELD_NUMBER = 1;
   private java.lang.String nodeId_;
@@ -177,6 +178,73 @@ public  final class DeleteNodeFileRequest extends
       com.google.protobuf.ByteString value) {
     checkByteStringIsUtf8(value);
     confirmName_ = value.toStringUtf8();
+
+  }
+
+  public static final int RETAINED_IDENTITY_FIELD_NUMBER = 4;
+  private java.lang.String retainedIdentity_;
+  /**
+   * <pre>
+   * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+   * </pre>
+   *
+   * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+   * @return The retainedIdentity.
+   */
+  @java.lang.Override
+  public java.lang.String getRetainedIdentity() {
+    return retainedIdentity_;
+  }
+  /**
+   * <pre>
+   * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+   * </pre>
+   *
+   * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+   * @return The bytes for retainedIdentity.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getRetainedIdentityBytes() {
+    return com.google.protobuf.ByteString.copyFromUtf8(retainedIdentity_);
+  }
+  /**
+   * <pre>
+   * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+   * </pre>
+   *
+   * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+   * @param value The retainedIdentity to set.
+   */
+  private void setRetainedIdentity(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+
+    retainedIdentity_ = value;
+  }
+  /**
+   * <pre>
+   * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+   * </pre>
+   *
+   * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+   */
+  private void clearRetainedIdentity() {
+
+    retainedIdentity_ = getDefaultInstance().getRetainedIdentity();
+  }
+  /**
+   * <pre>
+   * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+   * </pre>
+   *
+   * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+   * @param value The bytes for retainedIdentity to set.
+   */
+  private void setRetainedIdentityBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    retainedIdentity_ = value.toStringUtf8();
 
   }
 
@@ -444,6 +512,75 @@ public  final class DeleteNodeFileRequest extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+     * </pre>
+     *
+     * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+     * @return The retainedIdentity.
+     */
+    @java.lang.Override
+    public java.lang.String getRetainedIdentity() {
+      return instance.getRetainedIdentity();
+    }
+    /**
+     * <pre>
+     * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+     * </pre>
+     *
+     * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+     * @return The bytes for retainedIdentity.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getRetainedIdentityBytes() {
+      return instance.getRetainedIdentityBytes();
+    }
+    /**
+     * <pre>
+     * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+     * </pre>
+     *
+     * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+     * @param value The retainedIdentity to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRetainedIdentity(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.setRetainedIdentity(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+     * </pre>
+     *
+     * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearRetainedIdentity() {
+      copyOnWrite();
+      instance.clearRetainedIdentity();
+      return this;
+    }
+    /**
+     * <pre>
+     * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+     * </pre>
+     *
+     * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+     * @param value The bytes for retainedIdentity to set.
+     * @return This builder for chaining.
+     */
+    public Builder setRetainedIdentityBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.setRetainedIdentityBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.DeleteNodeFileRequest)
   }
   @java.lang.Override
@@ -463,10 +600,11 @@ public  final class DeleteNodeFileRequest extends
             "nodeId_",
             "path_",
             "confirmName_",
+            "retainedIdentity_",
           };
           java.lang.String info =
-              "\u0000\u0003\u0000\u0000\u0001\u0003\u0003\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
-              "\u0003\u0208";
+              "\u0000\u0004\u0000\u0000\u0001\u0004\u0004\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
+              "\u0003\u0208\u0004\u0208";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

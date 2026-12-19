@@ -137,7 +137,7 @@ func (u *Uploads) Begin(target, key string, size int64) (UploadInfo, error) {
 		}
 		switch {
 		case m.Target == target && m.Key == key && m.Size == size:
-			if err := metrics.CheckDisk(u.Dir, size-m.Offset); err != nil {
+			if err := metrics.CheckBulk(u.Dir, size-m.Offset); err != nil {
 				return UploadInfo{}, err
 			}
 			return UploadInfo{ID: e.Name(), Offset: m.Offset, Size: size}, nil
@@ -148,7 +148,7 @@ func (u *Uploads) Begin(target, key string, size int64) (UploadInfo, error) {
 			}
 		}
 	}
-	if err := metrics.CheckDisk(u.Dir, size); err != nil {
+	if err := metrics.CheckBulk(u.Dir, size); err != nil {
 		return UploadInfo{}, err
 	}
 	b := make([]byte, 16)
@@ -210,7 +210,7 @@ func (u *Uploads) Append(id, target string, offset int64, sum string, r io.Reade
 	if !strings.EqualFold(hex.EncodeToString(got[:]), sum) {
 		return m.Offset, status.Error(codes.DataLoss, "这一块传输中出错，请重试")
 	}
-	if err := metrics.CheckDisk(u.Dir, int64(len(chunk))); err != nil {
+	if err := metrics.CheckBulk(u.Dir, int64(len(chunk))); err != nil {
 		return 0, err
 	}
 	h, err := restoreHash(m.Hash)

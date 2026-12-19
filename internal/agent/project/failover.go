@@ -49,7 +49,7 @@ func (m *Manager) Unfence(ctx context.Context, projectID, container string, onLi
 	if c.Spec.GetVersion() == 0 {
 		return nil
 	}
-	if err := compose.Up(ctx, composeFiles(c.Spec), onLine); err != nil {
+	if err := m.up(ctx, composeFiles(c.Spec), "", m.needsPull(ctx, c.Spec), onLine); err != nil {
 		return err
 	}
 	return m.SyncNetworks(ctx, projectID)
@@ -89,5 +89,5 @@ func (m *Manager) PrePull(ctx context.Context, s *nagiv1.ContainerSpec, tmp stri
 	sp.Dir = tmp
 	files := composeFiles(sp)
 	files.ProjectName = "prepull-" + s.GetProjectId() + "-" + s.GetName()
-	return compose.Pull(ctx, files, onLine)
+	return m.pullImages(ctx, files, onLine)
 }

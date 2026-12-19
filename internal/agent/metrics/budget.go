@@ -141,18 +141,29 @@ const rawFloor = time.Hour
 // point of either table went first, so raw points, which fill most of the
 // quota, took the 5-minute history down to the same few days.
 func deleteOldest(ctx context.Context, conn *sql.Conn, side int) (bool, error) {
-	var raw, m5, m5End sql.NullInt64
-	if err := conn.QueryRowContext(ctx, `SELECT (SELECT min(ts) FROM metrics_raw), (SELECT min(ts) FROM metrics_m5), (SELECT max(ts) FROM metrics_m5)`).Scan(&raw, &m5, &m5End); err != nil {
+	var raw, m5, m5End, compactRaw, compactM5, compactEnd sql.NullInt64
+	if err := conn.QueryRowContext(ctx, `SELECT (SELECT min(ts) FROM metrics_raw), (SELECT min(ts) FROM metrics_m5), (SELECT max(ts) FROM metrics_m5),
+		(SELECT min(ts) FROM points_raw), (SELECT min(ts) FROM points_m5), (SELECT max(ts) FROM points_m5)`).Scan(&raw, &m5, &m5End, &compactRaw, &compactM5, &compactEnd); err != nil {
 		return false, err
+	}
+	rawTable, m5Table := "metrics_raw", "metrics_m5"
+	if compactRaw.Valid && (!raw.Valid || compactRaw.Int64 < raw.Int64) {
+		rawTable, raw = "points_raw", compactRaw
+	}
+	if compactM5.Valid && (!m5.Valid || compactM5.Int64 < m5.Int64) {
+		m5Table, m5 = "points_m5", compactM5
+	}
+	if compactEnd.Valid && (!m5End.Valid || compactEnd.Int64 > m5End.Int64) {
+		m5End = compactEnd
 	}
 	table, oldest := "", int64(0)
 	switch {
 	case raw.Valid && m5End.Valid && raw.Int64 < min(m5End.Int64+int64(bucket/time.Second), time.Now().Add(-rawFloor).Unix()):
-		table, oldest = "metrics_raw", raw.Int64
+		table, oldest = rawTable, raw.Int64
 	case raw.Valid && (!m5.Valid || raw.Int64 < m5.Int64):
-		table, oldest = "metrics_raw", raw.Int64
+		table, oldest = rawTable, raw.Int64
 	case m5.Valid:
-		table, oldest = "metrics_m5", m5.Int64
+		table, oldest = m5Table, m5.Int64
 	default:
 		return false, nil
 	}

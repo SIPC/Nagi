@@ -1,8 +1,9 @@
-package release
+package diskspace
 
 import "syscall"
 
-func statDisk(path string) (total, free int64) {
+// Stat returns total and available bytes on the filesystem containing path.
+func Stat(path string) (total, free int64) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(path, &st); err != nil {
 		return 0, 0

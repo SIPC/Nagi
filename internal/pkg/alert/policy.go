@@ -140,7 +140,7 @@ func builtin() map[string]*nagiv1.AlertRule {
 	const repeat = 240
 	return map[string]*nagiv1.AlertRule{
 		RuleMem:           {Threshold: f(90), ForSeconds: u(300), RecoverThreshold: f(85), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
-		RuleDisk:          {Threshold: f(90), ForSeconds: u(120), RecoverThreshold: f(85), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
+		RuleDisk:          {Threshold: f(75), ForSeconds: u(120), RecoverThreshold: f(70), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
 		RuleInode:         {Threshold: f(90), ForSeconds: u(300), RecoverThreshold: f(85), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
 		RuleCPU:           {Threshold: f(90), ForSeconds: u(600), RecoverThreshold: f(80), RecoverSeconds: u(300), RepeatMinutes: u(repeat)},
 		RuleOffline:       {Threshold: f(60), RecoverSeconds: u(60), RepeatMinutes: u(repeat)},

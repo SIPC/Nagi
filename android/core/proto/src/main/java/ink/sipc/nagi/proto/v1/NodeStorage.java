@@ -19,6 +19,7 @@ public  final class NodeStorage extends
     largestImages_ = emptyProtobufList();
     containerDirs_ = emptyProtobufList();
     dockerError_ = "";
+    retainedDirs_ = emptyProtobufList();
   }
   private int bitField0_;
   public static final int DISKS_FIELD_NUMBER = 1;
@@ -638,6 +639,362 @@ public  final class NodeStorage extends
     checkByteStringIsUtf8(value);
     dockerError_ = value.toStringUtf8();
 
+  }
+
+  public static final int RETAINED_DIRS_FIELD_NUMBER = 10;
+  private com.google.protobuf.Internal.ProtobufList<ink.sipc.nagi.proto.v1.ContainerDirUsage> retainedDirs_;
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  @java.lang.Override
+  public java.util.List<ink.sipc.nagi.proto.v1.ContainerDirUsage> getRetainedDirsList() {
+    return retainedDirs_;
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  public java.util.List<? extends ink.sipc.nagi.proto.v1.ContainerDirUsageOrBuilder>
+      getRetainedDirsOrBuilderList() {
+    return retainedDirs_;
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  @java.lang.Override
+  public int getRetainedDirsCount() {
+    return retainedDirs_.size();
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  @java.lang.Override
+  public ink.sipc.nagi.proto.v1.ContainerDirUsage getRetainedDirs(int index) {
+    return retainedDirs_.get(index);
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  public ink.sipc.nagi.proto.v1.ContainerDirUsageOrBuilder getRetainedDirsOrBuilder(
+      int index) {
+    return retainedDirs_.get(index);
+  }
+  private void ensureRetainedDirsIsMutable() {
+    com.google.protobuf.Internal.ProtobufList<ink.sipc.nagi.proto.v1.ContainerDirUsage> tmp = retainedDirs_;
+    if (!tmp.isModifiable()) {
+      retainedDirs_ =
+          com.google.protobuf.GeneratedMessageLite.mutableCopy(tmp);
+     }
+  }
+
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  private void setRetainedDirs(
+      int index, ink.sipc.nagi.proto.v1.ContainerDirUsage value) {
+    java.util.Objects.requireNonNull(value);
+    ensureRetainedDirsIsMutable();
+    retainedDirs_.set(index, value);
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  private void addRetainedDirs(ink.sipc.nagi.proto.v1.ContainerDirUsage value) {
+    java.util.Objects.requireNonNull(value);
+    ensureRetainedDirsIsMutable();
+    retainedDirs_.add(value);
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  private void addRetainedDirs(
+      int index, ink.sipc.nagi.proto.v1.ContainerDirUsage value) {
+    java.util.Objects.requireNonNull(value);
+    ensureRetainedDirsIsMutable();
+    retainedDirs_.add(index, value);
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  private void addAllRetainedDirs(
+      java.lang.Iterable<? extends ink.sipc.nagi.proto.v1.ContainerDirUsage> values) {
+    ensureRetainedDirsIsMutable();
+    com.google.protobuf.AbstractMessageLite.addAll(
+        values, retainedDirs_);
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  private void clearRetainedDirs() {
+    retainedDirs_ = emptyProtobufList();
+  }
+  /**
+   * <pre>
+   * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+   * </pre>
+   *
+   * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+   */
+  private void removeRetainedDirs(int index) {
+    ensureRetainedDirsIsMutable();
+    retainedDirs_.remove(index);
+  }
+
+  public static final int SCAN_PARTIAL_FIELD_NUMBER = 11;
+  private boolean scanPartial_;
+  /**
+   * <pre>
+   * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+   * </pre>
+   *
+   * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+   * @return Whether the scanPartial field is set.
+   */
+  @java.lang.Override
+  public boolean hasScanPartial() {
+    return ((bitField0_ & 0x00000010) != 0);
+  }
+  /**
+   * <pre>
+   * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+   * </pre>
+   *
+   * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+   * @return The scanPartial.
+   */
+  @java.lang.Override
+  public boolean getScanPartial() {
+    return scanPartial_;
+  }
+  /**
+   * <pre>
+   * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+   * </pre>
+   *
+   * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+   * @param value The scanPartial to set.
+   */
+  private void setScanPartial(boolean value) {
+    bitField0_ |= 0x00000010;
+    scanPartial_ = value;
+  }
+  /**
+   * <pre>
+   * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+   * </pre>
+   *
+   * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+   */
+  private void clearScanPartial() {
+    bitField0_ = (bitField0_ & ~0x00000010);
+    scanPartial_ = false;
+  }
+
+  public static final int HISTORY_BYTES_FIELD_NUMBER = 12;
+  private long historyBytes_;
+  /**
+   * <pre>
+   * 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+   * </pre>
+   *
+   * <code>int64 history_bytes = 12 [json_name = "historyBytes"];</code>
+   * @return The historyBytes.
+   */
+  @java.lang.Override
+  public long getHistoryBytes() {
+    return historyBytes_;
+  }
+  /**
+   * <pre>
+   * 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+   * </pre>
+   *
+   * <code>int64 history_bytes = 12 [json_name = "historyBytes"];</code>
+   * @param value The historyBytes to set.
+   */
+  private void setHistoryBytes(long value) {
+
+    historyBytes_ = value;
+  }
+  /**
+   * <pre>
+   * 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+   * </pre>
+   *
+   * <code>int64 history_bytes = 12 [json_name = "historyBytes"];</code>
+   */
+  private void clearHistoryBytes() {
+
+    historyBytes_ = 0L;
+  }
+
+  public static final int HISTORY_BUDGET_BYTES_FIELD_NUMBER = 13;
+  private long historyBudgetBytes_;
+  /**
+   * <code>int64 history_budget_bytes = 13 [json_name = "historyBudgetBytes"];</code>
+   * @return The historyBudgetBytes.
+   */
+  @java.lang.Override
+  public long getHistoryBudgetBytes() {
+    return historyBudgetBytes_;
+  }
+  /**
+   * <code>int64 history_budget_bytes = 13 [json_name = "historyBudgetBytes"];</code>
+   * @param value The historyBudgetBytes to set.
+   */
+  private void setHistoryBudgetBytes(long value) {
+
+    historyBudgetBytes_ = value;
+  }
+  /**
+   * <code>int64 history_budget_bytes = 13 [json_name = "historyBudgetBytes"];</code>
+   */
+  private void clearHistoryBudgetBytes() {
+
+    historyBudgetBytes_ = 0L;
+  }
+
+  public static final int HISTORY_AUTOMATIC_FIELD_NUMBER = 14;
+  private boolean historyAutomatic_;
+  /**
+   * <code>bool history_automatic = 14 [json_name = "historyAutomatic"];</code>
+   * @return The historyAutomatic.
+   */
+  @java.lang.Override
+  public boolean getHistoryAutomatic() {
+    return historyAutomatic_;
+  }
+  /**
+   * <code>bool history_automatic = 14 [json_name = "historyAutomatic"];</code>
+   * @param value The historyAutomatic to set.
+   */
+  private void setHistoryAutomatic(boolean value) {
+
+    historyAutomatic_ = value;
+  }
+  /**
+   * <code>bool history_automatic = 14 [json_name = "historyAutomatic"];</code>
+   */
+  private void clearHistoryAutomatic() {
+
+    historyAutomatic_ = false;
+  }
+
+  public static final int JOURNAL_BYTES_FIELD_NUMBER = 15;
+  private long journalBytes_;
+  /**
+   * <code>int64 journal_bytes = 15 [json_name = "journalBytes"];</code>
+   * @return The journalBytes.
+   */
+  @java.lang.Override
+  public long getJournalBytes() {
+    return journalBytes_;
+  }
+  /**
+   * <code>int64 journal_bytes = 15 [json_name = "journalBytes"];</code>
+   * @param value The journalBytes to set.
+   */
+  private void setJournalBytes(long value) {
+
+    journalBytes_ = value;
+  }
+  /**
+   * <code>int64 journal_bytes = 15 [json_name = "journalBytes"];</code>
+   */
+  private void clearJournalBytes() {
+
+    journalBytes_ = 0L;
+  }
+
+  public static final int JOURNAL_REUSABLE_BYTES_FIELD_NUMBER = 16;
+  private long journalReusableBytes_;
+  /**
+   * <code>int64 journal_reusable_bytes = 16 [json_name = "journalReusableBytes"];</code>
+   * @return The journalReusableBytes.
+   */
+  @java.lang.Override
+  public long getJournalReusableBytes() {
+    return journalReusableBytes_;
+  }
+  /**
+   * <code>int64 journal_reusable_bytes = 16 [json_name = "journalReusableBytes"];</code>
+   * @param value The journalReusableBytes to set.
+   */
+  private void setJournalReusableBytes(long value) {
+
+    journalReusableBytes_ = value;
+  }
+  /**
+   * <code>int64 journal_reusable_bytes = 16 [json_name = "journalReusableBytes"];</code>
+   */
+  private void clearJournalReusableBytes() {
+
+    journalReusableBytes_ = 0L;
+  }
+
+  public static final int METRICS_BYTES_FIELD_NUMBER = 17;
+  private long metricsBytes_;
+  /**
+   * <code>int64 metrics_bytes = 17 [json_name = "metricsBytes"];</code>
+   * @return The metricsBytes.
+   */
+  @java.lang.Override
+  public long getMetricsBytes() {
+    return metricsBytes_;
+  }
+  /**
+   * <code>int64 metrics_bytes = 17 [json_name = "metricsBytes"];</code>
+   * @param value The metricsBytes to set.
+   */
+  private void setMetricsBytes(long value) {
+
+    metricsBytes_ = value;
+  }
+  /**
+   * <code>int64 metrics_bytes = 17 [json_name = "metricsBytes"];</code>
+   */
+  private void clearMetricsBytes() {
+
+    metricsBytes_ = 0L;
   }
 
   public static ink.sipc.nagi.proto.v1.NodeStorage parseFrom(
@@ -1388,6 +1745,388 @@ public  final class NodeStorage extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    @java.lang.Override
+    public java.util.List<ink.sipc.nagi.proto.v1.ContainerDirUsage> getRetainedDirsList() {
+      return java.util.Collections.unmodifiableList(
+          instance.getRetainedDirsList());
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    @java.lang.Override
+    public int getRetainedDirsCount() {
+      return instance.getRetainedDirsCount();
+    }/**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    @java.lang.Override
+    public ink.sipc.nagi.proto.v1.ContainerDirUsage getRetainedDirs(int index) {
+      return instance.getRetainedDirs(index);
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder setRetainedDirs(
+        int index, ink.sipc.nagi.proto.v1.ContainerDirUsage value) {
+      copyOnWrite();
+      instance.setRetainedDirs(index, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder setRetainedDirs(
+        int index, ink.sipc.nagi.proto.v1.ContainerDirUsage.Builder builderForValue) {
+      copyOnWrite();
+      instance.setRetainedDirs(index,
+          builderForValue.build());
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder addRetainedDirs(ink.sipc.nagi.proto.v1.ContainerDirUsage value) {
+      copyOnWrite();
+      instance.addRetainedDirs(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder addRetainedDirs(
+        int index, ink.sipc.nagi.proto.v1.ContainerDirUsage value) {
+      copyOnWrite();
+      instance.addRetainedDirs(index, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder addRetainedDirs(
+        ink.sipc.nagi.proto.v1.ContainerDirUsage.Builder builderForValue) {
+      copyOnWrite();
+      instance.addRetainedDirs(builderForValue.build());
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder addRetainedDirs(
+        int index, ink.sipc.nagi.proto.v1.ContainerDirUsage.Builder builderForValue) {
+      copyOnWrite();
+      instance.addRetainedDirs(index,
+          builderForValue.build());
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder addAllRetainedDirs(
+        java.lang.Iterable<? extends ink.sipc.nagi.proto.v1.ContainerDirUsage> values) {
+      copyOnWrite();
+      instance.addAllRetainedDirs(values);
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder clearRetainedDirs() {
+      copyOnWrite();
+      instance.clearRetainedDirs();
+      return this;
+    }
+    /**
+     * <pre>
+     * 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+     * </pre>
+     *
+     * <code>repeated .nagi.v1.ContainerDirUsage retained_dirs = 10 [json_name = "retainedDirs"];</code>
+     */
+    public Builder removeRetainedDirs(int index) {
+      copyOnWrite();
+      instance.removeRetainedDirs(index);
+      return this;
+    }
+
+    /**
+     * <pre>
+     * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+     * </pre>
+     *
+     * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+     * @return Whether the scanPartial field is set.
+     */
+    @java.lang.Override
+    public boolean hasScanPartial() {
+      return instance.hasScanPartial();
+    }
+    /**
+     * <pre>
+     * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+     * </pre>
+     *
+     * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+     * @return The scanPartial.
+     */
+    @java.lang.Override
+    public boolean getScanPartial() {
+      return instance.getScanPartial();
+    }
+    /**
+     * <pre>
+     * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+     * </pre>
+     *
+     * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+     * @param value The scanPartial to set.
+     * @return This builder for chaining.
+     */
+    public Builder setScanPartial(boolean value) {
+      copyOnWrite();
+      instance.setScanPartial(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 旧版节点不返回。扫描超时、无法完整读取时为 true。
+     * </pre>
+     *
+     * <code>optional bool scan_partial = 11 [json_name = "scanPartial"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearScanPartial() {
+      copyOnWrite();
+      instance.clearScanPartial();
+      return this;
+    }
+
+    /**
+     * <pre>
+     * 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+     * </pre>
+     *
+     * <code>int64 history_bytes = 12 [json_name = "historyBytes"];</code>
+     * @return The historyBytes.
+     */
+    @java.lang.Override
+    public long getHistoryBytes() {
+      return instance.getHistoryBytes();
+    }
+    /**
+     * <pre>
+     * 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+     * </pre>
+     *
+     * <code>int64 history_bytes = 12 [json_name = "historyBytes"];</code>
+     * @param value The historyBytes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHistoryBytes(long value) {
+      copyOnWrite();
+      instance.setHistoryBytes(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+     * </pre>
+     *
+     * <code>int64 history_bytes = 12 [json_name = "historyBytes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHistoryBytes() {
+      copyOnWrite();
+      instance.clearHistoryBytes();
+      return this;
+    }
+
+    /**
+     * <code>int64 history_budget_bytes = 13 [json_name = "historyBudgetBytes"];</code>
+     * @return The historyBudgetBytes.
+     */
+    @java.lang.Override
+    public long getHistoryBudgetBytes() {
+      return instance.getHistoryBudgetBytes();
+    }
+    /**
+     * <code>int64 history_budget_bytes = 13 [json_name = "historyBudgetBytes"];</code>
+     * @param value The historyBudgetBytes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHistoryBudgetBytes(long value) {
+      copyOnWrite();
+      instance.setHistoryBudgetBytes(value);
+      return this;
+    }
+    /**
+     * <code>int64 history_budget_bytes = 13 [json_name = "historyBudgetBytes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHistoryBudgetBytes() {
+      copyOnWrite();
+      instance.clearHistoryBudgetBytes();
+      return this;
+    }
+
+    /**
+     * <code>bool history_automatic = 14 [json_name = "historyAutomatic"];</code>
+     * @return The historyAutomatic.
+     */
+    @java.lang.Override
+    public boolean getHistoryAutomatic() {
+      return instance.getHistoryAutomatic();
+    }
+    /**
+     * <code>bool history_automatic = 14 [json_name = "historyAutomatic"];</code>
+     * @param value The historyAutomatic to set.
+     * @return This builder for chaining.
+     */
+    public Builder setHistoryAutomatic(boolean value) {
+      copyOnWrite();
+      instance.setHistoryAutomatic(value);
+      return this;
+    }
+    /**
+     * <code>bool history_automatic = 14 [json_name = "historyAutomatic"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearHistoryAutomatic() {
+      copyOnWrite();
+      instance.clearHistoryAutomatic();
+      return this;
+    }
+
+    /**
+     * <code>int64 journal_bytes = 15 [json_name = "journalBytes"];</code>
+     * @return The journalBytes.
+     */
+    @java.lang.Override
+    public long getJournalBytes() {
+      return instance.getJournalBytes();
+    }
+    /**
+     * <code>int64 journal_bytes = 15 [json_name = "journalBytes"];</code>
+     * @param value The journalBytes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setJournalBytes(long value) {
+      copyOnWrite();
+      instance.setJournalBytes(value);
+      return this;
+    }
+    /**
+     * <code>int64 journal_bytes = 15 [json_name = "journalBytes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearJournalBytes() {
+      copyOnWrite();
+      instance.clearJournalBytes();
+      return this;
+    }
+
+    /**
+     * <code>int64 journal_reusable_bytes = 16 [json_name = "journalReusableBytes"];</code>
+     * @return The journalReusableBytes.
+     */
+    @java.lang.Override
+    public long getJournalReusableBytes() {
+      return instance.getJournalReusableBytes();
+    }
+    /**
+     * <code>int64 journal_reusable_bytes = 16 [json_name = "journalReusableBytes"];</code>
+     * @param value The journalReusableBytes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setJournalReusableBytes(long value) {
+      copyOnWrite();
+      instance.setJournalReusableBytes(value);
+      return this;
+    }
+    /**
+     * <code>int64 journal_reusable_bytes = 16 [json_name = "journalReusableBytes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearJournalReusableBytes() {
+      copyOnWrite();
+      instance.clearJournalReusableBytes();
+      return this;
+    }
+
+    /**
+     * <code>int64 metrics_bytes = 17 [json_name = "metricsBytes"];</code>
+     * @return The metricsBytes.
+     */
+    @java.lang.Override
+    public long getMetricsBytes() {
+      return instance.getMetricsBytes();
+    }
+    /**
+     * <code>int64 metrics_bytes = 17 [json_name = "metricsBytes"];</code>
+     * @param value The metricsBytes to set.
+     * @return This builder for chaining.
+     */
+    public Builder setMetricsBytes(long value) {
+      copyOnWrite();
+      instance.setMetricsBytes(value);
+      return this;
+    }
+    /**
+     * <code>int64 metrics_bytes = 17 [json_name = "metricsBytes"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearMetricsBytes() {
+      copyOnWrite();
+      instance.clearMetricsBytes();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeStorage)
   }
   @java.lang.Override
@@ -1417,11 +2156,21 @@ public  final class NodeStorage extends
             ink.sipc.nagi.proto.v1.ContainerDirUsage.class,
             "replicasBytes_",
             "dockerError_",
+            "retainedDirs_",
+            ink.sipc.nagi.proto.v1.ContainerDirUsage.class,
+            "scanPartial_",
+            "historyBytes_",
+            "historyBudgetBytes_",
+            "historyAutomatic_",
+            "journalBytes_",
+            "journalReusableBytes_",
+            "metricsBytes_",
           };
           java.lang.String info =
-              "\u0000\t\u0000\u0001\u0001\t\t\u0000\u0003\u0000\u0001\u001b\u0002\u1009\u0000\u0003" +
-              "\u1009\u0001\u0004\u1009\u0002\u0005\u1009\u0003\u0006\u001b\u0007\u001b\b\u0002" +
-              "\t\u0208";
+              "\u0000\u0011\u0000\u0001\u0001\u0011\u0011\u0000\u0004\u0000\u0001\u001b\u0002\u1009" +
+              "\u0000\u0003\u1009\u0001\u0004\u1009\u0002\u0005\u1009\u0003\u0006\u001b\u0007\u001b" +
+              "\b\u0002\t\u0208\n\u001b\u000b\u1007\u0004\f\u0002\r\u0002\u000e\u0007\u000f\u0002" +
+              "\u0010\u0002\u0011\u0002";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

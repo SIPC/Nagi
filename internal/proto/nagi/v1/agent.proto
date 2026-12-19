@@ -438,6 +438,8 @@ message MigrateOutRequest {
 message ContainerRef {
   string project_id = 1;
   string container = 2;
+  // 仅 ListSnapshots，显式请求深度统计。
+  bool analyze_storage = 3;
 }
 
 message PutContainerRequest {
@@ -728,6 +730,14 @@ message RestoreSnapshotRequest {
 
 message ListSnapshotsResponse {
   repeated Snapshot snapshots = 1;
+  SnapshotStorage storage = 2;
+}
+
+message SnapshotStorage {
+  int64 packed_bytes = 1;
+  // 跨类型共享的块不归入任何一类。同类内共享的块不归入任何单份快照。
+  map<string, int64> kind_bytes = 2;
+  map<string, int64> exclusive_bytes = 3;
 }
 
 message StreamLogsRequest {
@@ -1037,6 +1047,8 @@ message DeleteNodeFileRequest {
   string path = 2;
   // 删目录时要写目录名。
   string confirm_name = 3;
+  // 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+  string retained_identity = 4;
 }
 
 message NodeFileOpResponse {}
@@ -1158,6 +1170,7 @@ message ContainerDirUsage {
   int64 backups_bytes = 7;
   // 文件太多或太慢，没算完。
   bool partial = 8;
+  string retained_identity = 9;
 }
 
 message NodeStorage {
@@ -1173,6 +1186,17 @@ message NodeStorage {
   int64 replicas_bytes = 8;
   // 取 Docker 的统计失败时的原因，其余部分照常返回。
   string docker_error = 9;
+  // 项目根目录下有容器格式标记，但未登记的目录。不能据此认定可删除。
+  repeated ContainerDirUsage retained_dirs = 10;
+  // 旧版节点不返回。扫描超时、无法完整读取时为 true。
+  optional bool scan_partial = 11;
+  // 日志和登记的历史文件共用额度。以下分项都已包含在总量内。
+  int64 history_bytes = 12;
+  int64 history_budget_bytes = 13;
+  bool history_automatic = 14;
+  int64 journal_bytes = 15;
+  int64 journal_reusable_bytes = 16;
+  int64 metrics_bytes = 17;
 }
 
 message SetMeshResponse {}

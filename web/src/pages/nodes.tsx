@@ -68,10 +68,11 @@ import { useRun } from "@/components/run";
 import { stateOf } from "@/components/status";
 import { NodeFiles, NodeTerminal, nodeAccessBlock } from "@/pages/node-access";
 import { NodeImages } from "@/pages/node-images";
+import { NodeStorage } from "@/pages/node-storage";
 import { NodeConnections } from "@/pages/node-connections";
 import { NodeColumnPicker, nodeColumnLabel, useNodeColumns, useNodeNetwork, NetworkValue, type NodeColumn, type NodeNetwork } from "@/components/node-columns";
 
-export type NodeTab = "metrics" | "connections" | "containers" | "terminal" | "files" | "images" | "panels" | "mesh" | "settings" | "replicas";
+export type NodeTab = "metrics" | "connections" | "containers" | "terminal" | "files" | "images" | "storage" | "panels" | "mesh" | "settings" | "replicas";
 
 export const nodeTabs: { value: NodeTab; label: string }[] = [
   { value: "metrics", label: t.nodes.tabs.metrics },
@@ -80,6 +81,7 @@ export const nodeTabs: { value: NodeTab; label: string }[] = [
   { value: "terminal", label: t.nodes.tabs.terminal },
   { value: "files", label: t.nodes.tabs.files },
   { value: "images", label: t.nodes.tabs.images },
+  { value: "storage", label: t.nodes.disk },
   { value: "replicas", label: t.nodes.tabs.replicas },
   { value: "panels", label: t.nodes.tabs.panels },
   { value: "mesh", label: t.nodes.tabs.mesh },
@@ -804,6 +806,7 @@ export function NodePage({ nodeId, tab, path, onTab, onFilePath, onOpenTerminal 
     terminal: showAccess,
     files: showAccess,
     images: showImages,
+    storage: can("node.manage"),
     replicas: can("project.backup"),
     panels: canSeeUpgrades,
     settings: can("node.manage") || can("node.details"),
@@ -963,6 +966,8 @@ export function NodePage({ nodeId, tab, path, onTab, onFilePath, onOpenTerminal 
                 <NodeMesh nodeId={n.id} />
               ) : tab === "images" ? (
                 <NodeImages node={n} />
+              ) : tab === "storage" ? (
+                <NodeStorage nodeId={n.id} openDir={showAccess && !accessBlock ? onFilePath : undefined} />
               ) : tab === "replicas" ? (
                 <NodeReplicas nodeId={n.id} nodes={nodes.data.nodes} />
               ) : tab === "settings" ? (

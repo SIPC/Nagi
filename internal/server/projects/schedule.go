@@ -68,6 +68,10 @@ func marshalSchedule(sch *nagiv1.SnapshotSchedule) []byte {
 // mergeSnapshotSchedule 整理项目设置里的计划：带了计划的按计划（旧的间隔字段跟着改）；没带计划只改了间隔的
 // （旧版本的客户端），在原来的计划上换掉间隔。
 func mergeSnapshotSchedule(next, old *nagiv1.ProjectSettings) {
+	// 旧客户端不带预算；只有显式传 0 才关闭。
+	if next.SnapshotBudgetMib == nil && old != nil {
+		next.SnapshotBudgetMib = old.SnapshotBudgetMib
+	}
 	if next.GetSnapshotSchedule() != nil {
 		next.SnapshotIntervalMinutes = next.GetSnapshotSchedule().GetIntervalMinutes()
 		return

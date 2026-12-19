@@ -17,6 +17,7 @@ public  final class ListSnapshotsResponse extends
   private ListSnapshotsResponse() {
     snapshots_ = emptyProtobufList();
   }
+  private int bitField0_;
   public static final int SNAPSHOTS_FIELD_NUMBER = 1;
   private com.google.protobuf.Internal.ProtobufList<ink.sipc.nagi.proto.v1.Snapshot> snapshots_;
   /**
@@ -109,6 +110,53 @@ public  final class ListSnapshotsResponse extends
   private void removeSnapshots(int index) {
     ensureSnapshotsIsMutable();
     snapshots_.remove(index);
+  }
+
+  public static final int STORAGE_FIELD_NUMBER = 2;
+  private ink.sipc.nagi.proto.v1.SnapshotStorage storage_;
+  /**
+   * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+   */
+  @java.lang.Override
+  public boolean hasStorage() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+   */
+  @java.lang.Override
+  public ink.sipc.nagi.proto.v1.SnapshotStorage getStorage() {
+    return storage_ == null ? ink.sipc.nagi.proto.v1.SnapshotStorage.getDefaultInstance() : storage_;
+  }
+  /**
+   * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+   */
+  private void setStorage(ink.sipc.nagi.proto.v1.SnapshotStorage value) {
+    java.util.Objects.requireNonNull(value);
+    storage_ = value;
+    bitField0_ |= 0x00000001;
+  }
+  /**
+   * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+   */
+  @java.lang.SuppressWarnings("ReferenceEquality")
+  private void mergeStorage(ink.sipc.nagi.proto.v1.SnapshotStorage value) {
+    java.util.Objects.requireNonNull(value);
+    if (storage_ != null &&
+        storage_ != ink.sipc.nagi.proto.v1.SnapshotStorage.getDefaultInstance()) {
+      storage_ =
+        ink.sipc.nagi.proto.v1.SnapshotStorage.newBuilder(storage_).mergeFrom(value).buildPartial();
+    } else {
+      storage_ = value;
+    }
+    bitField0_ |= 0x00000001;
+  }
+  /**
+   * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+   */
+  private void clearStorage() {
+    storage_ = null;
+    bitField0_ = (bitField0_ & ~0x00000001);
   }
 
   public static ink.sipc.nagi.proto.v1.ListSnapshotsResponse parseFrom(
@@ -310,6 +358,53 @@ public  final class ListSnapshotsResponse extends
       return this;
     }
 
+    /**
+     * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+     */
+    @java.lang.Override
+    public boolean hasStorage() {
+      return instance.hasStorage();
+    }
+    /**
+     * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+     */
+    @java.lang.Override
+    public ink.sipc.nagi.proto.v1.SnapshotStorage getStorage() {
+      return instance.getStorage();
+    }
+    /**
+     * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+     */
+    public Builder setStorage(ink.sipc.nagi.proto.v1.SnapshotStorage value) {
+      copyOnWrite();
+      instance.setStorage(value);
+      return this;
+      }
+    /**
+     * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+     */
+    public Builder setStorage(
+        ink.sipc.nagi.proto.v1.SnapshotStorage.Builder builderForValue) {
+      copyOnWrite();
+      instance.setStorage(builderForValue.build());
+      return this;
+    }
+    /**
+     * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+     */
+    public Builder mergeStorage(ink.sipc.nagi.proto.v1.SnapshotStorage value) {
+      copyOnWrite();
+      instance.mergeStorage(value);
+      return this;
+    }
+    /**
+     * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+     */
+    public Builder clearStorage() {  copyOnWrite();
+      instance.clearStorage();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ListSnapshotsResponse)
   }
   @java.lang.Override
@@ -326,11 +421,14 @@ public  final class ListSnapshotsResponse extends
       }
       case BUILD_MESSAGE_INFO: {
           java.lang.Object[] objects = new java.lang.Object[] {
+            "bitField0_",
             "snapshots_",
             ink.sipc.nagi.proto.v1.Snapshot.class,
+            "storage_",
           };
           java.lang.String info =
-              "\u0000\u0001\u0000\u0000\u0001\u0001\u0001\u0000\u0001\u0000\u0001\u001b";
+              "\u0000\u0002\u0000\u0001\u0001\u0002\u0002\u0000\u0001\u0000\u0001\u001b\u0002\u1009" +
+              "\u0000";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

@@ -22,6 +22,32 @@ type ComposeContainer struct {
 	ID, Name, Project, Service, State string
 }
 
+// HostDirs 包括已停止容器及未挂载的本地绑定卷，避免把仍被引用的目录当成遗留数据。
+func (d *Client) HostDirs(ctx context.Context) ([]string, error) {
+	list, err := d.c.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, c := range list.Items {
+		paths = append(paths, c.Labels[labelWorkingDir])
+		for _, m := range c.Mounts {
+			paths = append(paths, m.Source)
+		}
+	}
+	volumes, err := d.c.VolumeList(ctx, client.VolumeListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if len(volumes.Warnings) > 0 {
+		return nil, errors.New("Docker 卷清单不完整")
+	}
+	for _, v := range volumes.Items {
+		paths = append(paths, v.Options["device"])
+	}
+	return paths, nil
+}
+
 // ComposeContainersIn 返回在 dir 里用 docker compose 起的容器（看 compose 记在容器上的工作目录），包括停止的。
 func (d *Client) ComposeContainersIn(ctx context.Context, dir string) ([]ComposeContainer, error) {
 	list, err := d.c.ContainerList(ctx, client.ContainerListOptions{

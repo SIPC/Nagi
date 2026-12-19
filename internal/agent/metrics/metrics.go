@@ -59,6 +59,7 @@ type Collector struct {
 	diskPath        string
 	log             *slog.Logger
 	budget          *logstore.Store
+	compact         bool // 分离后的 metrics.db 有整数序列索引，node.db 没有。
 	historyReadOnly bool
 	historyLegacy   *sql.DB // Read-only source until copy/verification finishes.
 	historyPath     string  // separated history under the budget; runExpiry expires it
@@ -172,8 +173,12 @@ func Capacity(path string) (memory, disk uint64) {
 
 // New 创建采集器。diskPath 用来计算磁盘使用率（节点目录所在的文件系统）。
 func New(db *sql.DB, dc *docker.Client, diskPath string, log *slog.Logger) *Collector {
+	var compact bool
+	if db != nil {
+		_ = db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='metric_series')`).Scan(&compact)
+	}
 	return &Collector{
-		db: db, q: nodestore.New(db), docker: dc, diskPath: diskPath, log: log,
+		db: db, q: nodestore.New(db), docker: dc, diskPath: diskPath, log: log, compact: compact,
 		latest: map[string]float64{}, prevContainer: map[string]docker.Stats{},
 	}
 }
@@ -599,6 +604,9 @@ func (c *Collector) storeHistory(ctx context.Context, batch []sample) error {
 	}
 	defer tx.Rollback()
 	w := pointWriter{ctx: ctx, tx: tx, table: "metrics_raw"}
+	if c.compact {
+		w.table = "compact_raw"
+	}
 	for _, v := range batch {
 		ts := v.at.Unix()
 		for series, value := range v.values {
@@ -670,7 +678,7 @@ func (c *Collector) maintain(ctx context.Context, now time.Time) {
 	for c.lastDownsampledTo.Before(end) {
 		from := c.lastDownsampledTo
 		to := from.Add(bucket)
-		rows, err := c.q.AverageRaw(ctx, nodestore.AverageRawParams{FromTs: from.Unix(), ToTs: to.Unix()})
+		rows, err := c.averages(ctx, from.Unix(), to.Unix())
 		if err != nil {
 			return
 		}
@@ -692,6 +700,10 @@ func (c *Collector) maintain(ctx context.Context, now time.Time) {
 	if c.budget == nil {
 		_ = c.q.DeleteRawBefore(ctx, now.Add(-keepRaw).Unix())
 		_ = c.q.DeleteM5Before(ctx, now.Add(-keepM5).Unix())
+		if c.compact {
+			_, _ = c.db.ExecContext(ctx, `DELETE FROM points_raw WHERE ts < ?`, now.Add(-keepRaw).Unix())
+			_, _ = c.db.ExecContext(ctx, `DELETE FROM points_m5 WHERE ts < ?`, now.Add(-keepM5).Unix())
+		}
 	}
 }
 
@@ -702,6 +714,9 @@ func (c *Collector) insertWindow(ctx context.Context, from time.Time, rows []nod
 	}
 	defer tx.Rollback()
 	w := pointWriter{ctx: ctx, tx: tx, table: "metrics_m5"}
+	if c.compact {
+		w.table = "compact_m5"
+	}
 	for _, r := range rows {
 		v := r.Value
 		// 速率序列：窗口里没有采样的时间算 0（见 rateSeries）。
@@ -851,18 +866,22 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 	add := func(series string, ts int64, value float64) {
 		out[series] = append(out[series], Point{Time: time.Unix(ts, 0), Value: value})
 	}
-	queries := []*nodestore.Queries{nodestore.New(c.read())}
+	reader := c.read()
+	raw := to.Sub(from) <= keepRaw+rawSlack && from.After(now.Add(-keepRaw-rawSlack))
+	queries := []*nodestore.Queries{nodestore.New(reader)}
 	if c.historyLegacy != nil {
 		queries = append(queries, nodestore.New(c.historyLegacy))
 	}
 	// While copying, the source remains authoritative for duplicate old points;
 	// destination-only points are live samples and must also be visible.
 	defer func() {
-		if c.historyLegacy == nil {
+		if c.historyLegacy == nil && !c.compact {
 			return
 		}
 		for series, points := range out {
-			sort.SliceStable(points, func(i, j int) bool { return points[i].Time.Before(points[j].Time) })
+			if !sort.SliceIsSorted(points, func(i, j int) bool { return points[i].Time.Before(points[j].Time) }) {
+				sort.SliceStable(points, func(i, j int) bool { return points[i].Time.Before(points[j].Time) })
+			}
 			merged := points[:0]
 			for _, p := range points {
 				if len(merged) > 0 && merged[len(merged)-1].Time.Equal(p.Time) {
@@ -877,8 +896,8 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 	// Match the bounded queries in nodestore. Returning the connection between
 	// batches lets reporting and migration writes proceed during large reads.
 	const queryBatch = 2048
-	if to.Sub(from) <= keepRaw+rawSlack && from.After(now.Add(-keepRaw-rawSlack)) {
-		for _, q := range queries {
+	if raw {
+		for i, q := range queries {
 			for _, r := range ranges {
 				params := nodestore.QueryRawParams{Prefix: r.from, PrefixEnd: r.to, FromTs: from.Unix(), ToTs: to.Unix(), AfterTs: from.Unix() - 1}
 				for {
@@ -895,6 +914,11 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 					last := rows[len(rows)-1]
 					params.AfterSeries, params.AfterTs = last.Series, last.Ts
 				}
+				if i == 0 && c.compact {
+					if err := readPoints(ctx, reader, "raw", r, from.Unix(), to.Unix(), add); err != nil {
+						return nil, Window{}, err
+					}
+				}
 			}
 		}
 		for series, points := range unsaved {
@@ -902,7 +926,7 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 			for _, p := range points {
 				// A point committed after unsavedPoints is in both; the legacy
 				// merge above sorts and removes duplicates itself.
-				if c.historyLegacy != nil || len(have) == 0 || p.Time.After(have[len(have)-1].Time) {
+				if c.compact || c.historyLegacy != nil || len(have) == 0 || p.Time.After(have[len(have)-1].Time) {
 					have = append(have, p)
 				}
 			}
@@ -911,7 +935,7 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 		// 超过 keepRaw 的部分已经删掉了，不算在覆盖的时间段里。
 		return out, Window{Res: Interval, From: maxTime(from, now.Add(-keepRaw)), To: minTime(to, now)}, nil
 	}
-	for _, q := range queries {
+	for i, q := range queries {
 		for _, r := range ranges {
 			params := nodestore.QueryM5Params{Prefix: r.from, PrefixEnd: r.to, FromTs: from.Unix(), ToTs: to.Unix(), AfterTs: from.Unix() - 1}
 			for {
@@ -927,6 +951,11 @@ func (c *Collector) QueryWindow(ctx context.Context, prefix string, from, to tim
 				}
 				last := rows[len(rows)-1]
 				params.AfterSeries, params.AfterTs = last.Series, last.Ts
+			}
+			if i == 0 && c.compact {
+				if err := readPoints(ctx, reader, "m5", r, from.Unix(), to.Unix(), add); err != nil {
+					return nil, Window{}, err
+				}
 			}
 		}
 	}

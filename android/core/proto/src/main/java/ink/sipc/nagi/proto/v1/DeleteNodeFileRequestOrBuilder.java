@@ -53,4 +53,24 @@ public interface DeleteNodeFileRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getConfirmNameBytes();
+
+  /**
+   * <pre>
+   * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+   * </pre>
+   *
+   * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+   * @return The retainedIdentity.
+   */
+  java.lang.String getRetainedIdentity();
+  /**
+   * <pre>
+   * 从磁盘页清理遗留目录时必须同时在 confirm_name 提交完整路径。旧节点会拒绝。
+   * </pre>
+   *
+   * <code>string retained_identity = 4 [json_name = "retainedIdentity"];</code>
+   * @return The bytes for retainedIdentity.
+   */
+  com.google.protobuf.ByteString
+      getRetainedIdentityBytes();
 }

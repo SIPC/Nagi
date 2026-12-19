@@ -7,10 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
+	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/agent/snapshot"
 	"github.com/SIPC/nagi/internal/agent/store/nodestore"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
@@ -198,15 +198,10 @@ func restoreData(ctx context.Context, rep *snapshot.Repo, s *nagiv1.ContainerSpe
 		return rep.Restore(ctx, vid, "data", mp.dataDir())
 	}
 	onLine("恢复 data/ 和 volumes/")
-	for _, d := range dataDirs(mp) {
-		if err := removeSymlinks(d.Path); err != nil {
-			return err
-		}
-		if err := rep.Restore(ctx, sid, d.Name, d.Path); err != nil {
-			return fmt.Errorf("恢复 %s: %w", d.Name, err)
-		}
+	if err := rep.CheckRestore(ctx, sid, dataDirs(mp)); err != nil {
+		return err
 	}
-	return nil
+	return restoreDirs(ctx, rep, sid, dataDirs(mp), onLine)
 }
 
 // MigrateStop 是迁移的停止阶段：停止并移除容器（命名卷都绑定在容器目录里，删除卷对象不会删数据），
@@ -286,31 +281,44 @@ func (m *Manager) Retire(ctx context.Context, projectID, container string, revis
 
 // copyTree 把 src 下的普通文件复制到 dst（同名覆盖）。
 func copyTree(src, dst string) error {
-	var files []string
+	type file struct {
+		path string
+		mode os.FileMode
+	}
+	var files []file
+	var size int64
 	err := filepath.WalkDir(src, func(full string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.Type().IsRegular() {
-			files = append(files, full)
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			size += info.Size()
+			files = append(files, file{full, info.Mode().Perm()})
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	sort.Strings(files)
+	root, err := openDirRoot(dst)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := metrics.CheckRestore(dst, size, int64(len(files))); err != nil {
+		return err
+	}
+	g := &writeGuard{dir: dst}
 	for _, f := range files {
-		rel, _ := filepath.Rel(src, f)
-		info, err := os.Stat(f)
-		if err != nil {
+		rel, _ := filepath.Rel(src, f.path)
+		if err := g.entry(); err != nil {
 			return err
 		}
-		target := filepath.Join(dst, rel)
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		if err := copyFile(f, target, info.Mode().Perm()); err != nil {
+		if err := copyGuarded(root, rel, f.path, f.mode, g); err != nil {
 			return err
 		}
 	}

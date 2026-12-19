@@ -665,7 +665,7 @@ func (s *Service) CommitUpload(p string, confirmed bool, id, sum string) (int64,
 	}
 	err = fileops.Rename(filepath.Dir(data), filepath.Base(data), root, base)
 	if errors.Is(err, fileops.ErrCrossDevice) || errors.Is(err, syscall.EBUSY) {
-		if err = metrics.CheckDisk(path.Dir(real), size); err != nil {
+		if err = metrics.CheckBulk(path.Dir(real), size); err != nil {
 			return 0, fsErr(err)
 		}
 		var f *os.File

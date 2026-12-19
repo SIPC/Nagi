@@ -314,6 +314,9 @@ func (s *Service) rebuildProject(ctx context.Context, specs []*nagiv1.ContainerS
 	settings := &nagiv1.ProjectSettings{
 		SharedEnv: newest.GetSharedEnv(), SnapshotIntervalMinutes: newest.GetSnapshotIntervalMinutes(), SnapshotLimit: newest.GetSnapshotLimit(), InternalPorts: internalPorts,
 	}
+	if n := newest.GetSnapshotBudgetMib(); n != 0 {
+		settings.SnapshotBudgetMib = &n
+	}
 	if sch := newest.GetProjectSnapshotSchedule(); sch != nil {
 		if clean, err := spec.CleanSnapshotSchedule(sch); err == nil {
 			settings.SnapshotSchedule = clean

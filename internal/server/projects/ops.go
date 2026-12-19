@@ -17,20 +17,12 @@ import (
 // ---- 快照（按容器，在容器所在的节点上） ----
 
 // Snapshots 列出容器的快照。
-func (s *Service) Snapshots(ctx context.Context, projectID, name string) ([]*nagiv1.Snapshot, error) {
-	c, err := s.container(ctx, projectID, name)
+func (s *Service) Snapshots(ctx context.Context, ref *nagiv1.ContainerRef) (*nagiv1.ListSnapshotsResponse, error) {
+	agent, err := s.ContainerAgent(ctx, ref.GetProjectId(), ref.GetContainer())
 	if err != nil {
 		return nil, err
 	}
-	agent, err := s.agent(ctx, c.NodeID)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := agent.ListSnapshots(ctx, &nagiv1.ContainerRef{ProjectId: projectID, Container: name})
-	if err != nil {
-		return nil, err
-	}
-	return resp.GetSnapshots(), nil
+	return agent.ListSnapshots(ctx, ref)
 }
 
 // ContainerAgent 返回容器所在节点的连接。

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/SIPC/nagi/internal/pkg/diskspace"
 	"github.com/SIPC/nagi/internal/pkg/i18n"
 )
 
@@ -16,7 +17,7 @@ const (
 )
 
 // diskSpace 读 path 所在磁盘的总量和可用量（读不到时都是 0），测试时替换。
-var diskSpace = statDisk
+var diskSpace = diskspace.Stat
 
 // lowDisk 是磁盘剩余空间不够、停止下载的错误。所有下载地址都写同一块盘，遇到它不再换地址。
 type lowDisk struct{ error }

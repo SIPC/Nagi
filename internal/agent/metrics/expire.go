@@ -83,7 +83,7 @@ func (c *Collector) expire(ctx context.Context, now time.Time) (bool, error) {
 	for _, t := range []struct {
 		table string
 		keep  time.Duration
-	}{{"metrics_raw", keepRaw}, {"metrics_m5", keepM5}} {
+	}{{"metrics_raw", keepRaw}, {"points_raw", keepRaw}, {"metrics_m5", keepM5}, {"points_m5", keepM5}} {
 		var oldest sql.NullInt64
 		if err := conn.QueryRowContext(ctx, `SELECT min(ts) FROM `+t.table).Scan(&oldest); err != nil {
 			return false, err

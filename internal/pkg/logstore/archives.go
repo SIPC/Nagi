@@ -66,6 +66,15 @@ func (s *Store) registerArchive(ctx context.Context, a Archive, replace bool) er
 // WriteArchive reserves bounded transaction headroom, then serializes legacy
 // writes with journal writes and cleanup. It never retries a side-effecting fn.
 func (s *Store) WriteArchive(ctx context.Context, priority int, reserve int64, fn func() error) error {
+	return s.writeArchive(ctx, priority, reserve, false, fn)
+}
+
+// InitArchive lets startup open existing history even when sample ingestion is paused.
+func (s *Store) InitArchive(ctx context.Context, fn func() error) error {
+	return s.writeArchive(ctx, 2, 256<<10, true, fn)
+}
+
+func (s *Store) writeArchive(ctx context.Context, priority int, reserve int64, setup bool, fn func() error) error {
 	if s == nil {
 		return fn()
 	}
@@ -78,6 +87,9 @@ func (s *Store) WriteArchive(ctx context.Context, priority int, reserve int64, f
 	defer func() { <-s.gate }()
 	if s.closed {
 		return sql.ErrConnDone
+	}
+	if !setup && !s.admits(priority, reserve) {
+		return ErrCapacity
 	}
 	if err := s.prepare(ctx, priority, reserve); err != nil {
 		return err
@@ -98,6 +110,9 @@ func (s *Store) WriteArchive(ctx context.Context, priority int, reserve int64, f
 // cannot stall callers that only need to know there is room.
 func (s *Store) Reserve(ctx context.Context, priority int, reserve int64) error {
 	if s != nil && priority >= 0 && priority <= 4 && reserve >= 0 && reserve <= s.budget/5 {
+		if !s.admits(priority, reserve) {
+			return ErrCapacity
+		}
 		for {
 			n := s.lastDisk.Load()
 			if n <= 0 || n+reserve > s.dbLimit*7/10 {

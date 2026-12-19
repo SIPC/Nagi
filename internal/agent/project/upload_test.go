@@ -5,12 +5,60 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/SIPC/nagi/internal/agent/metrics"
 )
+
+func TestEmptyArchiveEntryGuard(t *testing.T) {
+	x := extractor{dst: t.TempDir(), guard: &metrics.DiskGuard{Bulk: true}, entries: maxUploadEntries - 2}
+	if err := x.file("one/two/empty", 0600, bytes.NewReader(nil)); err == nil {
+		t.Fatal("implicit parents bypassed limit")
+	}
+	if metrics.CheckBulk("/dev", 0) == nil {
+		t.Skip("no small devtmpfs")
+	}
+	x.entries = 255
+	x.guard.Dir = "/dev"
+	var low *metrics.LowDiskError
+	if err := x.dir("parent/empty"); !errors.As(err, &low) {
+		t.Fatalf("no periodic check on implicit parent: %v", err)
+	}
+}
+
+func TestVolumeUploadSecondCopy(t *testing.T) {
+	dir := t.TempDir()
+	total, _ := metrics.DiskSpace(dir)
+	if total <= 0 {
+		t.Skip("no disk statistics")
+	}
+	f, err := os.CreateTemp(dir, "stage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = f.Truncate(total); err != nil {
+		t.Skip(err)
+	}
+	if _, err = f.Seek(total, 0); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	var low *metrics.LowDiskError
+	if _, err = writeRootFile(root, "target", f, 0600, -1, -1); !errors.As(err, &low) {
+		t.Fatalf("second copy: %v", err)
+	}
+	if _, err = root.Stat("target"); !os.IsNotExist(err) {
+		t.Fatal("published rejected upload")
+	}
+}
 
 func TestExtractZip(t *testing.T) {
 	dir := t.TempDir()

@@ -23,4 +23,15 @@ public interface ListSnapshotsResponseOrBuilder extends
    * <code>repeated .nagi.v1.Snapshot snapshots = 1 [json_name = "snapshots"];</code>
    */
   int getSnapshotsCount();
+
+  /**
+   * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+   * @return Whether the storage field is set.
+   */
+  boolean hasStorage();
+  /**
+   * <code>.nagi.v1.SnapshotStorage storage = 2 [json_name = "storage"];</code>
+   * @return The storage.
+   */
+  ink.sipc.nagi.proto.v1.SnapshotStorage getStorage();
 }

@@ -2,13 +2,58 @@ package metrics
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
+
+func TestGuardPull(t *testing.T) {
+	defer func(f func(string) (int64, int64)) { diskSpace = f }(diskSpace)
+	var calls atomic.Int32
+	diskSpace = func(string) (int64, int64) {
+		if calls.Add(1) < 3 {
+			return 100 << 30, 10 << 30
+		}
+		return 100 << 30, 9 << 30
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	err := guardPull(ctx, dir, time.Millisecond, func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() })
+	var low *LowDiskError
+	if !errors.As(err, &low) || low.Free != 9<<30 {
+		t.Fatalf("拉取未按磁盘压力中止: %v", err)
+	}
+	err = guardPull(ctx, dir, time.Millisecond, func(context.Context) error { t.Fatal("低于预留仍开始拉取"); return nil })
+	if !errors.As(err, &low) {
+		t.Fatalf("错误原因: %v", err)
+	}
+}
+
+func TestBulkReservesRoomForSnapshots(t *testing.T) {
+	defer func(f func(string) (int64, int64)) { diskSpace = f }(diskSpace)
+	diskSpace = func(string) (int64, int64) { return 30 << 30, 4 << 30 }
+	dir := t.TempDir()
+	if CheckBulk(dir, 1<<30) != nil || CheckBulk(dir, 1<<30+1) == nil {
+		t.Fatal("bulk writes must leave at least 10% available")
+	}
+	if CheckDisk(dir, 2<<30) != nil || CheckDisk(dir, 2<<30+1) == nil {
+		t.Fatal("snapshot reserve must still protect the last 2 GiB")
+	}
+	g := DiskGuard{Dir: dir, Bulk: true}
+	if err := g.Check(DiskCheckEvery); err != nil {
+		t.Fatal(err)
+	}
+	diskSpace = func(string) (int64, int64) { return 30 << 30, 5 << 29 }
+	if g.Check(1) == nil || CheckDisk(dir, 0) != nil {
+		t.Fatal("upload must stop before snapshots on the next check")
+	}
+}
 
 func TestCheckDisk(t *testing.T) {
 	defer func(f func(string) (int64, int64)) { diskSpace = f }(diskSpace)
@@ -44,6 +89,9 @@ func TestCheckDiskInodes(t *testing.T) {
 		t.Fatalf("读不到 inode 个数时不应该拦: %v", err)
 	}
 	inodes, free = 1_000_000, 500_000
+	if CheckRestore("/", 45<<30, 450000) != nil || CheckRestore("/", 45<<30, 450001) == nil || CheckRestore("/", 45<<30+1, 450000) == nil {
+		t.Fatal("restore must reserve both bytes and inodes")
+	}
 	if err := CheckDisk("/", 0); err != nil {
 		t.Fatalf("inode 够: %v", err)
 	}

@@ -56,7 +56,7 @@ export function SettingsTab({ project }: { project: Project }) {
 }
 
 // 接口每次提交完整的设置：没改的照原样带上（没带的定时快照计划、告警规则面板保留）。
-type SettingsPatch = { name?: string; networkName?: string; snapshotLimit?: number; snapshotSchedule?: ReturnType<typeof toSchedule> };
+type SettingsPatch = { name?: string; networkName?: string; snapshotLimit?: number; snapshotBudgetMib?: number; snapshotSchedule?: ReturnType<typeof toSchedule> };
 function useUpdateSettings(project: Project) {
   const queryClient = useQueryClient();
   return async (patch: SettingsPatch) => {
@@ -70,6 +70,7 @@ function useUpdateSettings(project: Project) {
         internalPorts: s?.internalPorts,
         snapshotIntervalMinutes: s?.snapshotIntervalMinutes ?? 0,
         snapshotLimit: patch.snapshotLimit ?? s?.snapshotLimit ?? 0,
+        snapshotBudgetMib: patch.snapshotBudgetMib,
         ...(patch.snapshotSchedule ? { snapshotSchedule: patch.snapshotSchedule } : {}),
       },
     });
@@ -281,9 +282,10 @@ function SnapshotScheduleSection({ project }: { project: Project }) {
   const m = t.projectData.schedule;
   const g = t.projectSettings.general;
   const update = useUpdateSettings(project);
-  const [editing, setEditing] = useState<"schedule" | "limit" | null>(null);
+  const [editing, setEditing] = useState<"schedule" | "limit" | "budget" | null>(null);
   const close = () => setEditing(null);
   const limit = project.settings?.snapshotLimit ?? 0;
+  const budget = project.settings?.snapshotBudgetMib ?? 0;
   return (
     <Section title={m.title}>
       <SettingRows>
@@ -297,7 +299,23 @@ function SnapshotScheduleSection({ project }: { project: Project }) {
             {t.common.actions.edit}
           </Button>
         </SettingRow>
+        <SettingRow label={g.snapshotBudget} help={g.budgetHelp} description={budget ? `${budget} MiB` : g.budgetOff}>
+          <Button variant="outline" onClick={() => setEditing("budget")}>{t.common.actions.edit}</Button>
+        </SettingRow>
       </SettingRows>
+      {editing === "budget" && (
+        <TextSettingDialog
+          title={g.snapshotBudget}
+          label={g.budgetLabel}
+          initial={budget ? String(budget) : ""}
+          hint={g.budgetHelp}
+          placeholder={g.budgetOff}
+          numeric
+          validate={(v) => (v.trim() && (!/^\d+$/.test(v.trim()) || Number(v) > 4294967295) ? g.budgetError : "")}
+          onSave={(v) => update({ snapshotBudgetMib: Number(v) })}
+          onClose={close}
+        />
+      )}
       {editing === "schedule" && <ScheduleDialog project={project} onClose={close} />}
       {editing === "limit" && (
         <TextSettingDialog

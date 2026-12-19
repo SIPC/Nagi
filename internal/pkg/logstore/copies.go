@@ -68,7 +68,7 @@ func (s *Store) OpenCopies(ctx context.Context, cfg Config) (*Copies, error) {
 	// Open at the fixed maximum before applying a smaller configured quota.
 	// Only this owner may prune copies: generic journal pruning would discard
 	// the original remote identities needed by the deletion summaries.
-	dest, err := open(ctx, path, GiB, false)
+	dest, err := open(ctx, path, GiB, false, false)
 	if err != nil {
 		return nil, err
 	}

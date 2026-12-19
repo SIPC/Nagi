@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/SIPC/nagi/internal/agent/docker"
-	"github.com/SIPC/nagi/internal/agent/metrics"
 	"github.com/SIPC/nagi/internal/agent/project"
 	"github.com/SIPC/nagi/internal/agent/store/nodestore"
 	"github.com/SIPC/nagi/internal/pkg/db"
@@ -346,32 +345,6 @@ func TestPullImageConcurrencyLimit(t *testing.T) {
 	err := s.PullImage(&nagiv1.PullImageRequest{Image: "nginx:1.27"}, nil)
 	if status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("名额用完时应拒绝：%v", err)
-	}
-}
-
-// 拉取过程中磁盘剩余空间不足时停下，原因是磁盘不足。
-func TestWatchPullDisk(t *testing.T) {
-	prev := pullDiskInterval
-	pullDiskInterval = 10 * time.Millisecond
-	defer func() { pullDiskInterval = prev }()
-	ctx, stop := context.WithCancelCause(context.Background())
-	defer stop(nil)
-	low := &metrics.LowDiskError{Total: 100 << 30, Free: 1 << 30}
-	calls := 0
-	go watchPullDisk(ctx, func() error {
-		if calls++; calls >= 3 {
-			return low
-		}
-		return nil
-	}, stop)
-	select {
-	case <-ctx.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("磁盘不足时应停止拉取")
-	}
-	var got *metrics.LowDiskError
-	if !errors.As(context.Cause(ctx), &got) {
-		t.Fatalf("原因应是磁盘不足：%v", context.Cause(ctx))
 	}
 }
 
