@@ -25,7 +25,9 @@ func (r *Registry) SetMesh(m *mesh.Mesh, name string) {
 	r.mu.Lock()
 	r.mesh, r.meshName = m, name
 	r.mu.Unlock()
-	r.updateMesh()
+	if m != nil {
+		m.SetAutoRoute(r.AutoRoute(context.Background()))
+	}
 }
 
 // Mesh 返回面板的 mesh，没有启动时为 nil。
