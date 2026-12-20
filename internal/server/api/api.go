@@ -55,6 +55,8 @@ type API struct {
 	// membersMu：成员和角色的修改一个一个来。检查（角色还在不在、是不是最后一个管理员、范围有没有超出）和写入之间
 	// 不能插进别的修改，否则能造出指向已删角色的成员、把管理员删光（2026-11-19-87c02b5#7、#8）。
 	membersMu sync.Mutex
+	// 从读取旧地址到推送入队按同一顺序执行，避免并发写回旧地址时跳过刷新。
+	addressMu sync.Mutex
 
 	Q              *store.Queries
 	Auth           *auth.Service
@@ -644,6 +646,9 @@ func (s *nodeService) forgetNode(ctx context.Context, id string) error {
 	if err := s.Q.RevokeNode(ctx, id); err != nil {
 		return err
 	}
+	// 撤销已经提交，客户端断开也要完成清理。Forget 最多要等正在写入和排队的两笔节点状态。
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
+	defer cancel()
 	if err := s.Q.DeleteNodeFromScopes(ctx, id); err != nil {
 		return err
 	}

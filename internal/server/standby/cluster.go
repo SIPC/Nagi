@@ -161,6 +161,19 @@ func (p *Primary) loadCluster() {
 	p.cluster.Store(c)
 }
 
+// LoadTerm 只读取已提交的任期，不能把读取失败当作第一任期。
+func LoadTerm(ctx context.Context, q *store.Queries) (uint64, error) {
+	v, err := q.GetSetting(ctx, SettingTerm)
+	if err != nil {
+		return 0, err
+	}
+	term, err := strconv.ParseUint(v, 10, 64)
+	if err != nil || term == 0 {
+		return 0, fmt.Errorf("无效的面板任期：%q", v)
+	}
+	return term, nil
+}
+
 func readCluster(ctx context.Context, q *store.Queries) (*nagiv1.PanelCluster, error) {
 	addr, err := q.GetSetting(ctx, SettingPrimaryAddress)
 	if err != nil {
@@ -170,11 +183,7 @@ func readCluster(ctx context.Context, q *store.Queries) (*nagiv1.PanelCluster, e
 	if err != nil {
 		return nil, err
 	}
-	v, err := q.GetSetting(ctx, SettingTerm)
-	if err != nil {
-		return nil, err
-	}
-	term, err := strconv.ParseUint(v, 10, 64)
+	term, err := LoadTerm(ctx, q)
 	if err != nil {
 		return nil, err
 	}

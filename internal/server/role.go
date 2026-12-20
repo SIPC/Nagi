@@ -108,6 +108,7 @@ func (s *Server) bumpTerm(ctx context.Context, own uint64) {
 		s.log.Warn("调高任期失败", "err", err)
 		return
 	}
+	s.nodes.AlertTerm.Store(own + 1)
 	s.primary.RefreshCluster()
 	s.log.Warn("另一个面板和本面板同一任期都是主面板，本面板留下，任期调高一轮", "term", own+1)
 }
