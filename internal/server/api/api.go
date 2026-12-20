@@ -20,6 +20,7 @@ import (
 	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/logstore"
 	"github.com/SIPC/nagi/internal/pkg/mesh"
+	"github.com/SIPC/nagi/internal/pkg/publicip"
 	"github.com/SIPC/nagi/internal/pkg/release"
 	"github.com/SIPC/nagi/internal/pkg/tlsutil"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
@@ -466,18 +467,36 @@ func (s *nodeService) ListNodes(ctx context.Context, req *connect.Request[nagiv1
 		n.Isolated = s.Nodes.Isolated(ctx, row.ID)
 		n.RelayPool = s.Nodes.InRelayPool(ctx, row.ID)
 		n.UpdateChannel = channelOrStable(channels[row.ID])
+		var source string
 		if conn, err := s.Nodes.Peek(row.ID); err == nil && conn.LastReport() != nil {
 			n.Info = conn.LastReport().GetNode()
 			n.Usage = conn.LastReport().GetUsage()
 			n.Address = s.nodeAddress(ctx, conn)
 			n.OwnEmbedded = conn.OwnEmbedded()
+			if ip, ok := conn.Source(); ok {
+				source = ip.String() // never count the embedded node's configured panel address
+			}
 		} else {
 			n.Address = addresses[row.ID]
+			source = n.Address
 			if len(row.Info) > 0 {
 				info := &nagiv1.NodeInfo{}
 				if proto.Unmarshal(row.Info, info) == nil {
 					n.Info = info
 				}
+			}
+		}
+		if info := n.Info; info != nil {
+			var ips []string
+			if !n.Pending {
+				reported := info.GetPublicEgressIps()
+				// Limit what a node can put in a list row. Keep the panel's own observation as well.
+				reported = reported[:min(len(reported), 12)]
+				ips = publicip.List(append([]string{source}, reported...)...)
+			}
+			if !slices.Equal(ips, info.GetPublicEgressIps()) {
+				n.Info = proto.Clone(info).(*nagiv1.NodeInfo)
+				n.Info.PublicEgressIps = ips
 			}
 		}
 		n.Info = egressSupport(n.Info)
