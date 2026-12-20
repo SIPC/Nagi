@@ -8,6 +8,14 @@
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.6
+
+这是预发布版。MCP 现在可以向容器卷流式上传最多 100 MiB 的文件。
+
+- 调用 `upload_file` 提交新文件的 SHA-256，取得 5 分钟内有效的一次性凭证，再用 HTTP PUT 上传原始文件，无需转成 Base64。
+- 覆盖前，用 `read_file` 的 `encoding: "sha256"` 只读取旧文件的摘要，作为 `expected_sha256` 传入。上传中断或摘要不匹配时，保留旧文件。
+- `write_file` 直接写入文本或 Base64 数据的上限提高到解码后 5 MiB。
+
 ## v0.38.0-pre.5
 
 这是预发布版。建议一起升级面板和节点，旧节点不支持深度统计、遗留目录复核、快照容量预算和新的磁盘保护。

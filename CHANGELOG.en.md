@@ -8,6 +8,14 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.6
+
+This is a prerelease. MCP can now stream files up to 100 MiB into container volumes.
+
+- Call `upload_file` with the new file's SHA-256 to get a single-use token valid for five minutes. Send the raw file via HTTP PUT without Base64 encoding.
+- Before overwriting a file, use `read_file` with `encoding: "sha256"` to fetch only its digest and pass it as `expected_sha256`. An interrupted upload or a digest mismatch leaves the old file intact.
+- `write_file` now accepts up to 5 MiB of text or decoded Base64 data.
+
 ## v0.38.0-pre.5
 
 This is a prerelease. Upgrade the panel and nodes together. Older nodes lack detailed storage scans, leftover directory checks, snapshot budgets and the new disk safeguards.
