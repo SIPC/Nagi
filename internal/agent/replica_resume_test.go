@@ -32,18 +32,31 @@ func (s *recvTestServer) ReplicaPut(stream nagiv1.MeshService_ReplicaPutServer) 
 	return receiveReplica(stream, func(string, string) (string, *metrics.DiskGuard, func(), error) { return s.files, nil, func() {}, nil })
 }
 
+func (s *recvTestServer) ReplicaManifest(context.Context, *nagiv1.ReplicaManifestRequest) (*nagiv1.ReplicaManifestResponse, error) {
+	return replicaManifest(s.files), nil
+}
+
+func (s *recvTestServer) ReplicaCommit(context.Context, *nagiv1.ReplicaCommitRequest) (*nagiv1.ReplicaCommitResponse, error) {
+	return &nagiv1.ReplicaCommitResponse{}, nil
+}
+
 func startRecvServer(t *testing.T) (string, func() (*grpc.ClientConn, error)) {
 	t.Helper()
 	files := filepath.Join(t.TempDir(), "files")
 	if err := os.MkdirAll(filepath.Join(files, "repo"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	return files, serveReplicaReceiver(t, files)
+}
+
+func serveReplicaReceiver(t *testing.T, files string) func() (*grpc.ClientConn, error) {
+	t.Helper()
 	lis := bufconn.Listen(4 << 20)
 	srv := grpc.NewServer()
 	nagiv1.RegisterMeshServiceServer(srv, &recvTestServer{files: files})
 	go srv.Serve(lis)
 	t.Cleanup(srv.Stop)
-	return files, func() (*grpc.ClientConn, error) {
+	return func() (*grpc.ClientConn, error) {
 		return grpc.NewClient("passthrough:///bufnet", grpc.WithTransportCredentials(insecure.NewCredentials()),
 			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }))
 	}

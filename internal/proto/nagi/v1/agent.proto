@@ -399,6 +399,8 @@ message AcceptReplicaRequest {
   repeated bytes extra_source_keys = 5;
   // 副本的存放位置，只在新登记时使用；为空时用节点的默认目录，已有的副本留在原处。旧版本的节点不认识，面板不发给它们。
   string replica_dir = 6;
+  // 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+  bool keep_existing_dir = 7;
 }
 
 message SyncBackupRequest {

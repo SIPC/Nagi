@@ -123,7 +123,8 @@ func richProject() *nagiv1.Project {
 				B: &nagiv1.FailoverParticipant{NodeId: "n1", Name: "a", Key: []byte{1}, Dir: "/srv/web"}},
 			FailoverHolder: &nagiv1.FailoverStatus{HolderName: "b", HolderKey: []byte{2}},
 			AlertRules:     &nagiv1.AlertRules{}, SnapshotSchedule: &nagiv1.SnapshotSchedule{IntervalMinutes: 60},
-			PendingHa: &nagiv1.PendingHA{BackupNodeIds: []string{"n2"}, Failover: &nagiv1.FailoverConfig{}},
+			PendingHa: &nagiv1.PendingHA{BackupNodeIds: []string{"n2", "n1"}, Failover: &nagiv1.FailoverConfig{},
+				BackupReplicaDirs: map[string]string{"n2": "/data/r", "n1": "/data/s"}},
 		}},
 	}
 }
@@ -145,7 +146,7 @@ func TestCleanProjectByPermission(t *testing.T) {
 		}},
 		{"没有备份：去掉备份节点和同步状态", all &^ auth.PermsOf(auth.PermBackup), func(p *nagiv1.Project) bool {
 			c := p.Containers[0]
-			return c.BackupNodeIds == nil && c.Backups == nil && c.BackupReplicaDirs == nil && c.PendingHa.GetBackupNodeIds() == nil
+			return c.BackupNodeIds == nil && c.Backups == nil && c.BackupReplicaDirs == nil && c.PendingHa.GetBackupNodeIds() == nil && c.PendingHa.GetBackupReplicaDirs() == nil
 		}},
 		{"没有高可用：去掉顶替", all &^ auth.PermsOf(auth.PermHA), func(p *nagiv1.Project) bool {
 			c := p.Containers[0]
@@ -166,6 +167,7 @@ func TestCleanProjectByPermission(t *testing.T) {
 				c.Backups[0].TargetNodeId == "" && c.Backups[0].TargetName == "" && c.Backups[1].TargetName == "a" &&
 				c.Backups[0].LastError == "connect to 其他节点 failed" &&
 				c.BackupReplicaDirs["n2"] == "" && c.BackupReplicaDirs["n1"] == "/data/s" &&
+				len(c.PendingHa.GetBackupReplicaDirs()) == 1 && c.PendingHa.GetBackupReplicaDirs()["n1"] == "/data/s" &&
 				c.Failover.A.NodeId == "" && c.Failover.A.Name == "" && c.Failover.A.Key == nil && c.Failover.A.Dir == "" &&
 				c.Failover.B.Name == "a" && c.FailoverHolder.HolderName == "" && c.FailoverHolder.HolderKey == nil &&
 				slices.Equal(p.Routes[0].EntryNodes, []string{"n1", ""}) && p.Links[0].Name == "" && p.Links[0].NetworkName == "two" &&

@@ -43,4 +43,60 @@ public interface ConfirmPendingHARequestOrBuilder extends
    * @return The discard.
    */
   boolean getDiscard();
+
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  int getReplicaDirsCount();
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  boolean containsReplicaDirs(
+      java.lang.String key);
+  /**
+   * Use {@link #getReplicaDirsMap()} instead.
+   */
+  @java.lang.Deprecated
+  java.util.Map<java.lang.String, java.lang.String>
+  getReplicaDirs();
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  java.util.Map<java.lang.String, java.lang.String>
+  getReplicaDirsMap();
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+
+  /* nullable */
+java.lang.String getReplicaDirsOrDefault(
+      java.lang.String key,
+      /* nullable */
+java.lang.String defaultValue);
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+
+  java.lang.String getReplicaDirsOrThrow(
+      java.lang.String key);
 }

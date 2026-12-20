@@ -965,6 +965,8 @@ message ConfirmPendingHARequest {
   string container = 2;
   // 放弃：不恢复这些设置，需要时重新设置。
   bool discard = 3;
+  // 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+  map<string, string> replica_dirs = 4;
 }
 
 message ConfirmPendingHAResponse {}

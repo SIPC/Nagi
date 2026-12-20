@@ -99,4 +99,14 @@ public interface AcceptReplicaRequestOrBuilder extends
    */
   com.google.protobuf.ByteString
       getReplicaDirBytes();
+
+  /**
+   * <pre>
+   * 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+   * </pre>
+   *
+   * <code>bool keep_existing_dir = 7 [json_name = "keepExistingDir"];</code>
+   * @return The keepExistingDir.
+   */
+  boolean getKeepExistingDir();
 }

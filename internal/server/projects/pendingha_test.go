@@ -4,10 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SIPC/nagi/internal/pkg/db"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"github.com/SIPC/nagi/internal/server/sealer"
 	"github.com/SIPC/nagi/internal/server/store"
 	"google.golang.org/protobuf/proto"
 )
@@ -95,14 +97,14 @@ func TestPendingHADiscard(t *testing.T) {
 	if err != nil || pendingHAOf(c).GetBackupNodeId() != "n2" || c.BackupNodeID != "" {
 		t.Fatalf("待确认：%v %v", pendingHAOf(c), err)
 	}
-	if err := s.ConfirmPendingHA(ctx, "aaaaaaaaaaaaaaaa", "web", true); err != nil {
+	if err := s.ConfirmPendingHA(ctx, "aaaaaaaaaaaaaaaa", "web", true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	c, _ = s.container(ctx, "aaaaaaaaaaaaaaaa", "web")
 	if pendingHAOf(c) != nil || c.BackupNodeID != "" {
 		t.Fatalf("放弃后：%v，备份节点 %q", pendingHAOf(c), c.BackupNodeID)
 	}
-	if err := s.ConfirmPendingHA(ctx, "aaaaaaaaaaaaaaaa", "web", false); err == nil {
+	if err := s.ConfirmPendingHA(ctx, "aaaaaaaaaaaaaaaa", "web", false, nil, nil); err == nil {
 		t.Fatal("没有待确认的设置时应该报错")
 	}
 }
@@ -130,7 +132,7 @@ func TestKeepNodeFailoverWhilePending(t *testing.T) {
 	if !s.keepUnsetFailover(ctx, load()) {
 		t.Fatal("等确认期间应该留着节点上的顶替设置")
 	}
-	if err := s.ConfirmPendingHA(ctx, "aaaaaaaaaaaaaaaa", "web", true); err != nil {
+	if err := s.ConfirmPendingHA(ctx, "aaaaaaaaaaaaaaaa", "web", true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s.keepUnsetFailover(ctx, load()) {
@@ -155,5 +157,136 @@ func TestRebuiltHAMultipleBackups(t *testing.T) {
 	}
 	if got := pendingBackups(&nagiv1.PendingHA{BackupNodeId: "n3"}); len(got) != 1 || got[0] != "n3" {
 		t.Errorf("旧版本面板记的待确认备份节点：%v", got)
+	}
+}
+
+func TestRebuiltHABackupLocations(t *testing.T) {
+	ctx := context.Background()
+	s := haTestService(t)
+	sp := &nagiv1.ContainerSpec{Backups: []*nagiv1.BackupTarget{
+		{NodeId: "n2", Key: []byte{2}, ReplicaDir: proto.String("/mnt/wrt/")},
+		{NodeId: "n3", Key: []byte{3}, ReplicaDir: proto.String("")},
+	}}
+	p := pendingHAOf(store.Container{PendingHa: marshalPending(t, s.rebuiltHA(ctx, "n1", sp, nil))})
+	if dir, ok := p.GetBackupReplicaDirs()["n2"]; !ok || dir != "/mnt/wrt" {
+		t.Fatalf("custom location = %q, present = %v", dir, ok)
+	}
+	if dir, ok := p.GetBackupReplicaDirs()["n3"]; !ok || dir != "" {
+		t.Fatalf("explicit default = %q, present = %v", dir, ok)
+	}
+	sp.Backups[1].ReplicaDir = nil
+	if _, ok := s.rebuiltHA(ctx, "n1", sp, nil).GetBackupReplicaDirs()["n3"]; ok {
+		t.Fatal("旧缓存没有路径时不能当成默认目录")
+	}
+}
+
+func TestConfirmedBackupLocationsInNextCache(t *testing.T) {
+	ctx := context.Background()
+	s := haTestService(t)
+	const pid = "aaaaaaaaaaaaaaaa"
+	c, err := s.container(ctx, pid, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := map[string]string{"n2": "/mnt/wrt", "n3": "/srv/backup-lobby"}
+	if err := s.Q.ConfirmRestoredHA(ctx, c, nil, 0, []string{"n2", "n3"}, dirs); err != nil {
+		t.Fatal(err)
+	}
+	c, err = s.container(ctx, pid, "web")
+	if err != nil || strings.Join(store.BackupNodes(c), ",") != "n2,n3" {
+		t.Fatalf("备份节点没有按原顺序保存：%v, %v", store.BackupNodes(c), err)
+	}
+	s.Sealer, err = sealer.Load(filepath.Join(t.TempDir(), "key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Secrets, err = s.Sealer.Seal([]byte(`{}`), []byte(secretsCtx(pid, c.Name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, env, err := s.sealVersion(pid, c.Name, 1, &nagiv1.ContainerConfig{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Q.InsertVersion(ctx, store.InsertVersionParams{ProjectID: pid, Container: c.Name, Version: 1, Config: config, SharedEnv: env}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.project(ctx, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Settings, err = s.seal(&nagiv1.ProjectSettings{}, settingsCtx(pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp, err := s.specFor(ctx, p, c, 1)
+	if err != nil || len(sp.GetBackups()) != 2 {
+		t.Fatalf("配置里的备份节点：%v, %v", sp.GetBackups(), err)
+	}
+	for i, id := range []string{"n2", "n3"} {
+		got := sp.GetBackups()[i]
+		if got.GetNodeId() != id || got.GetReplicaDir() != dirs[id] {
+			t.Errorf("备份节点 %s 的配置位置：%v", id, got)
+		}
+	}
+}
+
+func TestLegacyPendingReplicaLocation(t *testing.T) {
+	const pid = "aaaaaaaaaaaaaaaa"
+	for _, tc := range []struct {
+		source, root string
+		custom       bool
+		want         string
+		known        bool
+	}{
+		{"n1", "/mnt/wrt/" + pid + "-web", true, "/mnt/wrt", true},
+		{"n1", "/srv/replicas/" + pid + "-web", false, "", true},
+		{"n1", "", false, "", false},
+		{"n3", "/mnt/wrt/" + pid + "-web", true, "", false},
+		{"n1", "/mnt/wrt/other-web", true, "", false},
+	} {
+		list := &nagiv1.ListReplicasResponse{Replicas: []*nagiv1.Replica{
+			{ProjectId: pid, Container: "web", SourceNodeId: tc.source, Dir: tc.root, CustomDir: tc.custom},
+		}}
+		if got, known := pendingReplicaDir(list, pid, "web", "n1", &nagiv1.PendingHA{BackupNodeId: "n2"}); got != tc.want || known != tc.known {
+			t.Errorf("%+v: got %q, known=%v", tc, got, known)
+		}
+	}
+}
+
+func TestConfirmPendingHALegacyBackupRequiresLocation(t *testing.T) {
+	ctx := context.Background()
+	s := haTestService(t)
+	const pid = "aaaaaaaaaaaaaaaa"
+	p := &nagiv1.PendingHA{BackupNodeId: "n3"}
+	if err := s.Q.SetContainerPendingHA(ctx, store.SetContainerPendingHAParams{ProjectID: pid, Name: "web", PendingHa: marshalPending(t, p)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		dirs map[string]string
+		want string
+	}{
+		{nil, "原副本位置未知"},
+		{map[string]string{"n3": "/mnt/../srv"}, "绝对路径"},
+		{map[string]string{"n2": "/mnt/other"}, "待确认的备份节点"},
+	} {
+		if err := s.ConfirmPendingHA(ctx, pid, "web", false, tc.dirs, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("confirm %v: got %v, want %s", tc.dirs, err, tc.want)
+		}
+	}
+	c, err := s.container(ctx, pid, "web")
+	if err != nil || c.BackupNodeID != "" || pendingHAOf(c).GetBackupNodeId() != "n3" {
+		t.Fatalf("失败后应仍待确认：%+v, %v", c, err)
+	}
+	for _, dir := range []string{"", "/mnt/original/"} {
+		checked := false
+		stop := context.Canceled // 不连节点，只核对手动补填已经走到权限检查。
+		err := s.ConfirmPendingHA(ctx, pid, "web", false, map[string]string{"n3": dir}, func(id string, custom bool) error {
+			checked = id == "n3" && custom == (dir != "")
+			return stop
+		})
+		if !checked || err != stop {
+			t.Errorf("未能接收用户明确选择的路径 %q：%v", dir, err)
+		}
 	}
 }
