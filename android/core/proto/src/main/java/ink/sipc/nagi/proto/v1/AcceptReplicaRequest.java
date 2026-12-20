@@ -85,7 +85,7 @@ public  final class AcceptReplicaRequest extends
    */
   private void setSourceKey(com.google.protobuf.ByteString value) {
     java.util.Objects.requireNonNull(value);
-  
+
     sourceKey_ = value;
   }
   /**
@@ -355,6 +355,44 @@ public  final class AcceptReplicaRequest extends
     checkByteStringIsUtf8(value);
     replicaDir_ = value.toStringUtf8();
 
+  }
+
+  public static final int KEEP_EXISTING_DIR_FIELD_NUMBER = 7;
+  private boolean keepExistingDir_;
+  /**
+   * <pre>
+   * 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+   * </pre>
+   *
+   * <code>bool keep_existing_dir = 7 [json_name = "keepExistingDir"];</code>
+   * @return The keepExistingDir.
+   */
+  @java.lang.Override
+  public boolean getKeepExistingDir() {
+    return keepExistingDir_;
+  }
+  /**
+   * <pre>
+   * 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+   * </pre>
+   *
+   * <code>bool keep_existing_dir = 7 [json_name = "keepExistingDir"];</code>
+   * @param value The keepExistingDir to set.
+   */
+  private void setKeepExistingDir(boolean value) {
+
+    keepExistingDir_ = value;
+  }
+  /**
+   * <pre>
+   * 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+   * </pre>
+   *
+   * <code>bool keep_existing_dir = 7 [json_name = "keepExistingDir"];</code>
+   */
+  private void clearKeepExistingDir() {
+
+    keepExistingDir_ = false;
   }
 
   public static ink.sipc.nagi.proto.v1.AcceptReplicaRequest parseFrom(
@@ -793,6 +831,46 @@ public  final class AcceptReplicaRequest extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+     * </pre>
+     *
+     * <code>bool keep_existing_dir = 7 [json_name = "keepExistingDir"];</code>
+     * @return The keepExistingDir.
+     */
+    @java.lang.Override
+    public boolean getKeepExistingDir() {
+      return instance.getKeepExistingDir();
+    }
+    /**
+     * <pre>
+     * 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+     * </pre>
+     *
+     * <code>bool keep_existing_dir = 7 [json_name = "keepExistingDir"];</code>
+     * @param value The keepExistingDir to set.
+     * @return This builder for chaining.
+     */
+    public Builder setKeepExistingDir(boolean value) {
+      copyOnWrite();
+      instance.setKeepExistingDir(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+     * </pre>
+     *
+     * <code>bool keep_existing_dir = 7 [json_name = "keepExistingDir"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearKeepExistingDir() {
+      copyOnWrite();
+      instance.clearKeepExistingDir();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.AcceptReplicaRequest)
   }
   @java.lang.Override
@@ -816,10 +894,11 @@ public  final class AcceptReplicaRequest extends
             "sourceName_",
             "extraSourceKeys_",
             "replicaDir_",
+            "keepExistingDir_",
           };
           java.lang.String info =
-              "\u0000\u0006\u0000\u0001\u0001\u0006\u0006\u0000\u0001\u0000\u0001\u1009\u0000\u0002" +
-              "\n\u0003\u0208\u0004\u0208\u0005\u001c\u0006\u0208";
+              "\u0000\u0007\u0000\u0001\u0001\u0007\u0007\u0000\u0001\u0000\u0001\u1009\u0000\u0002" +
+              "\n\u0003\u0208\u0004\u0208\u0005\u001c\u0006\u0208\u0007\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

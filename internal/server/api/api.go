@@ -835,8 +835,23 @@ func (s *nodeService) AdoptNodeContainer(ctx context.Context, req *connect.Reque
 }
 
 func (s *nodeService) ConfirmPendingHA(ctx context.Context, req *connect.Request[nagiv1.ConfirmPendingHARequest]) (*connect.Response[nagiv1.ConfirmPendingHAResponse], error) {
-	if err := s.Projects.ConfirmPendingHA(ctx, req.Msg.GetProjectId(), req.Msg.GetContainer(), req.Msg.GetDiscard()); err != nil {
-		return nil, err
+	u := auth.CurrentUser(ctx)
+	x, err := s.loadAccess(ctx, u)
+	if err != nil {
+		return nil, toConnect(err)
+	}
+	check := func(id string, custom bool) error {
+		if !x.node(id) {
+			return nodeNotFound()
+		}
+		if custom && !u.Can(auth.PermNodeRoot) {
+			return connect.NewError(connect.CodePermissionDenied, i18n.New("指定副本的存放位置需要「节点终端和文件」权限"))
+		}
+		return nil
+	}
+	m := req.Msg
+	if err := s.Projects.ConfirmPendingHA(ctx, m.GetProjectId(), m.GetContainer(), m.GetDiscard(), m.GetReplicaDirs(), check); err != nil {
+		return nil, toConnect(err)
 	}
 	return connect.NewResponse(&nagiv1.ConfirmPendingHAResponse{}), nil
 }

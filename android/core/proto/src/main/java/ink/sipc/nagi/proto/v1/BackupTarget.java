@@ -22,7 +22,9 @@ public  final class BackupTarget extends
     nodeId_ = "";
     name_ = "";
     key_ = com.google.protobuf.ByteString.EMPTY;
+    replicaDir_ = "";
   }
+  private int bitField0_;
   public static final int NODE_ID_FIELD_NUMBER = 1;
   private java.lang.String nodeId_;
   /**
@@ -141,7 +143,7 @@ public  final class BackupTarget extends
    */
   private void setKey(com.google.protobuf.ByteString value) {
     java.util.Objects.requireNonNull(value);
-  
+
     key_ = value;
   }
   /**
@@ -154,6 +156,85 @@ public  final class BackupTarget extends
   private void clearKey() {
 
     key_ = getDefaultInstance().getKey();
+  }
+
+  public static final int REPLICA_DIR_FIELD_NUMBER = 4;
+  private java.lang.String replicaDir_;
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @return Whether the replicaDir field is set.
+   */
+  @java.lang.Override
+  public boolean hasReplicaDir() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @return The replicaDir.
+   */
+  @java.lang.Override
+  public java.lang.String getReplicaDir() {
+    return replicaDir_;
+  }
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @return The bytes for replicaDir.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getReplicaDirBytes() {
+    return com.google.protobuf.ByteString.copyFromUtf8(replicaDir_);
+  }
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @param value The replicaDir to set.
+   */
+  private void setReplicaDir(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    bitField0_ |= 0x00000001;
+    replicaDir_ = value;
+  }
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   */
+  private void clearReplicaDir() {
+    bitField0_ = (bitField0_ & ~0x00000001);
+    replicaDir_ = getDefaultInstance().getReplicaDir();
+  }
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @param value The bytes for replicaDir to set.
+   */
+  private void setReplicaDirBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    replicaDir_ = value.toStringUtf8();
+    bitField0_ |= 0x00000001;
   }
 
   public static ink.sipc.nagi.proto.v1.BackupTarget parseFrom(
@@ -395,6 +476,87 @@ public  final class BackupTarget extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+     * </pre>
+     *
+     * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+     * @return Whether the replicaDir field is set.
+     */
+    @java.lang.Override
+    public boolean hasReplicaDir() {
+      return instance.hasReplicaDir();
+    }
+    /**
+     * <pre>
+     * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+     * </pre>
+     *
+     * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+     * @return The replicaDir.
+     */
+    @java.lang.Override
+    public java.lang.String getReplicaDir() {
+      return instance.getReplicaDir();
+    }
+    /**
+     * <pre>
+     * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+     * </pre>
+     *
+     * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+     * @return The bytes for replicaDir.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getReplicaDirBytes() {
+      return instance.getReplicaDirBytes();
+    }
+    /**
+     * <pre>
+     * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+     * </pre>
+     *
+     * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+     * @param value The replicaDir to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReplicaDir(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.setReplicaDir(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+     * </pre>
+     *
+     * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearReplicaDir() {
+      copyOnWrite();
+      instance.clearReplicaDir();
+      return this;
+    }
+    /**
+     * <pre>
+     * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+     * </pre>
+     *
+     * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+     * @param value The bytes for replicaDir to set.
+     * @return This builder for chaining.
+     */
+    public Builder setReplicaDirBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.setReplicaDirBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.BackupTarget)
   }
   @java.lang.Override
@@ -411,13 +573,15 @@ public  final class BackupTarget extends
       }
       case BUILD_MESSAGE_INFO: {
           java.lang.Object[] objects = new java.lang.Object[] {
+            "bitField0_",
             "nodeId_",
             "name_",
             "key_",
+            "replicaDir_",
           };
           java.lang.String info =
-              "\u0000\u0003\u0000\u0000\u0001\u0003\u0003\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
-              "\u0003\n";
+              "\u0000\u0004\u0000\u0001\u0001\u0004\u0004\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
+              "\u0003\n\u0004\u1208\u0000";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

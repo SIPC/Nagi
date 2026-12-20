@@ -32,3 +32,25 @@ func (q *Queries) SetBackupReplicaDir(ctx context.Context, projectID, container,
 ON CONFLICT (project_id, container, node_id) DO UPDATE SET dir = excluded.dir`, projectID, container, nodeID, dir)
 	return err
 }
+
+// ConfirmRestoredHA 一起保存已确认的设置和副本位置。出错时保留待确认记录。
+func (q *Queries) ConfirmRestoredHA(ctx context.Context, c Container, failover []byte, epoch int64, backups []string, dirs map[string]string) error {
+	return q.inTx(ctx, func(tx *Queries) error {
+		if len(failover) > 0 {
+			if err := tx.SetContainerFailover(ctx, SetContainerFailoverParams{Failover: failover, FailoverEpoch: epoch, ProjectID: c.ProjectID, Name: c.Name}); err != nil {
+				return err
+			}
+		}
+		for _, id := range backups {
+			if err := tx.SetBackupReplicaDir(ctx, c.ProjectID, c.Name, id, dirs[id]); err != nil {
+				return err
+			}
+		}
+		if len(backups) > 0 {
+			if err := tx.SetContainerBackupNode(ctx, SetContainerBackupNodeParams{BackupNodeID: JoinBackupNodes(backups), ProjectID: c.ProjectID, Name: c.Name}); err != nil {
+				return err
+			}
+		}
+		return tx.SetContainerPendingHA(ctx, SetContainerPendingHAParams{ProjectID: c.ProjectID, Name: c.Name})
+	})
+}

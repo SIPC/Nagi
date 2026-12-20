@@ -105,6 +105,9 @@ func (s *Service) SetBackupReplicaDir(ctx context.Context, projectID, name, node
 	if err != nil {
 		return err
 	}
+	l := s.lock(projectID)
+	l.Lock()
+	defer l.Unlock()
 	c, err := s.container(ctx, projectID, name)
 	if err != nil {
 		return err
@@ -133,6 +136,11 @@ func (s *Service) SetBackupReplicaDir(ctx context.Context, projectID, name, node
 	if err := s.Q.SetBackupReplicaDir(ctx, projectID, name, nodeID, dir); err != nil {
 		return i18n.Errorf("副本已移动，但面板未能记下新位置：%w", err)
 	}
+	// 只改目录也要更新配置修订号，源节点离线时才能在重连后拿到新路径。
+	if err := s.Q.BumpContainer(ctx, store.BumpContainerParams{ProjectID: projectID, Name: name}); err != nil {
+		return err
+	}
+	_ = s.push(ctx, projectID, name)
 	s.Log.Info("已修改副本的存放位置", "project", projectID, "container", name, "node", nodeID, "dir", dir)
 	return nil
 }

@@ -112,4 +112,60 @@ public interface PendingHAOrBuilder extends
    */
   com.google.protobuf.ByteString
       getBackupNodeIdsBytes(int index);
+
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  int getBackupReplicaDirsCount();
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  boolean containsBackupReplicaDirs(
+      java.lang.String key);
+  /**
+   * Use {@link #getBackupReplicaDirsMap()} instead.
+   */
+  @java.lang.Deprecated
+  java.util.Map<java.lang.String, java.lang.String>
+  getBackupReplicaDirs();
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  java.util.Map<java.lang.String, java.lang.String>
+  getBackupReplicaDirsMap();
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+
+  /* nullable */
+java.lang.String getBackupReplicaDirsOrDefault(
+      java.lang.String key,
+      /* nullable */
+java.lang.String defaultValue);
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+
+  java.lang.String getBackupReplicaDirsOrThrow(
+      java.lang.String key);
 }

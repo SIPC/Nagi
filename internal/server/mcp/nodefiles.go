@@ -687,12 +687,20 @@ func pendingHAView(ph *nagiv1.PendingHA, nodes *nagiv1.ListNodesResponse) map[st
 		}
 		out["failover"] = map[string]any{"nodes": []string{orOther(f.GetA().GetName()), orOther(f.GetB().GetName())}, "witness": witness, "auto_stateful": f.GetAutoStateful()}
 	}
+	ids := ph.GetBackupNodeIds()
+	if len(ids) == 0 && ph.GetBackupNodeId() != "" {
+		ids = []string{ph.GetBackupNodeId()}
+	}
 	var backups []string
-	for _, id := range ph.GetBackupNodeIds() {
+	var locations []map[string]any
+	for _, id := range ids {
+		dir, known := ph.GetBackupReplicaDirs()[id]
 		backups = append(backups, nodeName(nodes, id))
+		locations = append(locations, map[string]any{"node_id": id, "replica_dir": dir, "replica_dir_known": known})
 	}
 	if len(backups) > 0 {
 		out["backup_nodes"] = backups
+		out["backup_locations"] = locations
 	}
 	if len(ph.GetPrivileged()) > 0 {
 		out["privileged"] = ph.GetPrivileged()
@@ -702,8 +710,9 @@ func pendingHAView(ph *nagiv1.PendingHA, nodes *nagiv1.ListNodesResponse) map[st
 
 type PendingHAArgs struct {
 	ContainerArg
-	Discard bool   `json:"discard,omitempty" jsonschema:"discard the restored settings instead; set them again later if needed"`
-	Confirm string `json:"confirm,omitempty" jsonschema:"omit to get a preview; repeat the container name here after the user agreed"`
+	Discard     bool              `json:"discard,omitempty" jsonschema:"discard the restored settings instead; set them again later if needed"`
+	Confirm     string            `json:"confirm,omitempty" jsonschema:"omit to get a preview; repeat the container name here after the user agreed"`
+	ReplicaDirs map[string]string `json:"replica_dirs,omitempty" jsonschema:"backup node ID to original replica parent directory; required when unknown; empty explicitly selects the default"`
 }
 
 func toolConfirmPendingHA(c *call, in PendingHAArgs) (any, error) {
@@ -726,10 +735,10 @@ func toolConfirmPendingHA(c *call, in PendingHAArgs) (any, error) {
 		if in.Discard {
 			text = fmt.Sprintf("the restored failover and backup node settings of %s are discarded; set them again if needed.", m.GetName())
 		}
-		return preview("confirm_pending_ha", m.GetName(), text, map[string]any{"pending": pendingHAView(m.GetPendingHa(), nodes)}), nil
+		return preview("confirm_pending_ha", m.GetName(), text, map[string]any{"pending": pendingHAView(m.GetPendingHa(), nodes), "replica_dirs": in.ReplicaDirs}), nil
 	}
 	if _, err := c.h.clients.nodes.ConfirmPendingHA(c.ctx, connect.NewRequest(&nagiv1.ConfirmPendingHARequest{
-		ProjectId: s.GetProject().GetId(), Container: m.GetName(), Discard: in.Discard,
+		ProjectId: s.GetProject().GetId(), Container: m.GetName(), Discard: in.Discard, ReplicaDirs: in.ReplicaDirs,
 	})); err != nil {
 		return nil, err
 	}

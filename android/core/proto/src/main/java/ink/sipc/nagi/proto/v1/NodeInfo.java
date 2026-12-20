@@ -333,7 +333,7 @@ public  final class NodeInfo extends
    * @param value The embedded to set.
    */
   private void setEmbedded(boolean value) {
-    
+
     embedded_ = value;
   }
   /**
@@ -438,7 +438,7 @@ public  final class NodeInfo extends
    * @param value The cpus to set.
    */
   private void setCpus(int value) {
-    
+
     cpus_ = value;
   }
   /**
@@ -468,7 +468,7 @@ public  final class NodeInfo extends
    * @param value The memoryBytes to set.
    */
   private void setMemoryBytes(long value) {
-    
+
     memoryBytes_ = value;
   }
   /**
@@ -494,7 +494,7 @@ public  final class NodeInfo extends
    * @param value The diskBytes to set.
    */
   private void setDiskBytes(long value) {
-    
+
     diskBytes_ = value;
   }
   /**
@@ -528,7 +528,7 @@ public  final class NodeInfo extends
    * @param value The crossNodeEntry to set.
    */
   private void setCrossNodeEntry(boolean value) {
-    
+
     crossNodeEntry_ = value;
   }
   /**
@@ -566,7 +566,7 @@ public  final class NodeInfo extends
    * @param value The proxyDisabled to set.
    */
   private void setProxyDisabled(boolean value) {
-    
+
     proxyDisabled_ = value;
   }
   /**
@@ -604,7 +604,7 @@ public  final class NodeInfo extends
    * @param value The reportsCerts to set.
    */
   private void setReportsCerts(boolean value) {
-    
+
     reportsCerts_ = value;
   }
   /**
@@ -642,7 +642,7 @@ public  final class NodeInfo extends
    * @param value The nodeAccess to set.
    */
   private void setNodeAccess(boolean value) {
-    
+
     nodeAccess_ = value;
   }
   /**
@@ -680,7 +680,7 @@ public  final class NodeInfo extends
    * @param value The nodeAccessDisabled to set.
    */
   private void setNodeAccessDisabled(boolean value) {
-    
+
     nodeAccessDisabled_ = value;
   }
   /**
@@ -718,7 +718,7 @@ public  final class NodeInfo extends
    * @param value The inContainer to set.
    */
   private void setInContainer(boolean value) {
-    
+
     inContainer_ = value;
   }
   /**
@@ -756,7 +756,7 @@ public  final class NodeInfo extends
    * @param value The proxyProtocol to set.
    */
   private void setProxyProtocol(boolean value) {
-    
+
     proxyProtocol_ = value;
   }
   /**
@@ -794,7 +794,7 @@ public  final class NodeInfo extends
    * @param value The multiBackup to set.
    */
   private void setMultiBackup(boolean value) {
-    
+
     multiBackup_ = value;
   }
   /**
@@ -901,7 +901,7 @@ public  final class NodeInfo extends
    * @param value The startedAt to set.
    */
   private void setStartedAt(long value) {
-    
+
     startedAt_ = value;
   }
   /**
@@ -940,7 +940,7 @@ public  final class NodeInfo extends
    * @param value The fileOps to set.
    */
   private void setFileOps(boolean value) {
-    
+
     fileOps_ = value;
   }
   /**
@@ -978,7 +978,7 @@ public  final class NodeInfo extends
    * @param value The imageOps to set.
    */
   private void setImageOps(boolean value) {
-    
+
     imageOps_ = value;
   }
   /**
@@ -1016,7 +1016,7 @@ public  final class NodeInfo extends
    * @param value The replicaDirs to set.
    */
   private void setReplicaDirs(boolean value) {
-    
+
     replicaDirs_ = value;
   }
   /**
@@ -1188,7 +1188,7 @@ public  final class NodeInfo extends
    * @param value The asyncBackupSync to set.
    */
   private void setAsyncBackupSync(boolean value) {
-    
+
     asyncBackupSync_ = value;
   }
   /**
@@ -1226,7 +1226,7 @@ public  final class NodeInfo extends
    * @param value The connections to set.
    */
   private void setConnections(boolean value) {
-    
+
     connections_ = value;
   }
   /**
@@ -1264,7 +1264,7 @@ public  final class NodeInfo extends
    * @param value The healthModes to set.
    */
   private void setHealthModes(boolean value) {
-    
+
     healthModes_ = value;
   }
   /**
@@ -1302,7 +1302,7 @@ public  final class NodeInfo extends
    * @param value The deleteUnusedVolume to set.
    */
   private void setDeleteUnusedVolume(boolean value) {
-    
+
     deleteUnusedVolume_ = value;
   }
   /**
@@ -1340,7 +1340,7 @@ public  final class NodeInfo extends
    * @param value The shellUser to set.
    */
   private void setShellUser(boolean value) {
-    
+
     shellUser_ = value;
   }
   /**
@@ -1585,7 +1585,7 @@ public  final class NodeInfo extends
    * @param value The panelWatch to set.
    */
   private void setPanelWatch(boolean value) {
-    
+
     panelWatch_ = value;
   }
   /**
@@ -1599,6 +1599,44 @@ public  final class NodeInfo extends
   private void clearPanelWatch() {
 
     panelWatch_ = false;
+  }
+
+  public static final int KEEP_REPLICA_DIR_FIELD_NUMBER = 49;
+  private boolean keepReplicaDir_;
+  /**
+   * <pre>
+   * 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+   * </pre>
+   *
+   * <code>bool keep_replica_dir = 49 [json_name = "keepReplicaDir"];</code>
+   * @return The keepReplicaDir.
+   */
+  @java.lang.Override
+  public boolean getKeepReplicaDir() {
+    return keepReplicaDir_;
+  }
+  /**
+   * <pre>
+   * 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+   * </pre>
+   *
+   * <code>bool keep_replica_dir = 49 [json_name = "keepReplicaDir"];</code>
+   * @param value The keepReplicaDir to set.
+   */
+  private void setKeepReplicaDir(boolean value) {
+
+    keepReplicaDir_ = value;
+  }
+  /**
+   * <pre>
+   * 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+   * </pre>
+   *
+   * <code>bool keep_replica_dir = 49 [json_name = "keepReplicaDir"];</code>
+   */
+  private void clearKeepReplicaDir() {
+
+    keepReplicaDir_ = false;
   }
 
   public static ink.sipc.nagi.proto.v1.NodeInfo parseFrom(
@@ -3338,6 +3376,46 @@ public  final class NodeInfo extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+     * </pre>
+     *
+     * <code>bool keep_replica_dir = 49 [json_name = "keepReplicaDir"];</code>
+     * @return The keepReplicaDir.
+     */
+    @java.lang.Override
+    public boolean getKeepReplicaDir() {
+      return instance.getKeepReplicaDir();
+    }
+    /**
+     * <pre>
+     * 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+     * </pre>
+     *
+     * <code>bool keep_replica_dir = 49 [json_name = "keepReplicaDir"];</code>
+     * @param value The keepReplicaDir to set.
+     * @return This builder for chaining.
+     */
+    public Builder setKeepReplicaDir(boolean value) {
+      copyOnWrite();
+      instance.setKeepReplicaDir(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+     * </pre>
+     *
+     * <code>bool keep_replica_dir = 49 [json_name = "keepReplicaDir"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearKeepReplicaDir() {
+      copyOnWrite();
+      instance.clearKeepReplicaDir();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeInfo)
   }
   @java.lang.Override
@@ -3389,13 +3467,14 @@ public  final class NodeInfo extends
             "shellUserError_",
             "shellUsers_",
             "panelWatch_",
+            "keepReplicaDir_",
           };
           java.lang.String info =
-              "\u0000\"\u0000\u0001\u00010\"\u0000\u0001\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
+              "\u0000#\u0000\u0001\u00011#\u0000\u0001\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
               "\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0007\b\u0208\t\u0004\n\u0003\u000b\u0003" +
               "\f\u0007\r\u0007\u000e\u0007\u000f\u0007\u0010\u0007\u0011\u0007\u0012\u0007\u0013" +
               "\u0007\u0014\u0208\u0015\u0002\u0016\u0007\u0017\u0007\u0019\u0007\u001a\u0208\u001e" +
-              "\u1009\u0000)\u0007*\u0007+\u0007,\u0007-\u0007.\u0208/\u021a0\u0007";
+              "\u1009\u0000)\u0007*\u0007+\u0007,\u0007-\u0007.\u0208/\u021a0\u00071\u0007";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

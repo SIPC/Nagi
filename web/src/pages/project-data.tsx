@@ -860,13 +860,15 @@ function syncProgress(st: BackupStatus): React.ReactNode {
   const done = Number(st.bytesDone);
   const total = Number(st.bytesTotal);
   const speed = Number(st.bytesPerSecond);
-  const parts = [b.progress(fmtBytes(done), fmtBytes(total))];
+  const parts = [];
   if (speed > 0) parts.push(fmtRate(speed));
   if (speed > 0 && total > done) parts.push(b.remaining(remainingTime((total - done) / speed)));
   if (st.retries > 0) parts.push(b.retried(st.retries));
   return (
-    <span className="tabular-nums" title={st.retryError || undefined}>
-      {parts.join(" · ")}
+    <span className="grid gap-0.5">
+      <span className="font-medium tabular-nums text-foreground">{total > 0 ? b.progress(fmtBytes(done), fmtBytes(total)) : b.planningSync}</span>
+      {parts.length > 0 && <span className="tabular-nums" title={st.retryError || undefined}>{parts.join(" · ")}</span>}
+      {total > 0 && <span>{b.syncReuseHint}</span>}
     </span>
   );
 }
@@ -1053,7 +1055,7 @@ function BackupDetail({ project, container, nodes, run }: { project: Project; co
                 transferring ? (
                   <span className="grid min-w-0 flex-1 gap-1.5">
                     <span className="flex min-w-0 items-center gap-2">{name}</span>
-                    <ProgressBar st={st} label={nodes.name(id)} />
+                    {st.bytesTotal > 0n && <ProgressBar st={st} label={nodes.name(id)} />}
                   </span>
                 ) : (
                   name
@@ -1061,7 +1063,10 @@ function BackupDetail({ project, container, nodes, run }: { project: Project; co
               }
               sub={
                 transferring ? (
-                  syncProgress(st)
+                  <>
+                    {syncProgress(st)}
+                    {dirs[id] && <span className="block wrap-anywhere text-foreground">{b.storedAt(dirs[id])}</span>}
+                  </>
                 ) : queued ? (
                   <span className="wrap-anywhere">{b.queuedHint}</span>
                 ) : st?.lastError && !st.stopped ? (
@@ -1557,6 +1562,14 @@ function PendingHANotice({ project, container, nodes }: { project: Project; cont
   const isAdmin = useRole().can("node.manage");
   const { busy, error, call } = useCall(project.id);
   const p = container.pendingHa!;
+  const backupIds = p.backupNodeIds.length > 0 ? p.backupNodeIds : p.backupNodeId ? [p.backupNodeId] : [];
+  const [edits, setEdits] = useState<Record<string, string | null>>({});
+  const pendingDir = (id: string) => {
+    if (Object.hasOwn(edits, id)) return edits[id];
+    if (!Object.hasOwn(p.backupReplicaDirs, id)) return undefined;
+    return p.backupReplicaDirs[id] || null;
+  };
+  const dirsReady = backupIds.every((id) => !!id && (pendingDir(id) === null || !!pendingDir(id)?.trim()));
   const ref = { projectId: project.id, container: container.name };
   const elevated = async (fn: () => Promise<unknown>) => {
     try {
@@ -1568,7 +1581,7 @@ function PendingHANotice({ project, container, nodes }: { project: Project; cont
   };
   const items = [
     p.failover ? f.restoredFailover(nodes.name(p.failover.a?.nodeId ?? "", p.failover.a?.name), nodes.name(p.failover.b?.nodeId ?? "", p.failover.b?.name)) : "",
-    p.backupNodeIds.length > 0 || p.backupNodeId ? f.restoredBackup(t.common.list((p.backupNodeIds.length > 0 ? p.backupNodeIds : [p.backupNodeId]).map((id) => nodes.name(id)))) : "",
+    backupIds.length ? f.restoredBackup(t.common.list(backupIds.map((id) => nodes.name(id)))) : "",
   ].filter(Boolean);
   return (
     <div className="grid gap-2">
@@ -1580,7 +1593,7 @@ function PendingHANotice({ project, container, nodes }: { project: Project; cont
             <>
               {/* 提示右边只放一个按钮：确认恢复；放弃放进更多菜单。 */}
               <Button
-                disabled={busy}
+                disabled={busy || !dirsReady}
                 onClick={async () => {
                   // 配置有特权内容时（伪造的项目常常这样），要输入容器名确认。
                   if (
@@ -1594,7 +1607,8 @@ function PendingHANotice({ project, container, nodes }: { project: Project; cont
                     }))
                   )
                     return;
-                  await call(() => elevated(() => nodeClient.confirmPendingHA(ref)));
+                  const replicaDirs = Object.fromEntries(Object.entries(edits).map(([id, dir]) => [id, dir ?? ""]));
+                  await call(() => elevated(() => nodeClient.confirmPendingHA({ ...ref, replicaDirs })));
                 }}
               >
                 {busy && <Spinner />}
@@ -1620,6 +1634,30 @@ function PendingHANotice({ project, container, nodes }: { project: Project; cont
         {p.privileged.length > 0 && <span className="block text-destructive">{f.restoredPrivileged(t.common.list(p.privileged))}</span>}
         {!isAdmin && ` ${f.restoredAdminOnly}`}
       </Notice>
+      {backupIds.length > 0 && (
+        <List>
+          {backupIds.map((id, i) => {
+            const dir = pendingDir(id);
+            const field = `restored-replica-${container.name}-${i}`;
+            return (
+              <div key={i} className="grid gap-2 px-3 py-2">
+                <Field label={`${nodes.name(id)} · ${f.restoredReplicaDir}`} htmlFor={field} hint={!id ? undefined : dir === undefined || dir === "" ? f.restoredReplicaUnknown : f.restoredReplicaHelp}>
+                  {isAdmin && id ? (
+                    <div className="flex flex-wrap items-start gap-2 max-sm:flex-col">
+                      <Input id={field} className="min-w-40 flex-1 font-mono max-sm:w-full" value={dir ?? ""}
+                        placeholder={dir === null ? f.restoredReplicaDefault : undefined} disabled={busy} autoComplete="off" spellCheck={false}
+                        onChange={(e) => setEdits({ ...edits, [id]: e.target.value })} />
+                      <Button variant="outline" disabled={busy || dir === null} onClick={() => setEdits({ ...edits, [id]: null })}>
+                        {f.restoredReplicaDefault}
+                      </Button>
+                    </div>
+                  ) : <span className="wrap-anywhere">{dir === null ? f.restoredReplicaDefault : dir}</span>}
+                </Field>
+              </div>
+            );
+          })}
+        </List>
+      )}
       {error && <Alert>{error}</Alert>}
     </div>
   );
