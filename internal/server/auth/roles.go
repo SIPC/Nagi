@@ -79,6 +79,7 @@ var passwordElevation = map[string]bool{
 	// 备用面板的配对码会交出主密钥和数据库；移交节点、提升备用面板会让别的面板接管所有节点。
 	"/nagi.v1.SettingsService/CreateStandbyCode": true,
 	"/nagi.v1.NodeService/HandoverNodes":         true,
+	"/nagi.v1.NodeService/PrepareHandover":       true,
 	"/nagi.v1.SettingsService/PromoteStandby":    true,
 	// 新建成员、修改成员：新建一个自己知道密码的管理员、把成员改成管理员，同样是给自己留下登录凭据。
 	"/nagi.v1.SettingsService/CreateUser": true,
@@ -153,7 +154,8 @@ func TokenAllowed(u User, procedure string) bool {
 		return false
 	}
 	// 只认密码确认的接口令牌一律算不上确认过，直接拒绝（例如 NodeService 的 HandoverNodes）。
-	if passwordElevation[procedure] {
+	// 批量恢复可用手机确认，但仍只接受交互式会话。
+	if passwordElevation[procedure] || procedure == "/nagi.v1.NodeService/ConfirmHandoverItems" {
 		return false
 	}
 	if parts[0] != "nagi.v1.ProjectService" && parts[0] != "nagi.v1.NodeService" {

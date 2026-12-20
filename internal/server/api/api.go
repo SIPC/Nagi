@@ -89,6 +89,7 @@ type API struct {
 	// enrollAlerts 合并同一个接入码的加入通知；enrollNames 让同时加入的节点不会撞名（见 enroll_limits.go）。
 	enrollAlerts enrollAlerts
 	enrollNames  sync.Mutex
+	handoverMu   sync.Mutex
 }
 
 // Mount 把所有接口挂到 mux 上。
@@ -516,6 +517,9 @@ func egressSupport(info *nagiv1.NodeInfo) *nagiv1.NodeInfo {
 
 // ApproveNode 批准用接入码加入的节点。
 func (s *nodeService) ApproveNode(ctx context.Context, req *connect.Request[nagiv1.ApproveNodeRequest]) (*connect.Response[nagiv1.ApproveNodeResponse], error) {
+	if err := s.Projects.CheckHandoverApproval(ctx, req.Msg.GetNodeId()); err != nil {
+		return nil, toConnect(err)
+	}
 	if err := s.Nodes.Approve(ctx, req.Msg.GetNodeId()); err != nil {
 		return nil, connect.NewError(connect.CodeNotFound, err)
 	}
@@ -706,6 +710,10 @@ func (s *enrollService) Enroll(ctx context.Context, req *connect.Request[nagiv1.
 
 	now := time.Now().Unix()
 	tokenHash := auth.HashToken(req.Msg.GetToken())
+	batch, expected, err := s.handoverEnrollment(ctx, tokenHash, nodeID, meshKey)
+	if err != nil {
+		return nil, err
+	}
 	multiUse, err := s.Q.UseEnrollToken(ctx, store.UseEnrollTokenParams{
 		UsedAt:    sql.NullInt64{Int64: now, Valid: true},
 		TokenHash: tokenHash,
@@ -719,7 +727,11 @@ func (s *enrollService) Enroll(ctx context.Context, req *connect.Request[nagiv1.
 	}
 	// 用接入码（可以多次使用，经过别的面板转交）加入的节点要管理员批准；用安装命令加入的直接可用。
 	pending := multiUse
-	if n, err := s.Q.GetNode(ctx, nodeID); err == nil {
+	if expected != nil {
+		if err := s.stageHandoverEnrollment(ctx, batch, expected, now); err != nil {
+			return nil, err
+		}
+	} else if n, err := s.Q.GetNode(ctx, nodeID); err == nil {
 		if n.Revoked == 0 && n.Pending == 0 {
 			pending = 0 // 已经批准过的节点重新加入，不用再批准
 		}

@@ -1251,62 +1251,67 @@ var AuthService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	NodeService_ListNodes_FullMethodName             = "/nagi.v1.NodeService/ListNodes"
-	NodeService_ListNodeDir_FullMethodName           = "/nagi.v1.NodeService/ListNodeDir"
-	NodeService_ReadNodeFile_FullMethodName          = "/nagi.v1.NodeService/ReadNodeFile"
-	NodeService_WriteNodeFile_FullMethodName         = "/nagi.v1.NodeService/WriteNodeFile"
-	NodeService_DeleteNodeFile_FullMethodName        = "/nagi.v1.NodeService/DeleteNodeFile"
-	NodeService_CreateNodeDir_FullMethodName         = "/nagi.v1.NodeService/CreateNodeDir"
-	NodeService_ListNodeFileBackups_FullMethodName   = "/nagi.v1.NodeService/ListNodeFileBackups"
-	NodeService_RestoreNodeFileBackup_FullMethodName = "/nagi.v1.NodeService/RestoreNodeFileBackup"
-	NodeService_RenameNodeFile_FullMethodName        = "/nagi.v1.NodeService/RenameNodeFile"
-	NodeService_MoveNodeFiles_FullMethodName         = "/nagi.v1.NodeService/MoveNodeFiles"
-	NodeService_CopyNodeFiles_FullMethodName         = "/nagi.v1.NodeService/CopyNodeFiles"
-	NodeService_CompressNodeFiles_FullMethodName     = "/nagi.v1.NodeService/CompressNodeFiles"
-	NodeService_ExtractNodeFile_FullMethodName       = "/nagi.v1.NodeService/ExtractNodeFile"
-	NodeService_ListNodeDirSizes_FullMethodName      = "/nagi.v1.NodeService/ListNodeDirSizes"
-	NodeService_ListNodePanels_FullMethodName        = "/nagi.v1.NodeService/ListNodePanels"
-	NodeService_HandoverNodes_FullMethodName         = "/nagi.v1.NodeService/HandoverNodes"
-	NodeService_RemoveNodePanel_FullMethodName       = "/nagi.v1.NodeService/RemoveNodePanel"
-	NodeService_ListNodeReplicas_FullMethodName      = "/nagi.v1.NodeService/ListNodeReplicas"
-	NodeService_DeleteNodeReplica_FullMethodName     = "/nagi.v1.NodeService/DeleteNodeReplica"
-	NodeService_GetNodeMesh_FullMethodName           = "/nagi.v1.NodeService/GetNodeMesh"
-	NodeService_PingNodeMesh_FullMethodName          = "/nagi.v1.NodeService/PingNodeMesh"
-	NodeService_TestNodeMeshSpeed_FullMethodName     = "/nagi.v1.NodeService/TestNodeMeshSpeed"
-	NodeService_SetNodeMeshOptions_FullMethodName    = "/nagi.v1.NodeService/SetNodeMeshOptions"
-	NodeService_GetPanelMesh_FullMethodName          = "/nagi.v1.NodeService/GetPanelMesh"
-	NodeService_UpgradeNode_FullMethodName           = "/nagi.v1.NodeService/UpgradeNode"
-	NodeService_UpgradeAllNodes_FullMethodName       = "/nagi.v1.NodeService/UpgradeAllNodes"
-	NodeService_CancelNodeUpgrade_FullMethodName     = "/nagi.v1.NodeService/CancelNodeUpgrade"
-	NodeService_SetNodeUpdateChannel_FullMethodName  = "/nagi.v1.NodeService/SetNodeUpdateChannel"
-	NodeService_GetNodeMirrors_FullMethodName        = "/nagi.v1.NodeService/GetNodeMirrors"
-	NodeService_SetNodeMirrors_FullMethodName        = "/nagi.v1.NodeService/SetNodeMirrors"
-	NodeService_ReclaimNodeSnapshots_FullMethodName  = "/nagi.v1.NodeService/ReclaimNodeSnapshots"
-	NodeService_SetNodeProjectsRoot_FullMethodName   = "/nagi.v1.NodeService/SetNodeProjectsRoot"
-	NodeService_SetNodeReplicaDir_FullMethodName     = "/nagi.v1.NodeService/SetNodeReplicaDir"
-	NodeService_CreateEnrollCommand_FullMethodName   = "/nagi.v1.NodeService/CreateEnrollCommand"
-	NodeService_QueryNodeMetrics_FullMethodName      = "/nagi.v1.NodeService/QueryNodeMetrics"
-	NodeService_GetNodeStorage_FullMethodName        = "/nagi.v1.NodeService/GetNodeStorage"
-	NodeService_RemoveNode_FullMethodName            = "/nagi.v1.NodeService/RemoveNode"
-	NodeService_ApproveNode_FullMethodName           = "/nagi.v1.NodeService/ApproveNode"
-	NodeService_RenameNode_FullMethodName            = "/nagi.v1.NodeService/RenameNode"
-	NodeService_AdoptNodeContainer_FullMethodName    = "/nagi.v1.NodeService/AdoptNodeContainer"
-	NodeService_AdoptStaleProject_FullMethodName     = "/nagi.v1.NodeService/AdoptStaleProject"
-	NodeService_ConfirmPendingHA_FullMethodName      = "/nagi.v1.NodeService/ConfirmPendingHA"
-	NodeService_SetNodeAlertRules_FullMethodName     = "/nagi.v1.NodeService/SetNodeAlertRules"
-	NodeService_InspectComposeDir_FullMethodName     = "/nagi.v1.NodeService/InspectComposeDir"
-	NodeService_SetNodeTags_FullMethodName           = "/nagi.v1.NodeService/SetNodeTags"
-	NodeService_RenameNodeTag_FullMethodName         = "/nagi.v1.NodeService/RenameNodeTag"
-	NodeService_SetNodeGroup_FullMethodName          = "/nagi.v1.NodeService/SetNodeGroup"
-	NodeService_RenameNodeGroup_FullMethodName       = "/nagi.v1.NodeService/RenameNodeGroup"
-	NodeService_SetNodeRelayPool_FullMethodName      = "/nagi.v1.NodeService/SetNodeRelayPool"
-	NodeService_IsolateNode_FullMethodName           = "/nagi.v1.NodeService/IsolateNode"
-	NodeService_UnisolateNode_FullMethodName         = "/nagi.v1.NodeService/UnisolateNode"
-	NodeService_ListNodeImages_FullMethodName        = "/nagi.v1.NodeService/ListNodeImages"
-	NodeService_DeleteNodeImages_FullMethodName      = "/nagi.v1.NodeService/DeleteNodeImages"
-	NodeService_PruneNodeImages_FullMethodName       = "/nagi.v1.NodeService/PruneNodeImages"
-	NodeService_PullNodeImage_FullMethodName         = "/nagi.v1.NodeService/PullNodeImage"
-	NodeService_WatchNodeConnections_FullMethodName  = "/nagi.v1.NodeService/WatchNodeConnections"
+	NodeService_ListNodes_FullMethodName              = "/nagi.v1.NodeService/ListNodes"
+	NodeService_ListNodeDir_FullMethodName            = "/nagi.v1.NodeService/ListNodeDir"
+	NodeService_ReadNodeFile_FullMethodName           = "/nagi.v1.NodeService/ReadNodeFile"
+	NodeService_WriteNodeFile_FullMethodName          = "/nagi.v1.NodeService/WriteNodeFile"
+	NodeService_DeleteNodeFile_FullMethodName         = "/nagi.v1.NodeService/DeleteNodeFile"
+	NodeService_CreateNodeDir_FullMethodName          = "/nagi.v1.NodeService/CreateNodeDir"
+	NodeService_ListNodeFileBackups_FullMethodName    = "/nagi.v1.NodeService/ListNodeFileBackups"
+	NodeService_RestoreNodeFileBackup_FullMethodName  = "/nagi.v1.NodeService/RestoreNodeFileBackup"
+	NodeService_RenameNodeFile_FullMethodName         = "/nagi.v1.NodeService/RenameNodeFile"
+	NodeService_MoveNodeFiles_FullMethodName          = "/nagi.v1.NodeService/MoveNodeFiles"
+	NodeService_CopyNodeFiles_FullMethodName          = "/nagi.v1.NodeService/CopyNodeFiles"
+	NodeService_CompressNodeFiles_FullMethodName      = "/nagi.v1.NodeService/CompressNodeFiles"
+	NodeService_ExtractNodeFile_FullMethodName        = "/nagi.v1.NodeService/ExtractNodeFile"
+	NodeService_ListNodeDirSizes_FullMethodName       = "/nagi.v1.NodeService/ListNodeDirSizes"
+	NodeService_ListNodePanels_FullMethodName         = "/nagi.v1.NodeService/ListNodePanels"
+	NodeService_HandoverNodes_FullMethodName          = "/nagi.v1.NodeService/HandoverNodes"
+	NodeService_ExportHandoverManifest_FullMethodName = "/nagi.v1.NodeService/ExportHandoverManifest"
+	NodeService_PrepareHandover_FullMethodName        = "/nagi.v1.NodeService/PrepareHandover"
+	NodeService_ListHandoverBatches_FullMethodName    = "/nagi.v1.NodeService/ListHandoverBatches"
+	NodeService_GetHandoverBatch_FullMethodName       = "/nagi.v1.NodeService/GetHandoverBatch"
+	NodeService_ConfirmHandoverItems_FullMethodName   = "/nagi.v1.NodeService/ConfirmHandoverItems"
+	NodeService_RemoveNodePanel_FullMethodName        = "/nagi.v1.NodeService/RemoveNodePanel"
+	NodeService_ListNodeReplicas_FullMethodName       = "/nagi.v1.NodeService/ListNodeReplicas"
+	NodeService_DeleteNodeReplica_FullMethodName      = "/nagi.v1.NodeService/DeleteNodeReplica"
+	NodeService_GetNodeMesh_FullMethodName            = "/nagi.v1.NodeService/GetNodeMesh"
+	NodeService_PingNodeMesh_FullMethodName           = "/nagi.v1.NodeService/PingNodeMesh"
+	NodeService_TestNodeMeshSpeed_FullMethodName      = "/nagi.v1.NodeService/TestNodeMeshSpeed"
+	NodeService_SetNodeMeshOptions_FullMethodName     = "/nagi.v1.NodeService/SetNodeMeshOptions"
+	NodeService_GetPanelMesh_FullMethodName           = "/nagi.v1.NodeService/GetPanelMesh"
+	NodeService_UpgradeNode_FullMethodName            = "/nagi.v1.NodeService/UpgradeNode"
+	NodeService_UpgradeAllNodes_FullMethodName        = "/nagi.v1.NodeService/UpgradeAllNodes"
+	NodeService_CancelNodeUpgrade_FullMethodName      = "/nagi.v1.NodeService/CancelNodeUpgrade"
+	NodeService_SetNodeUpdateChannel_FullMethodName   = "/nagi.v1.NodeService/SetNodeUpdateChannel"
+	NodeService_GetNodeMirrors_FullMethodName         = "/nagi.v1.NodeService/GetNodeMirrors"
+	NodeService_SetNodeMirrors_FullMethodName         = "/nagi.v1.NodeService/SetNodeMirrors"
+	NodeService_ReclaimNodeSnapshots_FullMethodName   = "/nagi.v1.NodeService/ReclaimNodeSnapshots"
+	NodeService_SetNodeProjectsRoot_FullMethodName    = "/nagi.v1.NodeService/SetNodeProjectsRoot"
+	NodeService_SetNodeReplicaDir_FullMethodName      = "/nagi.v1.NodeService/SetNodeReplicaDir"
+	NodeService_CreateEnrollCommand_FullMethodName    = "/nagi.v1.NodeService/CreateEnrollCommand"
+	NodeService_QueryNodeMetrics_FullMethodName       = "/nagi.v1.NodeService/QueryNodeMetrics"
+	NodeService_GetNodeStorage_FullMethodName         = "/nagi.v1.NodeService/GetNodeStorage"
+	NodeService_RemoveNode_FullMethodName             = "/nagi.v1.NodeService/RemoveNode"
+	NodeService_ApproveNode_FullMethodName            = "/nagi.v1.NodeService/ApproveNode"
+	NodeService_RenameNode_FullMethodName             = "/nagi.v1.NodeService/RenameNode"
+	NodeService_AdoptNodeContainer_FullMethodName     = "/nagi.v1.NodeService/AdoptNodeContainer"
+	NodeService_AdoptStaleProject_FullMethodName      = "/nagi.v1.NodeService/AdoptStaleProject"
+	NodeService_ConfirmPendingHA_FullMethodName       = "/nagi.v1.NodeService/ConfirmPendingHA"
+	NodeService_SetNodeAlertRules_FullMethodName      = "/nagi.v1.NodeService/SetNodeAlertRules"
+	NodeService_InspectComposeDir_FullMethodName      = "/nagi.v1.NodeService/InspectComposeDir"
+	NodeService_SetNodeTags_FullMethodName            = "/nagi.v1.NodeService/SetNodeTags"
+	NodeService_RenameNodeTag_FullMethodName          = "/nagi.v1.NodeService/RenameNodeTag"
+	NodeService_SetNodeGroup_FullMethodName           = "/nagi.v1.NodeService/SetNodeGroup"
+	NodeService_RenameNodeGroup_FullMethodName        = "/nagi.v1.NodeService/RenameNodeGroup"
+	NodeService_SetNodeRelayPool_FullMethodName       = "/nagi.v1.NodeService/SetNodeRelayPool"
+	NodeService_IsolateNode_FullMethodName            = "/nagi.v1.NodeService/IsolateNode"
+	NodeService_UnisolateNode_FullMethodName          = "/nagi.v1.NodeService/UnisolateNode"
+	NodeService_ListNodeImages_FullMethodName         = "/nagi.v1.NodeService/ListNodeImages"
+	NodeService_DeleteNodeImages_FullMethodName       = "/nagi.v1.NodeService/DeleteNodeImages"
+	NodeService_PruneNodeImages_FullMethodName        = "/nagi.v1.NodeService/PruneNodeImages"
+	NodeService_PullNodeImage_FullMethodName          = "/nagi.v1.NodeService/PullNodeImage"
+	NodeService_WatchNodeConnections_FullMethodName   = "/nagi.v1.NodeService/WatchNodeConnections"
 )
 
 // NodeServiceClient is the client API for NodeService service.
@@ -1333,6 +1338,11 @@ type NodeServiceClient interface {
 	// 移交（见 docs/control-plane.md）：用另一个面板的接入码，让这些节点加入那个面板，随后把本面板从节点上移除，
 	// 忘记这些节点和它们上面的项目。按整个项目：项目相关的节点（容器所在、顶替、备份、见证）必须都在里面。
 	HandoverNodes(ctx context.Context, in *HandoverNodesRequest, opts ...grpc.CallOption) (*HandoverNodesResponse, error)
+	ExportHandoverManifest(ctx context.Context, in *ExportHandoverManifestRequest, opts ...grpc.CallOption) (*HandoverManifest, error)
+	PrepareHandover(ctx context.Context, in *PrepareHandoverRequest, opts ...grpc.CallOption) (*PrepareHandoverResponse, error)
+	ListHandoverBatches(ctx context.Context, in *ListHandoverBatchesRequest, opts ...grpc.CallOption) (*ListHandoverBatchesResponse, error)
+	GetHandoverBatch(ctx context.Context, in *GetHandoverBatchRequest, opts ...grpc.CallOption) (*GetHandoverBatchResponse, error)
+	ConfirmHandoverItems(ctx context.Context, in *ConfirmHandoverItemsRequest, opts ...grpc.CallOption) (*ConfirmHandoverItemsResponse, error)
 	// 从节点的信任列表移除一个面板。移除的是本面板时，本面板同时忘记这个节点。
 	RemoveNodePanel(ctx context.Context, in *RemoveNodePanelRequest, opts ...grpc.CallOption) (*RemoveNodePanelResponse, error)
 	// 节点上保存的副本（作为备份节点或热备）。in_use 为 false 的是已经没有容器使用的副本，可以删除。
@@ -1611,6 +1621,56 @@ func (c *nodeServiceClient) HandoverNodes(ctx context.Context, in *HandoverNodes
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HandoverNodesResponse)
 	err := c.cc.Invoke(ctx, NodeService_HandoverNodes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeServiceClient) ExportHandoverManifest(ctx context.Context, in *ExportHandoverManifestRequest, opts ...grpc.CallOption) (*HandoverManifest, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HandoverManifest)
+	err := c.cc.Invoke(ctx, NodeService_ExportHandoverManifest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeServiceClient) PrepareHandover(ctx context.Context, in *PrepareHandoverRequest, opts ...grpc.CallOption) (*PrepareHandoverResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PrepareHandoverResponse)
+	err := c.cc.Invoke(ctx, NodeService_PrepareHandover_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeServiceClient) ListHandoverBatches(ctx context.Context, in *ListHandoverBatchesRequest, opts ...grpc.CallOption) (*ListHandoverBatchesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListHandoverBatchesResponse)
+	err := c.cc.Invoke(ctx, NodeService_ListHandoverBatches_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeServiceClient) GetHandoverBatch(ctx context.Context, in *GetHandoverBatchRequest, opts ...grpc.CallOption) (*GetHandoverBatchResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetHandoverBatchResponse)
+	err := c.cc.Invoke(ctx, NodeService_GetHandoverBatch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *nodeServiceClient) ConfirmHandoverItems(ctx context.Context, in *ConfirmHandoverItemsRequest, opts ...grpc.CallOption) (*ConfirmHandoverItemsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConfirmHandoverItemsResponse)
+	err := c.cc.Invoke(ctx, NodeService_ConfirmHandoverItems_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2077,6 +2137,11 @@ type NodeServiceServer interface {
 	// 移交（见 docs/control-plane.md）：用另一个面板的接入码，让这些节点加入那个面板，随后把本面板从节点上移除，
 	// 忘记这些节点和它们上面的项目。按整个项目：项目相关的节点（容器所在、顶替、备份、见证）必须都在里面。
 	HandoverNodes(context.Context, *HandoverNodesRequest) (*HandoverNodesResponse, error)
+	ExportHandoverManifest(context.Context, *ExportHandoverManifestRequest) (*HandoverManifest, error)
+	PrepareHandover(context.Context, *PrepareHandoverRequest) (*PrepareHandoverResponse, error)
+	ListHandoverBatches(context.Context, *ListHandoverBatchesRequest) (*ListHandoverBatchesResponse, error)
+	GetHandoverBatch(context.Context, *GetHandoverBatchRequest) (*GetHandoverBatchResponse, error)
+	ConfirmHandoverItems(context.Context, *ConfirmHandoverItemsRequest) (*ConfirmHandoverItemsResponse, error)
 	// 从节点的信任列表移除一个面板。移除的是本面板时，本面板同时忘记这个节点。
 	RemoveNodePanel(context.Context, *RemoveNodePanelRequest) (*RemoveNodePanelResponse, error)
 	// 节点上保存的副本（作为备份节点或热备）。in_use 为 false 的是已经没有容器使用的副本，可以删除。
@@ -2212,6 +2277,21 @@ func (UnimplementedNodeServiceServer) ListNodePanels(context.Context, *ListNodeP
 }
 func (UnimplementedNodeServiceServer) HandoverNodes(context.Context, *HandoverNodesRequest) (*HandoverNodesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method HandoverNodes not implemented")
+}
+func (UnimplementedNodeServiceServer) ExportHandoverManifest(context.Context, *ExportHandoverManifestRequest) (*HandoverManifest, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExportHandoverManifest not implemented")
+}
+func (UnimplementedNodeServiceServer) PrepareHandover(context.Context, *PrepareHandoverRequest) (*PrepareHandoverResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PrepareHandover not implemented")
+}
+func (UnimplementedNodeServiceServer) ListHandoverBatches(context.Context, *ListHandoverBatchesRequest) (*ListHandoverBatchesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListHandoverBatches not implemented")
+}
+func (UnimplementedNodeServiceServer) GetHandoverBatch(context.Context, *GetHandoverBatchRequest) (*GetHandoverBatchResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetHandoverBatch not implemented")
+}
+func (UnimplementedNodeServiceServer) ConfirmHandoverItems(context.Context, *ConfirmHandoverItemsRequest) (*ConfirmHandoverItemsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConfirmHandoverItems not implemented")
 }
 func (UnimplementedNodeServiceServer) RemoveNodePanel(context.Context, *RemoveNodePanelRequest) (*RemoveNodePanelResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoveNodePanel not implemented")
@@ -2610,6 +2690,96 @@ func _NodeService_HandoverNodes_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(NodeServiceServer).HandoverNodes(ctx, req.(*HandoverNodesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeService_ExportHandoverManifest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExportHandoverManifestRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeServiceServer).ExportHandoverManifest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeService_ExportHandoverManifest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeServiceServer).ExportHandoverManifest(ctx, req.(*ExportHandoverManifestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeService_PrepareHandover_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PrepareHandoverRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeServiceServer).PrepareHandover(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeService_PrepareHandover_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeServiceServer).PrepareHandover(ctx, req.(*PrepareHandoverRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeService_ListHandoverBatches_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListHandoverBatchesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeServiceServer).ListHandoverBatches(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeService_ListHandoverBatches_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeServiceServer).ListHandoverBatches(ctx, req.(*ListHandoverBatchesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeService_GetHandoverBatch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetHandoverBatchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeServiceServer).GetHandoverBatch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeService_GetHandoverBatch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeServiceServer).GetHandoverBatch(ctx, req.(*GetHandoverBatchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _NodeService_ConfirmHandoverItems_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfirmHandoverItemsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeServiceServer).ConfirmHandoverItems(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeService_ConfirmHandoverItems_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeServiceServer).ConfirmHandoverItems(ctx, req.(*ConfirmHandoverItemsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3360,6 +3530,26 @@ var NodeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HandoverNodes",
 			Handler:    _NodeService_HandoverNodes_Handler,
+		},
+		{
+			MethodName: "ExportHandoverManifest",
+			Handler:    _NodeService_ExportHandoverManifest_Handler,
+		},
+		{
+			MethodName: "PrepareHandover",
+			Handler:    _NodeService_PrepareHandover_Handler,
+		},
+		{
+			MethodName: "ListHandoverBatches",
+			Handler:    _NodeService_ListHandoverBatches_Handler,
+		},
+		{
+			MethodName: "GetHandoverBatch",
+			Handler:    _NodeService_GetHandoverBatch_Handler,
+		},
+		{
+			MethodName: "ConfirmHandoverItems",
+			Handler:    _NodeService_ConfirmHandoverItems_Handler,
 		},
 		{
 			MethodName: "RemoveNodePanel",

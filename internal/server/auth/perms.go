@@ -256,7 +256,10 @@ var adminProcedures = map[string]bool{
 	"/nagi.v1.SettingsService/PromoteStandby": true,
 	// 节点信任的面板（地址、指纹）、移交节点、面板的 mesh（面板的地址和所有对端）。
 	"/nagi.v1.NodeService/ListNodePanels": true, "/nagi.v1.NodeService/HandoverNodes": true,
-	"/nagi.v1.NodeService/RemoveNodePanel": true, "/nagi.v1.NodeService/GetPanelMesh": true,
+	"/nagi.v1.NodeService/ExportHandoverManifest": true, "/nagi.v1.NodeService/PrepareHandover": true,
+	"/nagi.v1.NodeService/ListHandoverBatches": true, "/nagi.v1.NodeService/GetHandoverBatch": true,
+	"/nagi.v1.NodeService/ConfirmHandoverItems": true,
+	"/nagi.v1.NodeService/RemoveNodePanel":      true, "/nagi.v1.NodeService/GetPanelMesh": true,
 	// mesh 自动切路总开关：改变所有节点之间的线路，设置页的 mesh 标签也只给管理员。
 	"/nagi.v1.SettingsService/SetMeshAutoRoute": true,
 	// 面板的更新渠道：决定一键更新面板时会不会装上预发布版。

@@ -3,6 +3,8 @@ package projects
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"slices"
 
 	"github.com/SIPC/nagi/internal/pkg/spec"
@@ -111,7 +113,35 @@ func (s *Service) ConfirmPendingHA(ctx context.Context, projectID, name string, 
 		if len(c.Failover) > 0 || c.BackupNodeID != "" {
 			return invalid("容器 %s 已经设置了顶替或备份节点，请先放弃待确认的设置", name)
 		}
-		if f := p.GetFailover(); f != nil {
+		f := p.GetFailover()
+		backups := pendingBackups(p)
+		// Validate late dependencies before saving either part of the confirmation.
+		for _, id := range backups {
+			if id == c.NodeID || f != nil && isParticipant(f, id) {
+				return invalid("备份节点不能是容器所在的节点或顶替节点")
+			}
+			if _, err := s.Q.GetNode(ctx, id); err != nil {
+				return invalid("备份节点尚未登记或已被移除")
+			}
+		}
+		if batch, err := s.Q.HandoverProjectBatch(ctx, projectID); err == nil {
+			ids := slices.Clone(backups)
+			for _, part := range []*nagiv1.FailoverParticipant{f.GetA(), f.GetB(), f.GetWitness()} {
+				if part.GetNodeId() != "" {
+					ids = append(ids, part.GetNodeId())
+				}
+			}
+			ready, err := s.handoverDependenciesReady(ctx, batch, ids)
+			if err != nil {
+				return err
+			}
+			if !ready {
+				return invalid("备份、顶替或见证节点尚未获准、已隔离或身份不符")
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if f != nil {
 			if !s.failoverMatches(ctx, c.NodeID, f) {
 				return invalid("顶替设置里的节点和面板上登记的不一致，不能恢复，请放弃后重新设置")
 			}
@@ -124,17 +154,6 @@ func (s *Service) ConfirmPendingHA(ctx context.Context, projectID, name string, 
 			}
 			// 见证人还是拼回之前的旧面板：换成本面板（在锁外进行；节点下次上报时也会触发）。
 			defer s.adoptWitness(c, f)
-		}
-		// 备份节点可以和顶替一起恢复（不能是顶替的参与者）。
-		var backups []string
-		for _, id := range pendingBackups(p) {
-			if id == c.NodeID || p.GetFailover() != nil && isParticipant(p.GetFailover(), id) {
-				return invalid("备份节点不能是容器所在的节点或顶替节点")
-			}
-			if _, err := s.Q.GetNode(ctx, id); err != nil {
-				return invalid("备份节点已被移除，请放弃后重新设置")
-			}
-			backups = append(backups, id)
 		}
 		if len(backups) > 0 {
 			if err := s.Q.SetContainerBackupNode(ctx, store.SetContainerBackupNodeParams{BackupNodeID: store.JoinBackupNodes(backups), ProjectID: projectID, Name: name}); err != nil {

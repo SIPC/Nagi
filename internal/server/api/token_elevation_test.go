@@ -56,6 +56,8 @@ var tokenElevationRules = map[string]string{
 	// 备用面板、移交节点、成员：令牌一律不行。
 	nagiv1connect.SettingsServiceCreateStandbyCodeProcedure: "",
 	nagiv1connect.NodeServiceHandoverNodesProcedure:         "",
+	nagiv1connect.NodeServicePrepareHandoverProcedure:       "",
+	nagiv1connect.NodeServiceConfirmHandoverItemsProcedure:  "",
 	nagiv1connect.SettingsServicePromoteStandbyProcedure:    "",
 	nagiv1connect.SettingsServiceCreateUserProcedure:        "",
 	nagiv1connect.SettingsServiceUpdateUserProcedure:        "",

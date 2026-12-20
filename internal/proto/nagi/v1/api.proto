@@ -278,6 +278,11 @@ service NodeService {
   // 移交（见 docs/control-plane.md）：用另一个面板的接入码，让这些节点加入那个面板，随后把本面板从节点上移除，
   // 忘记这些节点和它们上面的项目。按整个项目：项目相关的节点（容器所在、顶替、备份、见证）必须都在里面。
   rpc HandoverNodes(HandoverNodesRequest) returns (HandoverNodesResponse);
+  rpc ExportHandoverManifest(ExportHandoverManifestRequest) returns (HandoverManifest);
+  rpc PrepareHandover(PrepareHandoverRequest) returns (PrepareHandoverResponse);
+  rpc ListHandoverBatches(ListHandoverBatchesRequest) returns (ListHandoverBatchesResponse);
+  rpc GetHandoverBatch(GetHandoverBatchRequest) returns (GetHandoverBatchResponse);
+  rpc ConfirmHandoverItems(ConfirmHandoverItemsRequest) returns (ConfirmHandoverItemsResponse);
   // 从节点的信任列表移除一个面板。移除的是本面板时，本面板同时忘记这个节点。
   rpc RemoveNodePanel(RemoveNodePanelRequest) returns (RemoveNodePanelResponse);
   // 节点上保存的副本（作为备份节点或热备）。in_use 为 false 的是已经没有容器使用的副本，可以删除。
@@ -555,6 +560,122 @@ message HandoverResult {
   string node_id = 1;
   // 为空表示成功。
   string error = 2;
+}
+
+message ExportHandoverManifestRequest {
+  repeated string node_ids = 1;
+}
+
+// A manifest is supplied by an elevated destination administrator who has
+// verified which panel exported it. Enrolling nodes cannot supply one.
+message HandoverManifest {
+  uint32 version = 1;
+  string source_panel = 2;
+  google.protobuf.Timestamp captured_at = 3;
+  repeated HandoverManifestNode nodes = 4;
+  repeated HandoverItem items = 5;
+}
+
+message HandoverManifestNode {
+  string id = 1;
+  bytes mesh_key = 2;
+  string name = 3;
+  bool isolated = 4;
+}
+
+message PrepareHandoverRequest {
+  HandoverManifest manifest = 1 [debug_redact = true];
+  // Historical records only: do not issue an invite or arm activation.
+  bool review_only = 2;
+  // For historical transfers with no manifest, record only that evidence is unknown.
+  repeated string legacy_node_ids = 3 [debug_redact = true];
+}
+
+message PrepareHandoverResponse {
+  string batch_id = 1;
+  string invite = 2 [debug_redact = true];
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message ListHandoverBatchesRequest {}
+
+message ListHandoverBatchesResponse {
+  // List responses omit items. Read a batch for its current diff.
+  repeated HandoverBatch batches = 1;
+}
+
+message GetHandoverBatchRequest {
+  string batch_id = 1;
+}
+
+message GetHandoverBatchResponse {
+  HandoverBatch batch = 1;
+}
+
+message HandoverBatch {
+  string id = 1;
+  string source_panel = 2;
+  google.protobuf.Timestamp created_at = 3;
+  repeated HandoverItem items = 4;
+  bool review_only = 5;
+}
+
+message HandoverValue {
+  // Text is a display summary, never a credential or a confirmation payload.
+  string summary = 1;
+  Egress egress = 2;
+  optional bool isolated = 3;
+}
+
+message HandoverItem {
+  string id = 1;
+  // Opaque row version. Send it back unchanged to confirm this diff.
+  string revision = 2;
+  // node, project, container, egress, project_link, route, backup, failover,
+  // witness, alert_policy, node_settings or project_settings.
+  string kind = 3;
+  // waiting, pending, saved, applied, verified, failed, unknown, conflict or manual.
+  string status = 4;
+  // confirm (bulk-eligible), open (review at the owning resource), or empty.
+  string action = 5;
+  string node_id = 6;
+  string project_id = 7;
+  string container = 8;
+  HandoverValue source = 9;
+  HandoverValue target = 10;
+  HandoverValue effective = 11;
+  string reason = 12;
+  string label = 13;
+  string other_project_id = 14;
+  string route_name = 15;
+  repeated string dependency_node_ids = 16;
+  Exposure route = 17;
+  AlertOverride alert_override = 18;
+  AlertPolicy alert_policy = 19;
+  ProjectSettings project_settings = 20;
+  FailoverConfig failover = 21;
+}
+
+message HandoverItemRef {
+  string item_id = 1;
+  string revision = 2;
+}
+
+message ConfirmHandoverItemsRequest {
+  string batch_id = 1;
+  repeated HandoverItemRef items = 2;
+}
+
+message HandoverItemResult {
+  string item_id = 1;
+  // confirmed, unchanged, stale, blocked or failed.
+  string outcome = 2;
+  string error = 3;
+}
+
+message ConfirmHandoverItemsResponse {
+  repeated HandoverItemResult results = 1;
+  HandoverBatch batch = 2;
 }
 
 message RemoveNodePanelRequest {
