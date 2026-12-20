@@ -345,6 +345,7 @@ func Run(ctx context.Context, cfg Config) (runErr error) {
 	defer func() { stopCopies(); <-copiesDone }()
 	go a.intranet.run(ctx)
 	go a.egress.run(ctx)
+	go a.watchPublicIPs(ctx)
 	// 任何容器（包括不是 Nagi 管理的）接入网络时都重新生成出站规则：拦截模式的网桥上，地址不在规则里的连接会被丢弃，
 	// 同一个网桥上新启动的其他容器不能等 30 秒的定时同步（见 docs/agent.md#出站限制）。
 	go dc.WatchNetworkConnects(ctx, func() {
@@ -478,9 +479,10 @@ type agent struct {
 	panelReached     chan struct{}
 	panelReachedOnce sync.Once
 
-	mu     sync.Mutex
-	subs   []chan struct{}
-	panels map[string]nagiv1.PanelServiceClient // 面板指纹 → 当前连接，用于请面板代发告警
+	mu        sync.Mutex
+	subs      []chan struct{}
+	panels    map[string]nagiv1.PanelServiceClient // 面板指纹 → 当前连接，用于请面板代发告警
+	publicIPs []string                             // 外部服务最近看到的公网出口（由 mu 保护）
 	// facts 是状态类告警的事实（见 alert_probes.go）。
 	facts alertFacts
 	// watch 记着各面板最近一次成功上报，判断面板不可达（见 panelwatch.go）。
@@ -920,6 +922,9 @@ func (a *agent) liveInfo() *nagiv1.NodeInfo {
 	info.ShellUser = info.ShellUserError == ""
 	// 证书签好、开关切换、地址变了都会变。a.info 算出来时 a.direct 还没有创建。
 	info.DirectDownload = a.direct.status(a.proxy)
+	a.mu.Lock()
+	info.PublicEgressIps = a.publicIPs
+	a.mu.Unlock()
 	return info
 }
 
