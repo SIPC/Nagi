@@ -578,7 +578,7 @@ export function NodesPage({
               </Button>
             )}
             {isAdmin && (
-              <ButtonLink to="/nodes/handover" variant="outline" readOnlyOk>{t.handover.title}</ButtonLink>
+              <ButtonLink to="/nodes/handover" search={{ batch: undefined }} variant="outline" readOnlyOk>{t.handover.title}</ButtonLink>
             )}
             {isAdmin && (
               <Button onClick={() => setDialog("add")}>
