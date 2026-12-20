@@ -128,23 +128,73 @@ func Init(ctx context.Context, q *store.Queries, fingerprint string) error {
 	return q.SetSetting(ctx, store.SetSettingParams{Key: SettingPrimary, Value: fingerprint})
 }
 
-// Cluster 返回告诉节点的主备信息：任期、主面板，以及主面板和所有备用面板的地址和公钥指纹。
-// primaryAddress 是主面板的地址（host:port）。
-func Cluster(ctx context.Context, q *store.Queries, primaryAddress string) *nagiv1.PanelCluster {
-	term, primary := Term(ctx, q)
-	if primary == "" {
-		return nil
+// Cluster 返回只读快照。刷新失败时不下发过期的成员列表，下一次上报在后台重试。
+func (p *Primary) Cluster() *nagiv1.PanelCluster {
+	c := p.cluster.Load()
+	if c == nil && p.clusterMu.TryLock() {
+		go func() {
+			defer p.clusterMu.Unlock()
+			if p.cluster.Load() == nil {
+				p.loadCluster()
+			}
+		}()
 	}
-	c := &nagiv1.PanelCluster{Term: term, Primary: primary, Removed: Removed(ctx, q),
-		Panels: []*nagiv1.ClusterPanel{{Address: primaryAddress, Fingerprint: primary}}}
+	return c
+}
+
+// RefreshCluster 在主面板启动、任期、地址或成员改变时调用。串行加载，防止旧查询覆盖新配置。
+func (p *Primary) RefreshCluster() {
+	p.clusterMu.Lock()
+	defer p.clusterMu.Unlock()
+	p.cluster.Store(nil)
+	p.loadCluster()
+}
+
+func (p *Primary) loadCluster() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, err := readCluster(ctx, p.Q)
+	if err != nil {
+		p.Log.Warn("刷新主备面板信息失败", "err", err)
+		return
+	}
+	p.cluster.Store(c)
+}
+
+func readCluster(ctx context.Context, q *store.Queries) (*nagiv1.PanelCluster, error) {
+	addr, err := q.GetSetting(ctx, SettingPrimaryAddress)
+	if err != nil {
+		return nil, err
+	}
+	primary, err := q.GetSetting(ctx, SettingPrimary)
+	if err != nil {
+		return nil, err
+	}
+	v, err := q.GetSetting(ctx, SettingTerm)
+	if err != nil {
+		return nil, err
+	}
+	term, err := strconv.ParseUint(v, 10, 64)
+	if err != nil {
+		return nil, err
+	}
+	c := &nagiv1.PanelCluster{Term: term, Primary: primary,
+		Panels: []*nagiv1.ClusterPanel{{Address: addr, Fingerprint: primary}}}
+	if v, err := q.GetSetting(ctx, SettingRemoved); err == nil {
+		if err := json.Unmarshal([]byte(v), &c.Removed); err != nil {
+			return nil, err
+		}
+	} else if err != sql.ErrNoRows {
+		return nil, err
+	}
 	rows, err := q.ListStandbyPanels(ctx)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	for _, r := range rows {
 		c.Panels = append(c.Panels, &nagiv1.ClusterPanel{Address: r.Address, Fingerprint: r.ServerFp})
 	}
-	return c
+	return c, nil
 }
 
 // Promote 把备用面板提升为主面板（见 docs/standby.md#提升）：任期加一（也比核实过的别的面板的任期大）、

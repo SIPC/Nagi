@@ -129,7 +129,7 @@ type Registry struct {
 	// OnReport 在节点上报后调用（不阻塞上报）：面板据此给缓存过时的容器补推配置。
 	OnReport func(c *Conn, req *nagiv1.ReportRequest)
 	// Cluster 返回主备面板的信息，随上报的回复告诉节点（见 docs/standby.md）。
-	Cluster func(ctx context.Context) *nagiv1.PanelCluster
+	Cluster func() *nagiv1.PanelCluster
 	// Self 是本面板的公钥指纹。
 	Self string
 	// ReadOnly：本面板是备用面板，不给节点下发任何东西（告警配置、面板域名），只查询。
@@ -190,12 +190,13 @@ type nodeState struct {
 	reportAt     time.Time
 	dropped      int
 	droppedLog   time.Time
-	// seen、seenInfo、seenAt：上次写进数据库的节点信息（SHA-256）和时间（见 touch）。
-	seen     bool
+	// 同一节点的新旧连接共用一个写入者，数据库忙时只保留最新一份。
+	seenMu   sync.Mutex
 	seenInfo [sha256.Size]byte
 	seenAt   time.Time
-	// address：上次存进数据库的来源地址（见 noteAddress）。
-	address string
+	address  string
+	seenNext *seenUpdate
+	seenDone chan struct{}
 	// 同一个节点同时只跑一个 OnReport，跑的时候来的上报只留最新的一份和它所在的连接（见 runOnReport）。
 	syncing  bool
 	syncConn *Conn
@@ -609,7 +610,7 @@ func (r *Registry) Handle(ctx context.Context, conn *tls.Conn) {
 
 	// 被替换的旧连接不写：它的节点信息是旧的，最后在线时间由新连接记。
 	if ctx.Err() == nil && r.current(c) {
-		r.touch(context.Background(), c, c.LastReport(), true)
+		r.touch(c, c.LastReport(), true)
 		r.nodeDropped(nodeID, time.Now())
 	}
 	r.log.Info("节点已断开", "node", nodeID)
@@ -648,66 +649,93 @@ const (
 	closeTouchInterval = 5 * time.Second
 )
 
-// touch 更新节点的最后在线时间和节点信息。节点信息没变、离上次写库不到 touchInterval 时不写；
-// closing（连接断开）时间隔改成 closeTouchInterval，这条连接上没有上报过就不写（没有新的内容，写了会清掉库里的节点信息）。
-// 去重按节点记，不随连接重置。
-func (r *Registry) touch(ctx context.Context, c *Conn, report *nagiv1.ReportRequest, closing bool) {
-	if closing && report == nil {
+// SettingNodeAddressPrefix 是节点最后一次的来源地址在 settings 表里的键前缀（node_address:<节点 ID>）。
+const SettingNodeAddressPrefix = "node_address:"
+
+type seenUpdate struct {
+	at      time.Time
+	info    []byte
+	address string
+	closing bool
+}
+
+// touch 只排队，不在 Report 里等 panel.db。没上报过就断开的连接不能清掉已有信息。
+func (r *Registry) touch(c *Conn, report *nagiv1.ReportRequest, closing bool) {
+	if report == nil {
 		return
 	}
-	var info []byte
-	if report != nil && report.Node != nil {
-		info, _ = proto.MarshalOptions{Deterministic: true}.Marshal(report.Node)
+	u := &seenUpdate{at: time.Now(), closing: closing}
+	if report.Node != nil {
+		u.info, _ = proto.MarshalOptions{Deterministic: true}.Marshal(report.Node)
 	}
-	sum := sha256.Sum256(info)
-	gap := touchInterval
-	if closing {
-		gap = closeTouchInterval
+	if ip, ok := c.Source(); ok && !r.ReadOnly {
+		u.address = ip.String()
 	}
-	now := time.Now()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.conns[c.NodeID] != c {
+		return
+	}
 	st := r.state(c.NodeID)
-	st.mu.Lock()
-	if st.seen && sum == st.seenInfo && now.Sub(st.seenAt) < gap {
-		st.mu.Unlock()
-		return
-	}
-	st.seen, st.seenInfo, st.seenAt = true, sum, now
-	st.mu.Unlock()
-	if err := r.q.UpdateNodeSeen(ctx, store.UpdateNodeSeenParams{
-		LastSeen: now.Unix(), Info: info, ID: c.NodeID,
-	}); err != nil {
-		r.log.Warn("更新节点状态失败", "node", c.NodeID, "err", err)
-		st.mu.Lock()
-		st.seen = false // 下次再写
-		st.mu.Unlock()
+	st.seenMu.Lock()
+	defer st.seenMu.Unlock()
+	st.seenNext = u
+	if st.seenDone == nil {
+		st.seenDone = make(chan struct{})
+		go r.saveSeen(c.NodeID, st)
 	}
 }
 
-// SettingNodeAddressPrefix 是节点最后一次的来源地址在 settings 表里的键前缀（node_address:<节点 ID>）。
-// 节点离线后列表照样显示它的 IP；面板重启后还在，随备用面板同步。存在 settings 表里，不改表结构，
-// 回退到旧版本时旧面板不认识这些键，照常运行。
-const SettingNodeAddressPrefix = "node_address:"
+func (st *nodeState) waitSeen() {
+	st.seenMu.Lock()
+	done := st.seenDone
+	st.seenMu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
 
-// noteAddress 在节点上报时记下它这条连接的来源地址，变了才写库。本机连来的（面板自带的节点）不记。
-func (r *Registry) noteAddress(ctx context.Context, c *Conn) {
-	ip, ok := c.Source()
-	if !ok || r.ReadOnly {
-		return
-	}
-	addr := ip.String()
-	st := r.state(c.NodeID)
-	st.mu.Lock()
-	same := st.address == addr
-	st.address = addr
-	st.mu.Unlock()
-	if same {
-		return
-	}
-	if err := r.q.SetSetting(ctx, store.SetSettingParams{Key: SettingNodeAddressPrefix + c.NodeID, Value: addr}); err != nil {
-		r.log.Warn("保存节点地址失败", "node", c.NodeID, "err", err)
-		st.mu.Lock()
-		st.address = "" // 下次再写
-		st.mu.Unlock()
+func (r *Registry) saveSeen(id string, st *nodeState) {
+	for {
+		st.seenMu.Lock()
+		u := st.seenNext
+		st.seenNext = nil
+		if u == nil {
+			close(st.seenDone)
+			st.seenDone = nil
+			st.seenMu.Unlock()
+			return
+		}
+		st.seenMu.Unlock()
+
+		// 只有写入者访问去重记录。按收到上报的时间记，不能把排队时间算成在线时间。
+		gap := touchInterval
+		if u.closing {
+			gap = closeTouchInterval
+		}
+		sum := sha256.Sum256(u.info)
+		changed := false
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		if sum != st.seenInfo || u.at.Sub(st.seenAt) >= gap {
+			if err := r.q.UpdateNodeSeen(ctx, store.UpdateNodeSeenParams{LastSeen: u.at.Unix(), Info: u.info, ID: id}); err != nil {
+				r.log.Warn("更新节点状态失败", "node", id, "err", err)
+			} else {
+				st.seenInfo, st.seenAt = sum, u.at
+				changed = true
+			}
+		}
+		if u.address != "" && u.address != st.address {
+			if err := r.q.SetSetting(ctx, store.SetSettingParams{Key: SettingNodeAddressPrefix + id, Value: u.address}); err != nil {
+				r.log.Warn("保存节点地址失败", "node", id, "err", err)
+			} else {
+				st.address = u.address
+				changed = true
+			}
+		}
+		cancel()
+		if changed {
+			r.Changes.Bump() // 断开时订阅者可能已读到旧的离线信息。
+		}
 	}
 }
 
@@ -848,8 +876,7 @@ func (p *panelService) Report(ctx context.Context, req *nagiv1.ReportRequest) (*
 		go p.r.pushMesh(context.Background())
 	}
 
-	p.r.touch(ctx, p.conn, req, false)
-	p.r.noteAddress(ctx, p.conn)
+	p.r.touch(p.conn, req, false)
 	p.r.Changes.Bump()
 	if t := req.GetNodeTime(); t != nil && !pending {
 		go p.r.checkClock(context.WithoutCancel(ctx), p.conn, t.AsTime(), time.Now())
@@ -874,7 +901,7 @@ func (p *panelService) Report(ctx context.Context, req *nagiv1.ReportRequest) (*
 		resp.AlertHandling = p.r.reportAlerts(p.conn.NodeID, req.Alerts)
 	}
 	if p.r.Cluster != nil {
-		resp.Cluster = p.r.Cluster(ctx)
+		resp.Cluster = p.r.Cluster()
 	}
 	return resp, nil
 }
