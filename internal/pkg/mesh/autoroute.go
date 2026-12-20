@@ -77,18 +77,22 @@ func (m *Mesh) setAutoRoute(on bool, a *autoRoute) {
 	if !on {
 		m.autoStop()
 		m.autoStop = nil
-		m.mu.Unlock()
 		b.mu.Lock()
 		b.autoRoute = false
+		b.caps &^= capPanelAutoRoute
 		for _, p := range b.peers {
 			p.perfVia = Key{}
 		}
 		b.mu.Unlock()
+		m.mu.Unlock()
+		b.announce()
 		m.log.Info("mesh 自动切路已关闭，全部恢复直连")
 		return
 	}
 	if a == nil {
 		a = &autoRoute{gap: autoGap, busy: autoBusy, health: autoHealth}
+	}
+	if a.observe == nil {
 		a.observe = func(ctx context.Context, peer Key, relays []Key) PathAdvice {
 			samples, err := m.ObservePaths(ctx, peer, relays)
 			if err != nil {
@@ -100,18 +104,29 @@ func (m *Mesh) setAutoRoute(on bool, a *autoRoute) {
 	a.m, a.state, a.bytes, a.heavy = m, map[Key]*routeState{}, map[Key][2]uint64{}, map[Key]bool{}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.autoStop = cancel
-	m.mu.Unlock()
 	b.mu.Lock()
 	b.autoRoute = true
+	b.caps |= capPanelAutoRoute
 	b.mu.Unlock()
+	m.mu.Unlock()
+	b.announce()
 	m.log.Info("mesh 自动切路已打开")
 	go a.run(ctx)
+}
+
+// perfEligible 在 b.mu 下判断对端是否参与性能选路。节点之间保留旧规则；面板和节点必须两端都支持并开启，
+// 主备面板之间仍只用其原有的直连和专用链路。中转节点不需要理解此能力位。
+func (b *Bind) perfEligible(p *peerState, now time.Time) bool {
+	if p.noAutoRoute || b.relay && p.isPanel {
+		return false
+	}
+	return !(b.relay || p.isPanel) || p.has(capPanelAutoRoute, now)
 }
 
 // perfHop 返回发给 p 的包现在要经过的性能中转，不用时为 nil。调用时持有 b.mu。
 // 总开关关了、中转退出中转池或撤权、到中转的直连断了，都在下一个包回到直连，不等控制器。
 func (b *Bind) perfHop(p *peerState, now time.Time) *peerState {
-	if !b.autoRoute || p.perfVia == (Key{}) {
+	if !b.autoRoute || p.perfVia == (Key{}) || !b.perfEligible(p, now) {
 		return nil
 	}
 	rp := b.peers[p.perfVia]
@@ -192,7 +207,7 @@ func (a *autoRoute) stateFor(k Key) *routeState {
 	return st
 }
 
-// pick 挑下一个要观察的对端和最多两个候选中转，轮流挑。对端要直连可用、不是面板，
+// pick 挑下一个要观察的对端和最多两个候选中转，轮流挑。对端要直连可用并参与性能选路，
 // 并且上次挑选以来有业务流量（正在用中转的照样观察，才能回到直连）；中转要在中转池里、和这一端直连、没有被暂停使用。
 // 正在用的中转排第一，其余按到它的直连延迟。
 func (a *autoRoute) pick(now time.Time) (Key, []Key, bool) {
@@ -213,19 +228,13 @@ func (a *autoRoute) pick(now time.Time) (Key, []Key, bool) {
 	b := a.m.bind
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	panels := map[Key]bool{}
-	for _, p := range b.peers {
-		for _, r := range p.relays {
-			panels[r] = true
-		}
-	}
 	type option struct {
 		peer   Key
 		relays []Key
 	}
 	var options []option
 	for k, p := range b.peers {
-		if panels[k] || !p.directAlive(now) || (!busy[k] && p.perfVia == (Key{})) {
+		if !b.perfEligible(p, now) || !p.directAlive(now) || (!busy[k] && p.perfVia == (Key{})) {
 			continue
 		}
 		st := a.stateFor(k)
@@ -270,6 +279,10 @@ func (a *autoRoute) apply(peer Key, adv PathAdvice, now time.Time) {
 	defer b.mu.Unlock()
 	p := b.peers[peer]
 	if p == nil {
+		delete(a.state, peer)
+		return
+	}
+	if !b.perfEligible(p, now) {
 		delete(a.state, peer)
 		return
 	}
