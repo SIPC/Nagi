@@ -19,6 +19,31 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+func TestOfflineRecoveryDuringClusterRefresh(t *testing.T) {
+	ctx := t.Context()
+	p, _ := reportPanel(t)
+	logs, err := logstore.Open(ctx, filepath.Join(t.TempDir(), "logs.db"), 16<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+	p.r.AlertLogs = logs
+	p.r.AlertTerm.Store(7)
+	p.r.Cluster = func() *nagiv1.PanelCluster { return &nagiv1.PanelCluster{Term: 7} }
+	if _, err := p.r.trackPanelAlert(ctx, &nagiv1.Alert{Key: "offline:n", Status: "firing"}); err != nil {
+		t.Fatal(err)
+	}
+	p.r.Cluster = func() *nagiv1.PanelCluster { return nil }
+	p.r.AlertTerm.Store(8)
+	if _, err := p.r.trackPanelAlert(ctx, &nagiv1.Alert{Key: "offline:n", Status: "resolved"}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := p.r.loadAlertLedger(ctx, "")
+	if err != nil || l.Term != 8 || len(l.Current) != 0 || len(l.History) != 1 || l.History[0].Alert.Status != "resolved" {
+		t.Fatalf("刷新期间恢复未落账：%+v，%v", l, err)
+	}
+}
+
 func TestReportedAlertsPersistHandlingAndRecoveryOutsideBusinessDB(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()

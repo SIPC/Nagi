@@ -128,14 +128,17 @@ func (s *settingsService) UpdateSettings(ctx context.Context, req *connect.Reque
 	if net.ParseIP(addr) == nil && !hostnameRe.MatchString(addr) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("对外地址须为 IP 地址或域名，不含端口"))
 	}
+	s.addressMu.Lock()
+	defer s.addressMu.Unlock()
 	old := s.Panel.PublicAddress(ctx)
 	if addr != old {
 		s.noticeBefore(ctx, "security:panel-address", i18n.Errorf("账号 %s 修改了面板对外地址：%s → %s", auth.CurrentUser(ctx).Name, old, addr).Error())
 	}
+	hostPort := net.JoinHostPort(addr, strconv.Itoa(s.Panel.Port))
 	settings := []store.SetSettingParams{{Key: SettingPublicAddress, Value: addr}}
 	if s.Panel.Primary != nil {
 		// 备用面板和节点必须同时看到新地址。
-		settings = append(settings, store.SetSettingParams{Key: standby.SettingPrimaryAddress, Value: net.JoinHostPort(addr, strconv.Itoa(s.Panel.Port))})
+		settings = append(settings, store.SetSettingParams{Key: standby.SettingPrimaryAddress, Value: hostPort})
 	}
 	if err := s.Q.SetSettings(ctx, settings...); err != nil {
 		return nil, err
@@ -144,7 +147,7 @@ func (s *settingsService) UpdateSettings(ctx context.Context, req *connect.Reque
 		if s.Panel.Primary != nil {
 			s.Panel.Primary.RefreshCluster()
 		}
-		s.Nodes.PushAddress(s.Panel.PublicHostPort(ctx), s.Panel.Fingerprint)
+		s.Nodes.PushAddress(hostPort, s.Panel.Fingerprint)
 		s.Log.Info("面板对外地址已更新，已通知在线节点", "address", addr)
 	}
 	return connect.NewResponse(&nagiv1.UpdateSettingsResponse{Settings: s.Panel.settings(ctx)}), nil
