@@ -21,11 +21,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/SIPC/nagi/internal/pkg/db"
 	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/tlsutil"
+	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/server/auth"
 	"github.com/SIPC/nagi/internal/server/store"
 )
@@ -81,8 +83,10 @@ type Primary struct {
 	CA      *tlsutil.CA
 	Log     *slog.Logger
 
-	mu     sync.Mutex
-	status map[string]*Status // 备用面板 ID → 连接状态（只在内存里：写进数据库会触发下一次同步）
+	mu        sync.Mutex
+	status    map[string]*Status // 备用面板 ID → 连接状态（只在内存里：写进数据库会触发下一次同步）
+	clusterMu sync.Mutex
+	cluster   atomic.Pointer[nagiv1.PanelCluster]
 }
 
 // Status 是一个备用面板的同步状态。
@@ -157,6 +161,7 @@ func (p *Primary) HandlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	p.RefreshCluster()
 	if err := AddMember(ctx, p.Q, req.ServerFP); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

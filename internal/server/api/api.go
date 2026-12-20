@@ -657,9 +657,6 @@ func (s *nodeService) forgetNode(ctx context.Context, id string) error {
 	if err := s.Q.DeleteSetting(ctx, nodeChannelPrefix+id); err != nil {
 		return err
 	}
-	if err := s.Q.DeleteSetting(ctx, nodes.SettingNodeAddressPrefix+id); err != nil {
-		return err
-	}
 	s.Projects.ForgetEntryNode(ctx, id)
 	s.Nodes.Disconnect(id)
 	s.Nodes.Forget(id) // 还没恢复的告警不再出现在「需要处理」里
@@ -669,6 +666,9 @@ func (s *nodeService) forgetNode(ctx context.Context, id string) error {
 	}
 	if err := s.Nodes.ForgetNodeAlertRules(ctx, id); err != nil {
 		s.Log.Warn("删除节点的告警规则失败", "node", id, "err", err)
+	}
+	if err := s.Q.DeleteSetting(ctx, nodes.SettingNodeAddressPrefix+id); err != nil {
+		return err
 	}
 	s.Log.Info("节点已移除", "node", id)
 	return nil
