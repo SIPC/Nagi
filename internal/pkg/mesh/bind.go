@@ -95,6 +95,8 @@ type peerState struct {
 	rtt         time.Duration
 	relays      []Key // 可以代为中转的面板
 	nodeRelays  []Key // 可以代为中转的节点，先于面板用
+	isPanel     bool
+	noAutoRoute bool
 	// activeRelay 只保留实际发送过、且有独立显式许可的一个中转，不因候选排名刷新而删掉。
 	activeRelay      Key
 	nodeRelayEnabled *bool
@@ -125,7 +127,7 @@ type peerState struct {
 
 // poolRelay：这个成员可以承担性能中转：在中转池里，而且有显式的中转许可。
 func (p *peerState) poolRelay() bool {
-	return p != nil && p.relayPool && p.nodeRelayEnabled != nil && *p.nodeRelayEnabled
+	return p != nil && !p.isPanel && p.relayPool && p.nodeRelayEnabled != nil && *p.nodeRelayEnabled
 }
 
 func (p *peerState) has(c byte, now time.Time) bool {
@@ -875,6 +877,9 @@ func (b *Bind) handleControl(c *net.UDPConn, local int, from netip.AddrPort, pkt
 		}
 		newQUIC := m.caps&capQUIC != 0 && !p.has(capQUIC, now)
 		p.caps, p.capsAt = m.caps, now
+		if !b.perfEligible(p, now) {
+			p.perfVia = Key{}
+		}
 		switch m.lossPPM {
 		case lossUnknown:
 		case lossUseless:
@@ -987,6 +992,7 @@ func (b *Bind) setPeers(peers []Peer) {
 			p.candidates = p.candidates[:maxCandidates]
 		}
 		p.relays = pe.Relays
+		p.isPanel, p.noAutoRoute = pe.IsPanel, pe.NoAutoRoute
 		p.nodeRelayEnabled = nil
 		if pe.NodeRelayEnabled != nil {
 			enabled := *pe.NodeRelayEnabled
@@ -1021,7 +1027,7 @@ func (b *Bind) setPeers(peers []Peer) {
 		if !b.peers[p.quicVia].poolRelay() {
 			p.quicVia = Key{} // 撤权或退出中转池优先于实验路径，恢复默认直连；不迁移旧协议连接。
 		}
-		if !b.peers[p.perfVia].poolRelay() {
+		if p.perfVia != (Key{}) && (!b.perfEligible(p, time.Now()) || !b.peers[p.perfVia].poolRelay()) {
 			p.perfVia = Key{} // 同上：退出中转池、撤权或移除时自动切路的路线立即回到直连。
 		}
 		p.nodeRelays = slices.DeleteFunc(p.nodeRelays, func(k Key) bool {
@@ -1089,6 +1095,9 @@ func (b *Bind) maintain(now time.Time) {
 			}
 		}
 		if p.directAlive(now) {
+			if p.perfVia != (Key{}) && !b.perfEligible(p, now) {
+				p.perfVia = Key{}
+			}
 			c := b.sock(p.directConn)
 			if now.Sub(p.lastPing[pingKey{p.directConn, p.direct}]) >= pingDirect {
 				sends = append(sends, out{c, b.newPing(p, p.directConn, p.direct, now), p.direct})

@@ -10,12 +10,43 @@ import (
 
 	"github.com/SIPC/nagi/internal/pkg/mesh"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"github.com/SIPC/nagi/internal/server/store"
 )
 
 func randKey() mesh.Key {
 	var k mesh.Key
 	_, _ = rand.Read(k[:])
 	return k
+}
+
+func TestPanelMeshAutoRouteSetting(t *testing.T) {
+	r, q := newTestRegistry(t)
+	ctx := t.Context()
+	if err := q.SetSetting(ctx, store.SetSettingParams{Key: SettingMeshAutoRoute, Value: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := mesh.New(mesh.Config{PrivateKey: randKey(), Relay: true, NoQUIC: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	r.SetMesh(m, "panel")
+	if !m.AutoRoute() || !r.meshConfig(nil).GetAutoRoute() {
+		t.Fatal("the persisted setting must apply to the panel as well as the agents")
+	}
+	if err := r.SetAutoRoute(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if m.AutoRoute() || r.meshConfig(nil).GetAutoRoute() {
+		t.Fatal("switching off must disable the panel and stop opting agents in")
+	}
+	if err := q.SetSetting(ctx, store.SetSettingParams{Key: SettingMeshAutoRoute, Value: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	r.ReloadIsolation(ctx)
+	if !m.AutoRoute() {
+		t.Fatal("standby snapshot reload did not update the panel mesh")
+	}
 }
 
 // 节点自己报的地址里，本机、组播、广播等不转给别的节点；面板看到的地址照常转。
