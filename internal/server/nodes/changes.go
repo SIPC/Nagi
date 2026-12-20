@@ -95,9 +95,14 @@ func (r *Registry) Forget(nodeID string) {
 	r.alerts.mu.Lock()
 	delete(r.alerts.list, nodeID)
 	r.stateMu.Lock()
+	st := r.states[nodeID]
 	delete(r.states, nodeID)
 	r.stateMu.Unlock()
 	r.alerts.mu.Unlock()
+	// Disconnect 已阻止新的上报入队。等最后一笔写完再由调用方删除来源地址。
+	if st != nil {
+		st.waitSeen()
+	}
 	r.pskMu.Lock()
 	delete(r.psk.supported, nodeID)
 	r.pskMu.Unlock()

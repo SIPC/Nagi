@@ -132,13 +132,17 @@ func (s *settingsService) UpdateSettings(ctx context.Context, req *connect.Reque
 	if addr != old {
 		s.noticeBefore(ctx, "security:panel-address", i18n.Errorf("账号 %s 修改了面板对外地址：%s → %s", auth.CurrentUser(ctx).Name, old, addr).Error())
 	}
-	if err := s.Q.SetSetting(ctx, store.SetSettingParams{Key: SettingPublicAddress, Value: addr}); err != nil {
+	settings := []store.SetSettingParams{{Key: SettingPublicAddress, Value: addr}}
+	if s.Panel.Primary != nil {
+		// 备用面板和节点必须同时看到新地址。
+		settings = append(settings, store.SetSettingParams{Key: standby.SettingPrimaryAddress, Value: net.JoinHostPort(addr, strconv.Itoa(s.Panel.Port))})
+	}
+	if err := s.Q.SetSettings(ctx, settings...); err != nil {
 		return nil, err
 	}
 	if addr != old {
 		if s.Panel.Primary != nil {
-			// 备用面板同步到这个设置后改连新地址。
-			_ = s.Q.SetSetting(ctx, store.SetSettingParams{Key: standby.SettingPrimaryAddress, Value: s.Panel.PublicHostPort(ctx)})
+			s.Panel.Primary.RefreshCluster()
 		}
 		s.Nodes.PushAddress(s.Panel.PublicHostPort(ctx), s.Panel.Fingerprint)
 		s.Log.Info("面板对外地址已更新，已通知在线节点", "address", addr)
@@ -390,6 +394,7 @@ func (s *settingsService) RemoveStandby(ctx context.Context, req *connect.Reques
 			return nil, err
 		}
 	}
+	defer s.Panel.Primary.RefreshCluster()
 	n, err := s.Q.DeleteStandbyPanel(ctx, req.Msg.GetId())
 	if err != nil {
 		return nil, err
