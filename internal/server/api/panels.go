@@ -169,6 +169,11 @@ func (s *nodeService) HandoverNodes(ctx context.Context, req *connect.Request[na
 	if err != nil {
 		return nil, err
 	}
+	for _, id := range moving {
+		if err := s.Projects.PrepareHandover(ctx, id); err != nil {
+			return nil, toConnect(err)
+		}
+	}
 	ctx = context.WithoutCancel(ctx)
 	out := &nagiv1.HandoverNodesResponse{}
 	failed := 0

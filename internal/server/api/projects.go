@@ -154,6 +154,11 @@ func (s *projectService) GetProject(ctx context.Context, req *connect.Request[na
 	if err != nil {
 		return nil, toConnect(err)
 	}
+	if auth.CurrentUser(ctx).Can(auth.PermBackup) && slices.ContainsFunc(p.GetProject().GetContainers(), func(c *nagiv1.Container) bool { return c.GetPendingHa() != nil }) {
+		if x, err := s.loadAccess(ctx, auth.CurrentUser(ctx)); err == nil {
+			s.Projects.FillPendingReplicaDirs(ctx, p.GetProject(), x.node)
+		}
+	}
 	return connect.NewResponse(p), nil
 }
 

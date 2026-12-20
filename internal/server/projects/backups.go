@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"time"
 
@@ -66,6 +67,47 @@ func (s *Service) registerBackup(ctx context.Context, conn *nodes.Conn, p store.
 	return s.acceptReplica(ctx, conn, sp, source, extra, dir)
 }
 
+// registerBackupInPlace 不移动已有副本。旧节点不认识保护开关，只能在清单确定路径一致时更新登记，且不发送自定义路径。
+func (s *Service) registerBackupInPlace(ctx context.Context, conn *nodes.Conn, p store.Project, c store.Container, dir string) error {
+	source, extra, err := s.backupSources(ctx, c)
+	if err != nil {
+		return err
+	}
+	sp, err := s.specFor(ctx, p, c, c.DeployedVersion)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	info := conn.LastReport().GetNode()
+	if !info.GetKeepReplicaDir() && (dir != "" || info.GetReplicaDirs()) {
+		list, err := conn.Agent.ListReplicas(ctx, &nagiv1.ListReplicasRequest{})
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, r := range list.GetReplicas() {
+			if r.GetProjectId() != p.ID || r.GetContainer() != c.Name {
+				continue
+			}
+			if r.GetDir() == "" || (dir != "" && dir != path.Dir(r.GetDir())) || (dir == "" && r.GetCustomDir()) {
+				return invalid("备份节点 %s 上的副本位置与确认值不符或无法核实，请查看该节点的副本", s.NodeRef(ctx, conn.NodeID))
+			}
+			found = true
+			break
+		}
+		if !found {
+			return invalid("请先升级备份节点 %s，旧版本无法在指定位置安全登记新副本", s.NodeRef(ctx, conn.NodeID))
+		}
+		dir = ""
+	}
+	_, err = conn.Agent.AcceptReplica(ctx, &nagiv1.AcceptReplicaRequest{
+		Spec: sp, SourceKey: source.MeshKey, SourceNodeId: source.ID, SourceName: source.Name, ExtraSourceKeys: extra,
+		ReplicaDir: dir, KeepExistingDir: info.GetKeepReplicaDir(),
+	})
+	return err
+}
+
 // registerBackups 更新容器所有备份节点上的登记：容器换了节点、设置或取消了顶替以后，源节点变了。
 // 不在线的跳过，它上线时 registerBackupsOn 补上。
 func (s *Service) registerBackups(ctx context.Context, projectID, name string) {
@@ -77,12 +119,18 @@ func (s *Service) registerBackups(ctx context.Context, projectID, name string) {
 	if err != nil {
 		return
 	}
-	for _, id := range store.BackupNodes(c) {
+	ids := store.BackupNodes(c)
+	dirs, err := s.Q.ListBackupReplicaDirs(ctx, p.ID, c.Name)
+	if err != nil {
+		s.Log.Warn("读取副本位置失败", "project", projectID, "container", name, "err", err)
+		return
+	}
+	for _, id := range ids {
 		conn, err := s.Nodes.Get(id)
 		if err != nil {
 			continue
 		}
-		if err := s.registerBackup(ctx, conn, p, c, ""); err != nil {
+		if err := s.refreshBackupRegistration(ctx, conn, p, c, dirs[id]); err != nil {
 			s.Log.Warn("更新备份节点上的副本登记失败", "project", projectID, "container", name, "node", id, "err", err)
 		}
 	}
@@ -101,12 +149,23 @@ func (s *Service) registerBackupsOn(ctx context.Context, conn *nodes.Conn) {
 		}
 		for _, c := range rows {
 			if slices.Contains(store.BackupNodes(c), conn.NodeID) {
-				if err := s.registerBackup(ctx, conn, p, c, ""); err != nil {
+				dirs, err := s.Q.ListBackupReplicaDirs(ctx, p.ID, c.Name)
+				if err == nil {
+					err = s.refreshBackupRegistration(ctx, conn, p, c, dirs[conn.NodeID])
+				}
+				if err != nil {
 					s.Log.Warn("更新备份节点上的副本登记失败", "project", p.ID, "container", c.Name, "node", conn.NodeID, "err", err)
 				}
 			}
 		}
 	}
+}
+
+func (s *Service) refreshBackupRegistration(ctx context.Context, conn *nodes.Conn, p store.Project, c store.Container, dir string) error {
+	if dir != "" {
+		return s.registerBackupInPlace(ctx, conn, p, c, dir)
+	}
+	return s.registerBackup(ctx, conn, p, c, "")
 }
 
 // checkBackupNodes 检查备份节点和顶替能不能同时用、多个备份节点各节点支不支持。nodes 是新的备份节点列表。

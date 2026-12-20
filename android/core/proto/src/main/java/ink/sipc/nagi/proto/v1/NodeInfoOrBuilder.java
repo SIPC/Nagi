@@ -439,4 +439,14 @@ public interface NodeInfoOrBuilder extends
    * @return The panelWatch.
    */
   boolean getPanelWatch();
+
+  /**
+   * <pre>
+   * 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+   * </pre>
+   *
+   * <code>bool keep_replica_dir = 49 [json_name = "keepReplicaDir"];</code>
+   * @return The keepReplicaDir.
+   */
+  boolean getKeepReplicaDir();
 }

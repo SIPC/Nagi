@@ -14,6 +14,7 @@ import (
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/server/nodes"
 	"github.com/SIPC/nagi/internal/server/store"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -91,9 +92,19 @@ func (s *Service) specFor(ctx context.Context, p store.Project, c store.Containe
 	if s.Fingerprint != nil {
 		sp.Panel = s.Fingerprint()
 	}
-	for _, id := range store.BackupNodes(c) {
+	ids := store.BackupNodes(c)
+	var dirs map[string]string
+	if len(ids) > 0 {
+		dirs, err = s.Q.ListBackupReplicaDirs(ctx, c.ProjectID, c.Name)
+		if err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range ids {
 		if n, err := s.Q.GetNode(ctx, id); err == nil && len(n.MeshKey) > 0 {
-			sp.Backups = append(sp.Backups, backupTarget(n))
+			target := backupTarget(n)
+			target.ReplicaDir = proto.String(dirs[id])
+			sp.Backups = append(sp.Backups, target)
 		}
 	}
 	if len(sp.Backups) > 0 {
@@ -137,6 +148,26 @@ func (s *Service) pushProject(ctx context.Context, projectID string) {
 			s.Log.Warn("下发容器配置失败", "project", projectID, "container", c.Name, "err", err)
 		}
 	}
+}
+
+// PrepareHandover 刷新即将移交的容器缓存。升级前写入的缓存不一定带备份位置，
+// 必须在节点改换信任的面板之前写进去。
+func (s *Service) PrepareHandover(ctx context.Context, projectID string) error {
+	l := s.lock(projectID)
+	l.Lock()
+	defer l.Unlock()
+	rows, err := s.Q.ListContainers(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, c := range rows {
+		if c.DeployedVersion > 0 && c.BackupNodeID != "" {
+			if err := s.push(ctx, projectID, c.Name); err != nil {
+				return i18n.Errorf("未能为容器 %s 保存移交所需的备份设置：%w", c.Name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // Sync 在节点上报后调用：节点缓存的修订号和面板上的不一样（节点离线时改过配置），就补推。

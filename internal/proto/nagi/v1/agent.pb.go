@@ -1703,9 +1703,11 @@ type AcceptReplicaRequest struct {
 	// 也接受这些节点的同步：设置了顶替时，持有租约、运行容器的节点可能是另一个参与者。
 	ExtraSourceKeys [][]byte `protobuf:"bytes,5,rep,name=extra_source_keys,json=extraSourceKeys,proto3" json:"extra_source_keys,omitempty"`
 	// 副本的存放位置，只在新登记时使用；为空时用节点的默认目录，已有的副本留在原处。旧版本的节点不认识，面板不发给它们。
-	ReplicaDir    string `protobuf:"bytes,6,opt,name=replica_dir,json=replicaDir,proto3" json:"replica_dir,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ReplicaDir string `protobuf:"bytes,6,opt,name=replica_dir,json=replicaDir,proto3" json:"replica_dir,omitempty"`
+	// 只登记，不迁移。已有副本的位置与 replica_dir（空表示默认）不符时拒绝。
+	KeepExistingDir bool `protobuf:"varint,7,opt,name=keep_existing_dir,json=keepExistingDir,proto3" json:"keep_existing_dir,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AcceptReplicaRequest) Reset() {
@@ -1778,6 +1780,13 @@ func (x *AcceptReplicaRequest) GetReplicaDir() string {
 		return x.ReplicaDir
 	}
 	return ""
+}
+
+func (x *AcceptReplicaRequest) GetKeepExistingDir() bool {
+	if x != nil {
+		return x.KeepExistingDir
+	}
+	return false
 }
 
 type SyncBackupRequest struct {
@@ -9118,7 +9127,7 @@ const file_nagi_v1_agent_proto_rawDesc = "" +
 	"\vseed_holder\x18\x04 \x01(\fR\n" +
 	"seedHolder\x12\x1d\n" +
 	"\n" +
-	"seed_epoch\x18\x05 \x01(\x04R\tseedEpoch\"\xf5\x01\n" +
+	"seed_epoch\x18\x05 \x01(\x04R\tseedEpoch\"\xa1\x02\n" +
 	"\x14AcceptReplicaRequest\x12*\n" +
 	"\x04spec\x18\x01 \x01(\v2\x16.nagi.v1.ContainerSpecR\x04spec\x12\x1d\n" +
 	"\n" +
@@ -9128,7 +9137,8 @@ const file_nagi_v1_agent_proto_rawDesc = "" +
 	"sourceName\x12*\n" +
 	"\x11extra_source_keys\x18\x05 \x03(\fR\x0fextraSourceKeys\x12\x1f\n" +
 	"\vreplica_dir\x18\x06 \x01(\tR\n" +
-	"replicaDir\"\xa4\x01\n" +
+	"replicaDir\x12*\n" +
+	"\x11keep_existing_dir\x18\a \x01(\bR\x0fkeepExistingDir\"\xa4\x01\n" +
 	"\x11SyncBackupRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x1c\n" +

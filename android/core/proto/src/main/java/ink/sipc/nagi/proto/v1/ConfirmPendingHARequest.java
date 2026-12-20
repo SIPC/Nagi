@@ -135,7 +135,7 @@ public  final class ConfirmPendingHARequest extends
    * @param value The discard to set.
    */
   private void setDiscard(boolean value) {
-    
+
     discard_ = value;
   }
   /**
@@ -148,6 +148,123 @@ public  final class ConfirmPendingHARequest extends
   private void clearDiscard() {
 
     discard_ = false;
+  }
+
+  public static final int REPLICA_DIRS_FIELD_NUMBER = 4;
+  private static final class ReplicaDirsDefaultEntryHolder {
+    static final com.google.protobuf.MapEntryLite<
+        java.lang.String, java.lang.String> defaultEntry =
+            com.google.protobuf.MapEntryLite
+            .<java.lang.String, java.lang.String>newDefaultInstance(
+                com.google.protobuf.WireFormat.FieldType.STRING,
+                "",
+                com.google.protobuf.WireFormat.FieldType.STRING,
+                "");
+  }
+  private com.google.protobuf.MapFieldLite<
+      java.lang.String, java.lang.String> replicaDirs_ =
+          com.google.protobuf.MapFieldLite.emptyMapField();
+  private com.google.protobuf.MapFieldLite<java.lang.String, java.lang.String>
+  internalGetReplicaDirs() {
+    return replicaDirs_;
+  }
+  private com.google.protobuf.MapFieldLite<java.lang.String, java.lang.String>
+  internalGetMutableReplicaDirs() {
+    if (!replicaDirs_.isMutable()) {
+      replicaDirs_ = replicaDirs_.mutableCopy();
+    }
+    return replicaDirs_;
+  }
+  @java.lang.Override
+
+  public int getReplicaDirsCount() {
+    return internalGetReplicaDirs().size();
+  }
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public boolean containsReplicaDirs(
+      java.lang.String key) {
+    java.util.Objects.requireNonNull(key);
+    return internalGetReplicaDirs().containsKey(key);
+  }
+  /**
+   * Use {@link #getReplicaDirsMap()} instead.
+   */
+  @java.lang.Override
+  @java.lang.Deprecated
+  public java.util.Map<java.lang.String, java.lang.String> getReplicaDirs() {
+    return getReplicaDirsMap();
+  }
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public java.util.Map<java.lang.String, java.lang.String> getReplicaDirsMap() {
+    return java.util.Collections.unmodifiableMap(
+        internalGetReplicaDirs());
+  }
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public /* nullable */
+java.lang.String getReplicaDirsOrDefault(
+      java.lang.String key,
+      /* nullable */
+java.lang.String defaultValue) {
+    java.util.Objects.requireNonNull(key);
+    java.util.Map<java.lang.String, java.lang.String> map =
+        internalGetReplicaDirs();
+    java.lang.String v = map.get(key);
+    return v != null ? v : defaultValue;
+  }
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public java.lang.String getReplicaDirsOrThrow(
+      java.lang.String key) {
+    java.util.Objects.requireNonNull(key);
+    java.util.Map<java.lang.String, java.lang.String> map =
+        internalGetReplicaDirs();
+    java.lang.String v = map.get(key);
+    if (v == null) {
+      throw new java.lang.IllegalArgumentException();
+    }
+    return v;
+  }
+  /**
+   * <pre>
+   * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+   */
+  private java.util.Map<java.lang.String, java.lang.String>
+  getMutableReplicaDirsMap() {
+    return internalGetMutableReplicaDirs();
   }
 
   public static ink.sipc.nagi.proto.v1.ConfirmPendingHARequest parseFrom(
@@ -385,6 +502,134 @@ public  final class ConfirmPendingHARequest extends
       return this;
     }
 
+    @java.lang.Override
+
+    public int getReplicaDirsCount() {
+      return instance.getReplicaDirsMap().size();
+    }
+    /**
+     * <pre>
+     * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+     */
+    @java.lang.Override
+
+    public boolean containsReplicaDirs(
+        java.lang.String key) {
+      java.util.Objects.requireNonNull(key);
+      return instance.getReplicaDirsMap().containsKey(key);
+    }
+
+    public Builder clearReplicaDirs() {
+      copyOnWrite();
+      instance.getMutableReplicaDirsMap().clear();
+      return this;
+    }
+    /**
+     * <pre>
+     * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+     */
+
+    public Builder removeReplicaDirs(
+        java.lang.String key) {
+      java.util.Objects.requireNonNull(key);
+      copyOnWrite();
+      instance.getMutableReplicaDirsMap().remove(key);
+      return this;
+    }
+    /**
+     * Use {@link #getReplicaDirsMap()} instead.
+     */
+    @java.lang.Override
+    @java.lang.Deprecated
+    public java.util.Map<java.lang.String, java.lang.String> getReplicaDirs() {
+      return getReplicaDirsMap();
+    }
+    /**
+     * <pre>
+     * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+     */
+    @java.lang.Override
+    public java.util.Map<java.lang.String, java.lang.String> getReplicaDirsMap() {
+      return java.util.Collections.unmodifiableMap(
+          instance.getReplicaDirsMap());
+    }
+    /**
+     * <pre>
+     * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+     */
+    @java.lang.Override
+
+    public /* nullable */
+java.lang.String getReplicaDirsOrDefault(
+        java.lang.String key,
+        /* nullable */
+java.lang.String defaultValue) {
+      java.util.Objects.requireNonNull(key);
+      java.util.Map<java.lang.String, java.lang.String> map =
+          instance.getReplicaDirsMap();
+      return map.containsKey(key) ? map.get(key) : defaultValue;
+    }
+    /**
+     * <pre>
+     * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+     */
+    @java.lang.Override
+
+    public java.lang.String getReplicaDirsOrThrow(
+        java.lang.String key) {
+      java.util.Objects.requireNonNull(key);
+      java.util.Map<java.lang.String, java.lang.String> map =
+          instance.getReplicaDirsMap();
+      if (!map.containsKey(key)) {
+        throw new java.lang.IllegalArgumentException();
+      }
+      return map.get(key);
+    }
+    /**
+     * <pre>
+     * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+     */
+    public Builder putReplicaDirs(
+        java.lang.String key,
+        java.lang.String value) {
+      java.util.Objects.requireNonNull(key);
+      java.util.Objects.requireNonNull(value);
+      copyOnWrite();
+      instance.getMutableReplicaDirsMap().put(key, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 按备份节点覆盖待确认的位置。无法从缓存或节点核实位置时必须填；空字符串表示明确选择默认目录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; replica_dirs = 4 [json_name = "replicaDirs"];</code>
+     */
+    public Builder putAllReplicaDirs(
+        java.util.Map<java.lang.String, java.lang.String> values) {
+      copyOnWrite();
+      instance.getMutableReplicaDirsMap().putAll(values);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.ConfirmPendingHARequest)
   }
   @java.lang.Override
@@ -404,10 +649,12 @@ public  final class ConfirmPendingHARequest extends
             "projectId_",
             "container_",
             "discard_",
+            "replicaDirs_",
+            ReplicaDirsDefaultEntryHolder.defaultEntry,
           };
           java.lang.String info =
-              "\u0000\u0003\u0000\u0000\u0001\u0003\u0003\u0000\u0000\u0000\u0001\u0208\u0002\u0208" +
-              "\u0003\u0007";
+              "\u0000\u0004\u0000\u0000\u0001\u0004\u0004\u0001\u0000\u0000\u0001\u0208\u0002\u0208" +
+              "\u0003\u0007\u00042";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

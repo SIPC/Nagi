@@ -1209,3 +1209,89 @@ func TestAcceptReplicaMovesExisting(t *testing.T) {
 		}
 	})
 }
+
+func TestAcceptReplicaKeepsExistingLocation(t *testing.T) {
+	ctx := context.Background()
+	r, tmp := testReplicas(t)
+	s := &agentService{node: &agent{replicas: r}}
+	base := filepath.Join(tmp, "original")
+	if err := r.setLocation(testPID+"-web", base, true); err != nil {
+		t.Fatal(err)
+	}
+	root := addReplica(t, r, "web")
+	req := &nagiv1.AcceptReplicaRequest{
+		Spec: &nagiv1.ContainerSpec{ProjectId: testPID, Name: "web"}, SourceKey: make([]byte, 32),
+		SourceName: "new-source", KeepExistingDir: true,
+	}
+	for _, dir := range []string{"", filepath.Join(tmp, "wrong")} {
+		req.ReplicaDir = dir
+		if _, err := s.AcceptReplica(ctx, req); status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("确认错误目录 %q：%v", dir, err)
+		}
+		m, _, got, err := r.load(testPID, "web")
+		if err != nil || m.SourceName == req.SourceName || got != root {
+			t.Fatalf("失败后不应修改位置和登记：%v, %s, %v", m, got, err)
+		}
+	}
+	req.ReplicaDir = base
+	if _, err := s.AcceptReplica(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	m, _, got, err := r.load(testPID, "web")
+	if err != nil || m.SourceName != req.SourceName || got != root {
+		t.Fatalf("原地更新登记：%v, %s, %v", m, got, err)
+	}
+	checkReplicaFiles(t, root, "web")
+	// 用真实清单、分批传输及接收逻辑对照空副本：原地确认后只应发送新包和可变文件。
+	mutable := []byte("new repository metadata")
+	newPack := bytes.Repeat([]byte{7}, 3072)
+	var source []project.ReplicaFile
+	var total int64
+	for _, f := range []struct {
+		name string
+		data []byte
+		pack bool
+	}{
+		{"p0001", []byte("web/p0001" + strings.Repeat("x", 4096)), true},
+		{"sub/q0002", []byte("web/sub/q0002" + strings.Repeat("x", 4096)), true},
+		{"p0003", newPack, true},
+		{"kopia.repository", mutable, false},
+	} {
+		abs := filepath.Join(t.TempDir(), "source")
+		if err := os.WriteFile(abs, f.data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		total += int64(len(f.data))
+		source = append(source, project.ReplicaFile{Path: "repo/" + f.name, Abs: abs, Size: int64(len(f.data)), Immutable: f.pack, Pack: f.pack})
+	}
+	for _, reuse := range []bool{true, false} {
+		files := filepath.Join(root, "files")
+		dial := serveReplicaReceiver(t, files)
+		want := int64(len(mutable) + len(newPack))
+		if !reuse {
+			files, dial = startRecvServer(t)
+			want = total
+		}
+		sent, planned, err := transferReplica(ctx, dial, testPID, "web", "backup", func() ([]project.ReplicaFile, error) { return source, nil }, &syncProgress{})
+		if err != nil || sent != want || planned != want {
+			t.Fatalf("reuse=%v: sent=%d planned=%d want=%d err=%v", reuse, sent, planned, want, err)
+		}
+		t.Logf("reuse=%v: sent %d of %d repository bytes", reuse, sent, total)
+		if data, err := os.ReadFile(filepath.Join(files, "repo", "p0003")); err != nil || !bytes.Equal(data, newPack) {
+			t.Fatalf("new pack differs: %v", err)
+		}
+	}
+
+	// 同名目录已经存在、却没有可靠的登记时，不能把后续同步指向它。
+	req.Spec.Name = "untracked"
+	unknown := filepath.Join(base, testPID+"-untracked")
+	if err := os.Mkdir(unknown, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AcceptReplica(ctx, req); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("确认未登记的目录：%v", err)
+	}
+	if entries, err := os.ReadDir(unknown); err != nil || len(entries) != 0 {
+		t.Fatalf("未登记目录应保持原样：%v, %v", entries, err)
+	}
+}

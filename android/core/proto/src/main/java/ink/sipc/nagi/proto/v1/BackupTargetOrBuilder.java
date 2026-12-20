@@ -43,4 +43,33 @@ public interface BackupTargetOrBuilder extends
    * @return The key.
    */
   com.google.protobuf.ByteString getKey();
+
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @return Whether the replicaDir field is set.
+   */
+  boolean hasReplicaDir();
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @return The replicaDir.
+   */
+  java.lang.String getReplicaDir();
+  /**
+   * <pre>
+   * 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+   * </pre>
+   *
+   * <code>optional string replica_dir = 4 [json_name = "replicaDir"];</code>
+   * @return The bytes for replicaDir.
+   */
+  com.google.protobuf.ByteString
+      getReplicaDirBytes();
 }
