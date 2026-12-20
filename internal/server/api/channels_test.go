@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"strings"
 	"testing"
@@ -11,7 +12,47 @@ import (
 	"github.com/SIPC/nagi/internal/server/nodes"
 	"github.com/SIPC/nagi/internal/server/projects"
 	"github.com/SIPC/nagi/internal/server/standby"
+	"github.com/SIPC/nagi/internal/server/store"
 )
+
+type cancelAfterRevokeDB struct {
+	store.DBTX
+	cancel context.CancelFunc
+}
+
+func (d cancelAfterRevokeDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	res, err := d.DBTX.ExecContext(ctx, query, args...)
+	if err == nil && strings.Contains(query, "-- name: RevokeNode ") {
+		d.cancel()
+	}
+	return res, err
+}
+
+func TestForgetNodeAfterRequestCanceled(t *testing.T) {
+	h := newAuditHarness(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	q := store.New(cancelAfterRevokeDB{h.db, cancel})
+	h.a.Q = q
+	h.a.Nodes = nodes.NewRegistry(q, h.a.Log, h.a.Sealer, nil)
+	h.a.Projects = &projects.Service{Q: q, Log: h.a.Log, Nodes: h.a.Nodes}
+	if err := q.CreateNode(ctx, store.CreateNodeParams{ID: "n", Name: "n", MeshKey: make([]byte, 32)}); err != nil {
+		t.Fatal(err)
+	}
+	key := nodes.SettingNodeAddressPrefix + "n"
+	if err := q.SetSetting(ctx, store.SetSettingParams{Key: key, Value: "203.0.113.8"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&nodeService{h.a}).forgetNode(ctx, "n"); err != nil || ctx.Err() != context.Canceled {
+		t.Fatalf("撤销后取消请求：%v，清理：%v", ctx.Err(), err)
+	}
+	if _, err := q.GetSetting(t.Context(), key); err != sql.ErrNoRows {
+		t.Fatalf("来源地址未清除：%v", err)
+	}
+	if v, err := q.GetSetting(t.Context(), nodes.SettingMeshPSK); err != nil || v == "" {
+		t.Fatalf("没有轮换 PSK：%v", err)
+	}
+}
 
 // 节点一键升级的目标：面板的版本，节点的渠道允许、且比节点旧。正式版渠道的节点永远不升到预发布版，
 // 面板是预发布版、节点是上一个正式版时也一样（面板 pre 管理正式版节点）。

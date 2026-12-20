@@ -95,12 +95,8 @@ func (r *Registry) loadAlertLedger(ctx context.Context, node string) (*alertLedg
 }
 
 func (r *Registry) saveAlertLedger(ctx context.Context, node string, l *alertLedger, event logstore.Event) error {
-	if r.Cluster != nil {
-		cluster := r.Cluster()
-		if cluster == nil {
-			return status.Error(codes.Unavailable, "主备面板信息尚未就绪")
-		}
-		l.Term = cluster.GetTerm()
+	if term := r.AlertTerm.Load(); term != 0 {
+		l.Term = term
 	}
 	l.Revision++
 	l.CurrentJSON, l.HistoryJSON = nil, nil
