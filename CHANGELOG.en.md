@@ -8,6 +8,45 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0
+
+### New features
+
+- Added filling in the image form from a pasted `docker run` command, with a reason for each option that could not be filled in.
+- Added deleting volumes that are no longer used in the configuration, without affecting snapshots.
+- Added choosing the login user for the node terminal. It still defaults to root, and each node remembers the last choice.
+- Added alerts for inbound bandwidth and packet-rate surges, SYN cookies, TCP listen queue drops, and UDP receive errors. The panel alerts when several nodes disconnect together, and other nodes can send a "panel unreachable" alert directly when the panel loses its network.
+- Added a Disk tab showing space used by containers, volumes, snapshots, replicas, Docker, logs, and metrics. Administrators can manually remove leftover directories after checking their purpose and backups; the node rechecks them before deletion.
+- Added optional per-container snapshot budgets, off by default. Cleanup keeps pinned snapshots and the three newest scheduled snapshots.
+- Added streaming uploads of up to 100 MiB to container volumes through MCP, with an option to check the old file's SHA-256 before overwriting. Direct writes now accept up to 5 MiB of text or decoded Base64 data.
+
+### Improvements
+
+- Improved drag-and-drop ordering of nodes and projects. Items can be dropped directly into another group and no longer snap back on release.
+- Collapsed baseline progress on the Logs page by default. It expands when data is interrupted or a node needs upgrading, and the panel acknowledges new log batches faster.
+- Improved the network column in the node list and overview to show errors in the affected row and show the last known IP for offline nodes. Node tags now appear on the same line as the name.
+- Snapshot restores check disk space and available inodes before stopping the container and refuse to start if space is insufficient. If a restore is interrupted, files already replaced cannot all be rolled back together.
+
+### Fixes
+
+- Fixed monitoring history showing only the last day or two and long-range queries timing out on nodes with many containers. Nodes retain 10-second points for 24 hours and 5-minute points for 30 days.
+- Fixed node reports timing out during slow panel database writes and alert retries being incorrectly recorded as node permission violations.
+- Fixed duplicate slashes in storage paths, refused terminal requests being recorded as successful, and the pre-release channel offering an update that had not yet been published.
+- Fixed known vulnerabilities and improved security.
+
+### Behavior changes
+
+- NIC error alerts are on by default. Disk alerts default to 75% usage and recover below 70%.
+- When space runs low, nodes limit uploads and image pulls and pause ordinary log and metric writes. History may have gaps. New log stores size their budget automatically; existing stores without an explicit budget keep 5 GiB.
+- Node monitoring no longer records traffic from container virtual interfaces. Container traffic is still available in each container's monitoring.
+
+### Upgrade notes
+
+- Upgrade the panel and nodes together for full disk scans, snapshot budgets, disk safeguards, and faster chart queries. Upgrade the relevant node before deleting an unused volume or opening its terminal as a non-root user.
+- Upgrade the panel and at least two nodes for the "panel unreachable" alert. The packet-rate surge alert needs six hours of baseline after a node upgrades.
+- Upgraded nodes clear the previous metrics backlog in batches in the background, temporarily increasing disk writes.
+- After a downgrade, older nodes cannot query or expire data in the new metric tables until upgraded again. Before downgrading, remove `capacity_gib` if set to zero, a fraction, or below 5, or set it to an integer from 5 to 10.
+
 ## v0.38.0-pre.7
 
 This is a prerelease. It fixes a case where node reports could time out waiting for a database connection during slow writes on the panel.
