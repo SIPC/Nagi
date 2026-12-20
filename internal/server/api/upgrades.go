@@ -46,9 +46,23 @@ type updateState struct {
 	Started int64  `json:"started"`
 	Changed int64  `json:"changed"`
 	Source  string `json:"source,omitempty"` // 下载用上的地址（主机名），替换后才有
+	batch   bool   // 批量调度要等依赖和健康恢复，不能只看版本就删掉记录。
 }
 
 func (s *updateState) active() bool { return s != nil && s.Phase != updateFailed }
+
+// Caller holds stateMu.
+func (u *panelUpdates) nodesBusy(r *updateRecords) bool {
+	if u.nodeBatch || len(u.cancels) != 0 {
+		return true
+	}
+	for _, n := range r.Nodes {
+		if n.active() {
+			return true
+		}
+	}
+	return false
+}
 
 // fail 记下失败的原因。存的是中文，读取时按请求的语言翻译：看的人不一定和触发的人用同一种语言。
 func (s *updateState) fail(err error, now time.Time) {
@@ -96,14 +110,20 @@ func (r *updateRecords) reconcile(version string, nodeVersion func(string) strin
 		}
 	}
 	for id, n := range r.Nodes {
+		if !known(id) {
+			delete(r.Nodes, id)
+			continue
+		}
+		if n.batch {
+			continue
+		}
+		v := nodeVersion(id)
 		switch {
-		case !known(id):
+		case release.IsVersion(v) && !release.Older(v, n.Target):
 			delete(r.Nodes, id)
-		case nodeVersion(id) != "" && !release.Older(nodeVersion(id), n.Target):
-			delete(r.Nodes, id)
-		case n.Phase == updateRestarting && nodeVersion(id) != "" && nodeStarted(id) >= n.Changed:
+		case n.Phase == updateRestarting && v != "" && nodeStarted(id) >= n.Changed:
 			// 替换以后节点又起来了，版本却还是旧的：新版本没能运行，节点自动换回去了。
-			n.fail(i18n.Errorf("新版本没能在节点上正常运行，节点已自动回到 %s，请在节点上查看日志", nodeVersion(id)), now)
+			n.fail(i18n.Errorf("新版本没能在节点上正常运行，节点已自动回到 %s，请在节点上查看日志", v), now)
 		case n.Phase == updateRestarting && now.Unix()-n.Changed > int64(updateRestartTimeout/time.Second):
 			n.fail(i18n.Errorf("节点已替换为 %s，但 3 分钟内没有恢复，请在节点上查看日志", n.Target), now)
 		}
@@ -205,11 +225,11 @@ func (a *API) runPanelUpdate(ctx context.Context, latest string) {
 	finish := func(string, error) {}
 	fail := func(err error) {
 		finish("failed", err)
-		a.updates.running.Store(false)
 		a.withUpdates(ctx, func(r *updateRecords) {
 			if r.Panel != nil {
 				r.Panel.fail(err, time.Now())
 			}
+			a.updates.running = false
 		})
 		a.recordOperation(ctx, nagiv1connect.SettingsServiceUpdatePanelProcedure, &nagiv1.UpdatePanelRequest{}, err.Error())
 	}
@@ -266,20 +286,21 @@ func (a *API) upgradableNode(id string) error {
 var errUpgradeCanceled = errors.New("upgrade canceled")
 
 // runNodeUpgrade 让节点下载并替换新版本，返回后节点正在重启。失败时记下原因；被取消时返回 errUpgradeCanceled。
-// 返回错误时节点还是原来的版本。
-func (a *API) runNodeUpgrade(ctx context.Context, id, target string) error {
+// RPC 失败或超时也可能发生在远端已经替换程序之后，不能据此认为节点仍然健康。
+func (a *API) runNodeUpgrade(ctx context.Context, id string, mine *updateState, checked *nodes.Conn) error {
 	installCtx, cancel := context.WithTimeout(ctx, updateInstallTimeout)
 	defer cancel()
-	// 记录换过（取消后又点了升级）时不动新的记录。
-	var mine *updateState
+	started := false
 	a.withUpdates(ctx, func(r *updateRecords) {
-		if mine = r.Nodes[id]; mine != nil {
+		if mine != nil && r.Nodes[id] == mine && mine.Phase == updateInstalling {
 			a.updates.cancels[mine] = cancel
+			started = true
 		}
 	})
-	if mine == nil {
+	if !started {
 		return errUpgradeCanceled
 	}
+	target := mine.Target
 	var source string
 	err := func() error {
 		// 排队期间渠道可能被改回正式版：开始下载前再核对一次，正式版渠道的节点不会被升级到预发布版。
@@ -292,6 +313,12 @@ func (a *API) runNodeUpgrade(ctx context.Context, id, target string) error {
 		conn, err := a.Nodes.Get(id)
 		if err != nil {
 			return err
+		}
+		if checked != nil && (conn != checked || !conn.Trusted()) {
+			return i18n.New("节点连接或主面板发生变化，已停止升级")
+		}
+		if err := installCtx.Err(); err != nil {
+			return errUpgradeCanceled
 		}
 		// 等 Upgrade 返回期间每秒问一次进度（见 upgrade_progress.go）。
 		pollCtx, stopPoll := context.WithCancel(installCtx)
@@ -341,19 +368,6 @@ func (a *API) runNodeUpgrade(ctx context.Context, id, target string) error {
 	return err
 }
 
-// waitNodeUpgrade 等节点用新版本回来。回来了返回 true；失败或超时返回 false。
-func (a *API) waitNodeUpgrade(ctx context.Context, id string) bool {
-	for {
-		a.reconcileUpdates(ctx)
-		var state *updateState
-		a.withUpdates(ctx, func(r *updateRecords) { state = r.Nodes[id] })
-		if !state.active() {
-			return state == nil
-		}
-		time.Sleep(2 * time.Second)
-	}
-}
-
 func (s *nodeService) UpgradeNode(ctx context.Context, req *connect.Request[nagiv1.UpgradeNodeRequest]) (*connect.Response[nagiv1.UpgradeResponse], error) {
 	id := req.Msg.GetNodeId()
 	if err := s.upgradableNode(id); err != nil {
@@ -373,21 +387,20 @@ func (s *nodeService) UpgradeNode(ctx context.Context, req *connect.Request[nagi
 		return nil, connect.NewError(connect.CodeFailedPrecondition, i18n.Errorf("节点 %s 已是 %s，不比面板的版本旧", s.nodeRef(ctx, id), v))
 	}
 	busy := false
+	mine := newUpdateState(target, s.nodeVersion(id), updateInstalling)
 	s.withUpdates(ctx, func(r *updateRecords) {
-		if busy = r.Nodes[id].active(); !busy {
-			r.Nodes[id] = newUpdateState(target, s.nodeVersion(id), updateInstalling)
+		if busy = s.updates.nodeBatch || s.updates.running || r.Panel.active() || r.Nodes[id].active(); !busy {
+			r.Nodes[id] = mine
 		}
 	})
 	if busy {
-		return nil, connect.NewError(connect.CodeAborted, i18n.New("节点正在升级，请在完成后重试"))
+		return nil, connect.NewError(connect.CodeAborted, i18n.New("面板或节点正在更新，请在完成后重试"))
 	}
-	go func() { _ = s.runNodeUpgrade(context.WithoutCancel(ctx), id, target) }()
+	go func() { _ = s.runNodeUpgrade(context.WithoutCancel(ctx), id, mine, nil) }()
 	return connect.NewResponse(&nagiv1.UpgradeResponse{Version: target}), nil
 }
 
-// UpgradeAllNodes 把所有落后于面板的节点升级到面板的版本。一个一个来：同时重启可能让顶替的租约续不上，
-// 先升级热备和备份节点（见 docs/control-plane.md）。下载阶段失败（包括超时）时节点还是原来的版本，记下原因接着升下一个；
-// 替换后没有用新版本回来就停下，后面的不动：可能是新版本在这些机器上有问题。
+// UpgradeAllNodes 并行升级没有共同可用性依赖的节点；相关节点等到恢复后才放行。
 // 每个节点都按自己的更新渠道判断（nodeUpgradeTarget）：正式版渠道的节点不会被升级到预发布版，请求里的 channel 只能再缩小范围。
 func (s *nodeService) UpgradeAllNodes(ctx context.Context, req *connect.Request[nagiv1.UpgradeAllNodesRequest]) (*connect.Response[nagiv1.UpgradeAllNodesResponse], error) {
 	target := s.Panel.Version
@@ -412,54 +425,30 @@ func (s *nodeService) UpgradeAllNodes(ctx context.Context, req *connect.Request[
 	if len(ids) == 0 {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, i18n.New("没有需要升级的节点"))
 	}
-	ids, err = s.Projects.UpgradeOrder(ctx, ids)
+	topology, err := s.Projects.UpgradeTopology(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
+	ids = topology.Order
 	busy := false
+	queued := make(map[string]*updateState, len(ids))
 	s.withUpdates(ctx, func(r *updateRecords) {
-		for _, n := range r.Nodes {
-			busy = busy || n.active()
-		}
+		busy = s.updates.running || r.Panel.active() || s.updates.nodesBusy(r)
 		if busy {
 			return
 		}
+		s.updates.nodeBatch = true
 		for _, id := range ids {
-			r.Nodes[id] = newUpdateState(target, s.nodeVersion(id), updateQueued)
+			n := newUpdateState(target, s.nodeVersion(id), updateQueued)
+			n.batch = true
+			r.Nodes[id], queued[id] = n, n
 		}
 	})
 	if busy {
-		return nil, connect.NewError(connect.CodeAborted, i18n.New("有节点正在升级，请在完成后重试"))
+		return nil, connect.NewError(connect.CodeAborted, i18n.New("面板或节点正在更新，请在完成后重试"))
 	}
-	go s.runNodeUpgrades(context.WithoutCancel(ctx), ids, target)
+	go s.runNodeUpgrades(context.WithoutCancel(ctx), ids, queued)
 	return connect.NewResponse(&nagiv1.UpgradeAllNodesResponse{NodeIds: ids, Version: target}), nil
-}
-
-func (a *API) runNodeUpgrades(ctx context.Context, ids []string, target string) {
-	for i, id := range ids {
-		queued := false
-		a.withUpdates(ctx, func(r *updateRecords) {
-			if n := r.Nodes[id]; n != nil && n.Phase == updateQueued {
-				n.Phase, n.Changed, queued = updateInstalling, time.Now().Unix(), true
-			}
-		})
-		if !queued {
-			continue // 取消了
-		}
-		if a.runNodeUpgrade(ctx, id, target) != nil {
-			continue
-		}
-		if !a.waitNodeUpgrade(ctx, id) {
-			a.withUpdates(ctx, func(r *updateRecords) {
-				for _, rest := range ids[i+1:] {
-					if n := r.Nodes[rest]; n != nil && n.Phase == updateQueued {
-						delete(r.Nodes, rest)
-					}
-				}
-			})
-			return
-		}
-	}
 }
 
 // CancelNodeUpgrade 取消一个节点或者全部的升级：排队的删掉记录；下载中的让节点停止下载（CancelUpgrade），

@@ -32,7 +32,7 @@ After the panel is updated, nodes on an older version show **Upgrade available**
 1. In the sidebar of the panel, click **Nodes**.
 2. Click **Upgrade all nodes**, then click **Upgrade all** in the confirmation.
 
-Nodes download and verify the same version as the panel one at a time, then restart in place. Containers keep running during the upgrade, and the built-in Caddy is interrupted for a second or two. The **Nodes** page and the node's page show the download progress.
+Up to four independent nodes can upgrade at once. Nodes that share an entry point, private network, or replica dependency wait for related nodes to recover. Docker containers keep running, but a restart can briefly interrupt the node's built-in Caddy and cross-node connections. The **Nodes** page and the node's page show progress and why an upgrade was skipped.
 
 To upgrade a single node, open the node's page, then click **Upgrade**.
 
