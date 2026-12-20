@@ -578,6 +578,9 @@ export function NodesPage({
               </Button>
             )}
             {isAdmin && (
+              <ButtonLink to="/nodes/handover" search={{ batch: undefined }} variant="outline" readOnlyOk>{t.handover.title}</ButtonLink>
+            )}
+            {isAdmin && (
               <Button onClick={() => setDialog("add")}>
                 <Plus />
                 {t.nodes.addNode}

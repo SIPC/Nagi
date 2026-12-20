@@ -81,7 +81,7 @@ function usePageTitle(nodes: Node[] | undefined, isAdmin: boolean, can: Can) {
     const service = container && parts[4] === "s" && parts[5] ? decodeURIComponent(parts[5]) : "";
     title = container ? `${service ? service + " · " : ""}${display} · ${name}` : name;
   } else if (parts[0] === "nodes") {
-    title = parts[1] ? (nodes?.find((n) => n.id === parts[1])?.name ?? t.app.nav.nodes) : t.app.nav.nodes;
+    title = parts[1] === "handover" ? t.handover.title : nodes?.find((n) => n.id === parts[1])?.name ?? t.app.nav.nodes;
   } else if (parts[0] === "settings") {
     const allowed = settingsTabsFor(can, isAdmin);
     const tab = allowed.find((x) => x.value === (location.search as { tab?: string }).tab) ?? allowed[0];
