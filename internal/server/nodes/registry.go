@@ -157,12 +157,13 @@ type Conn struct {
 	// Agent 用于反向调用节点。
 	Agent nagiv1.AgentServiceClient
 
-	mu     sync.RWMutex
-	report *nagiv1.ReportRequest
-	close  func()
-	name   string
-	remote netip.Addr
-	mesh   *nagiv1.MeshInfo
+	mu       sync.RWMutex
+	report   *nagiv1.ReportRequest
+	reportAt time.Time // 面板收到真实上报的时间，局部状态补丁不会刷新它。
+	close    func()
+	name     string
+	remote   netip.Addr
+	mesh     *nagiv1.MeshInfo
 	// meshKey 是节点加入时提交的 WireGuard 公钥，上报的 mesh 信息必须和它一致。
 	meshKey []byte
 	// pending：用接入码加入、还没有批准的节点。
@@ -247,6 +248,20 @@ func (c *Conn) LastReport() *nagiv1.ReportRequest {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.report
+}
+
+// UpgradeReport 返回当前主面板可用的一致健康快照。mesh 只采用与本次上报同时验证过的信息。
+func (c *Conn) UpgradeReport() (*nagiv1.ReportRequest, *nagiv1.MeshInfo, time.Time) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.pending || !c.accepted {
+		return nil, nil, time.Time{}
+	}
+	mesh := c.report.GetMesh()
+	if c.mesh == nil || !bytes.Equal(mesh.GetPublicKey(), c.meshKey) {
+		mesh = nil
+	}
+	return c.report, mesh, c.reportAt
 }
 
 // PatchBackup 把节点刚回答的一个备份节点的同步状态（「立即同步」「停止同步」时 SyncBackup 返回的）先合进节点最近一次的上报，
@@ -845,7 +860,7 @@ func (p *panelService) Report(ctx context.Context, req *nagiv1.ReportRequest) (*
 		m.Endpoints = eps
 	}
 	p.conn.mu.Lock()
-	p.conn.report = req
+	p.conn.report, p.conn.reportAt = req, time.Now()
 	pending := p.conn.pending
 	// mesh 信息只采用加入时登记的公钥：节点不能冒用别的节点的公钥（那样能抢走它经面板的中转、让它断网）。
 	// 还没批准的节点不进 mesh。

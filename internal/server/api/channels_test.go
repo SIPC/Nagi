@@ -142,12 +142,13 @@ func TestUpgradeRejectsStableNodeToPre(t *testing.T) {
 	if _, err := ns.UpgradeAllNodes(ctx, connect.NewRequest(&nagiv1.UpgradeAllNodesRequest{Channel: "beta"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("认不出的渠道：%v", err)
 	}
-	if err := h.a.runNodeUpgrade(ctx, "n1", h.a.Panel.Version); err != errUpgradeCanceled {
+	n := newUpdateState(h.a.Panel.Version, "v0.37.0", updateInstalling)
+	if err := h.a.runNodeUpgrade(ctx, "n1", n, nil); err != errUpgradeCanceled {
 		t.Fatalf("没有升级记录时不应该开始：%v", err)
 	}
 	// 排队的记录：开始下载前按渠道再核对一次。
-	h.a.withUpdates(ctx, func(r *updateRecords) { r.Nodes["n1"] = newUpdateState(h.a.Panel.Version, "v0.37.0", updateInstalling) })
-	err := h.a.runNodeUpgrade(ctx, "n1", h.a.Panel.Version)
+	h.a.withUpdates(ctx, func(r *updateRecords) { r.Nodes["n1"] = n })
+	err := h.a.runNodeUpgrade(ctx, "n1", n, nil)
 	if err == nil || !strings.Contains(err.Error(), "正式版更新渠道") {
 		t.Fatalf("正式版渠道的节点不应该升级到预发布版：%v", err)
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"runtime"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -29,14 +28,13 @@ type panelUpdates struct {
 	channel string
 	// via：latest 是经这个加速代理查到的（主机名），直接从 GitHub 查到时为空（见 release.Latest）。
 	via string
-	// running：正在更新。成功以后进程被替换，不会再回到 false。
-	running atomic.Bool
-
 	// 更新状态（见 upgrades.go）。
 	stateMu sync.Mutex
 	state   updateRecords
 	loaded  bool
 	saved   string
+	// running 和 nodeBatch 保留操作权，即使正在查版本或有人取消了最后一条记录。
+	running, nodeBatch bool
 	// cancels：正在下载的节点升级的取消函数，按记录找。在 stateMu 里读写。
 	cancels map[*updateState]context.CancelFunc
 	// progress：进行中的更新的下载进度，按记录找，只在内存里（见 upgrade_progress.go）。在 progressMu 里读写。
@@ -168,8 +166,15 @@ func (s *settingsService) UpdatePanel(ctx context.Context, _ *connect.Request[na
 	if err := s.Panel.updateUnsupported(); err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
-	if !s.updates.running.CompareAndSwap(false, true) {
-		return nil, connect.NewError(connect.CodeAborted, i18n.New("面板正在更新，请在完成后重试"))
+	busy := false
+	s.withUpdates(ctx, func(r *updateRecords) {
+		busy = s.updates.running || r.Panel.active() || s.updates.nodesBusy(r)
+		if !busy {
+			s.updates.running = true
+		}
+	})
+	if busy {
+		return nil, connect.NewError(connect.CodeAborted, i18n.New("面板或节点正在更新，请在完成后重试"))
 	}
 	// 版本由面板自己决定，不听请求的：只升不降。
 	// 请求断开（例如刚点完就刷新页面）不影响更新。问 GitHub 要一两秒，先用缓存的版本号记下状态，免得界面这时还能再点一次。
@@ -185,8 +190,10 @@ func (s *settingsService) UpdatePanel(ctx context.Context, _ *connect.Request[na
 		s.withUpdates(ctx, func(r *updateRecords) { r.Panel = newUpdateState(cached, s.Panel.Version, updateInstalling) })
 	}
 	abort := func(code connect.Code, err error) (*connect.Response[nagiv1.UpdatePanelResponse], error) {
-		s.updates.running.Store(false)
-		s.withUpdates(ctx, func(r *updateRecords) { r.Panel = nil })
+		s.withUpdates(ctx, func(r *updateRecords) {
+			s.updates.running = false
+			r.Panel = nil
+		})
 		return nil, connect.NewError(code, err)
 	}
 	latest, err := s.updates.get(ctx, true, channel, release.ProxyFor(s.Panel.DataDir))
