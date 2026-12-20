@@ -690,6 +690,7 @@ function NodeRow({ n, columns, net, canUpgrade, upgrade, onApproved }: { n: Node
   const io = diskIOCell({ online: n.online, pending: n.pending, version: n.info?.version, read: n.usage?.diskRead, write: n.usage?.diskWrite });
   const tone = n.pending ? "warning" : n.online ? "success" : "neutral";
   const progress = progressText(upgrade, false);
+  const publicIPs = n.info?.publicEgressIps ?? [];
   const value = (column: NodeColumn, compact = false) => {
     if (column === "containers") return <Roll value={String(n.containers)} n={n.containers} />;
     if (column === "network") return <NetworkValue net={net} stacked={!compact} />;
@@ -727,14 +728,16 @@ function NodeRow({ n, columns, net, canUpgrade, upgrade, onApproved }: { n: Node
             </span>
           )}
         </div>
-        <div className="flex min-w-0 items-center gap-2">
-          {/* 升级下载时这一行换成进度（阶段、百分比和速度，下载地址在详情里），第一行的节点名不被挤掉。旧版本的节点没有进度。 */}
-          {progress ? (
-            <span className="min-w-0 truncate text-[13px] leading-5 text-muted-foreground tabular-nums">{progress}</span>
-          ) : (
-            <span className="max-w-full shrink-0 truncate font-mono text-[13px] leading-5 text-muted-foreground">{n.address || n.id}</span>
-          )}
-        </div>
+        {publicIPs.length > 0 && (
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-[13px] leading-5 text-muted-foreground">
+            {publicIPs.map(ip => <span key={ip} className="min-w-0 max-w-full font-mono wrap-anywhere">{ip}</span>)}
+          </div>
+        )}
+        {progress ? (
+          <div className="truncate text-[13px] leading-5 text-muted-foreground tabular-nums">{progress}</div>
+        ) : publicIPs.length === 0 && (
+          <div className="truncate font-mono text-[13px] leading-5 text-muted-foreground">{n.address || n.id}</div>
+        )}
         <div className="flex flex-wrap gap-x-3 text-[13px] leading-5 text-muted-foreground tabular-nums xl:hidden">
           {columns.map(c => <span key={c} className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap">{nodeColumnLabel(c)} {value(c, true)}</span>)}
         </div>

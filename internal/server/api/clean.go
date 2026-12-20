@@ -107,6 +107,7 @@ var cleanedFields = map[string]string{
 	"nagi.v1.NodeInfo.replica_dir":                "要查看节点详情",
 	"nagi.v1.NodeInfo.in_container":               "要查看节点详情",
 	"nagi.v1.NodeInfo.embedded":                   "保留",
+	"nagi.v1.NodeInfo.public_egress_ips":          "要查看访问地址",
 	"nagi.v1.DirectDownload.address":              "要查看访问地址",
 	"nagi.v1.DirectDownload.http_port":            "保留：端口号",
 	"nagi.v1.DirectDownload.error":                "没有查看访问地址时去掉 IP",
@@ -549,8 +550,11 @@ func (a *API) filterNodes(ctx context.Context, x *access, m *nagiv1.ListNodesRes
 
 func cleanNodeInfo(x *access, n *nagiv1.Node) {
 	if info := n.GetInfo(); info != nil {
-		if d := info.GetDirectDownload(); d != nil && !x.can(auth.PermAddresses) {
-			d.Address, d.Error, d.HttpError = "", scrubIPs(d.GetError()), scrubIPs(d.GetHttpError())
+		if !x.can(auth.PermAddresses) {
+			info.PublicEgressIps = nil
+			if d := info.GetDirectDownload(); d != nil {
+				d.Address, d.Error, d.HttpError = "", scrubIPs(d.GetError()), scrubIPs(d.GetHttpError())
+			}
 		}
 		// 节点上的用户名只给能打开节点终端的人。
 		if !x.can(auth.PermNodeRoot) {
