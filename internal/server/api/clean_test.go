@@ -200,7 +200,7 @@ func TestCleanNodes(t *testing.T) {
 		return &nagiv1.ListNodesResponse{Nodes: []*nagiv1.Node{
 			{Id: "n1", Name: "a", Address: "203.0.113.1", Online: true, AlertRules: &nagiv1.AlertRules{},
 				UnknownContainers: []*nagiv1.UnknownContainer{{ProjectName: "x"}}, StaleProjects: []*nagiv1.StaleProject{{ProjectName: "y"}},
-				Info:  &nagiv1.NodeInfo{Hostname: "host-a", Os: "linux", Version: "0.34", ProjectsRoot: "/srv", ReplicaDir: "/r", DirectDownload: &nagiv1.DirectDownload{Address: "203.0.113.1"}, Cpus: 4},
+				Info:  &nagiv1.NodeInfo{Hostname: "host-a", Os: "linux", Version: "0.34", ProjectsRoot: "/srv", ReplicaDir: "/r", DirectDownload: &nagiv1.DirectDownload{Address: "203.0.113.1"}, Cpus: 4, PublicEgressIps: []string{"8.8.4.4", "2606:4700::1"}},
 				Usage: &nagiv1.NodeUsage{Disks: []*nagiv1.DiskUsage{{Mount: "/", TotalBytes: 10}}}},
 			{Id: "n2", Name: "b", Address: "203.0.113.2", Online: true},
 		}}
@@ -222,13 +222,13 @@ func TestCleanNodes(t *testing.T) {
 	}
 	m = res()
 	a.filterReply(ctx, memberAccess(auth.PresetOperator|auth.PermsOf(auth.PermNodeDetails, auth.PermNodeManage)), m)
-	if n := m.Nodes[0]; n.Info.Hostname != "host-a" || n.AlertRules == nil || n.Address != "" {
+	if n := m.Nodes[0]; n.Info.Hostname != "host-a" || n.AlertRules == nil || n.Address != "" || len(n.Info.PublicEgressIps) != 0 {
 		t.Errorf("有查看节点详情、节点管理：%v", n)
 	}
 	// 有「查看访问地址」时给看得到的节点的地址（端口映射的 IP:端口），看不到的节点仍然整条去掉。
 	m = res()
 	a.filterReply(ctx, memberAccess(auth.PresetOperator|auth.PermsOf(auth.PermAddresses)), m)
-	if len(m.Nodes) != 1 || m.Nodes[0].Address != "203.0.113.1" || m.Nodes[0].Info.DirectDownload.Address == "" {
+	if len(m.Nodes) != 1 || m.Nodes[0].Address != "203.0.113.1" || m.Nodes[0].Info.DirectDownload.Address == "" || len(m.Nodes[0].Info.PublicEgressIps) != 2 {
 		t.Errorf("有查看访问地址：%v", m.Nodes)
 	}
 	m = res()

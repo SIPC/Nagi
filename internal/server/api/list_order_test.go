@@ -218,8 +218,17 @@ func TestListNodesPerNodeFields(t *testing.T) {
 
 // 离线节点显示最后一次的来源地址；没有记录的留空；移除节点时一起删掉，重新加入后不沿用。
 func TestListNodesOfflineAddress(t *testing.T) {
-	a, q := scopeTestAPI(t, `INSERT INTO settings (key, value) VALUES ('`+nodes.SettingNodeAddressPrefix+`n1', '203.0.113.7')`)
+	a, q := scopeTestAPI(t, `INSERT INTO settings (key, value) VALUES ('`+nodes.SettingNodeAddressPrefix+`n1', '9.9.9.9'), ('`+nodes.SettingNodeAddressPrefix+`n2', '192.168.1.4')`)
 	ctx := auth.WithUser(context.Background(), auth.User{ID: 2, Role: auth.RoleAdmin})
+	info, err := proto.Marshal(&nagiv1.NodeInfo{Version: "v0.38.0", PublicEgressIps: []string{
+		"2606:4700:0::7", "1.2.3.4", "::ffff:8.8.4.4", "192.168.1.4", "fd4e:6167::1", "203.0.113.7", "8.8.4.4",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.UpdateNodeSeen(ctx, store.UpdateNodeSeenParams{ID: "n1", LastSeen: 42, Info: info}); err != nil {
+		t.Fatal(err)
+	}
 	key, err := sealer.Load(filepath.Join(t.TempDir(), "master.key"))
 	if err != nil {
 		t.Fatal(err)
@@ -227,23 +236,28 @@ func TestListNodesOfflineAddress(t *testing.T) {
 	a.Nodes = nodes.NewRegistry(q, slog.Default(), key, nil)
 	a.Projects = &projects.Service{Q: q, Nodes: a.Nodes, Sealer: key, Log: slog.Default()}
 	a.Log = slog.Default()
-	addrs := func() map[string]string {
-		t.Helper()
-		r, err := (&nodeService{a}).ListNodes(ctx, connect.NewRequest(&nagiv1.ListNodesRequest{}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := map[string]string{}
-		for _, n := range r.Msg.GetNodes() {
-			if n.GetOnline() {
-				t.Fatalf("%s 不应在线", n.GetId())
-			}
-			out[n.GetId()] = n.GetAddress()
-		}
-		return out
+	r, err := (&nodeService{a}).ListNodes(ctx, connect.NewRequest(&nagiv1.ListNodesRequest{}))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := addrs(); got["n1"] != "203.0.113.7" || got["n2"] != "" {
-		t.Fatalf("addresses = %v", got)
+	if len(r.Msg.GetNodes()) != 2 {
+		t.Fatalf("expected both nodes: %v", r.Msg)
+	}
+	for _, n := range r.Msg.GetNodes() {
+		if n.GetOnline() {
+			t.Fatalf("%s 不应在线", n.GetId())
+		}
+		switch n.GetId() {
+		case "n1":
+			want := []string{"1.2.3.4", "8.8.4.4", "9.9.9.9", "2606:4700::7"}
+			if n.GetAddress() != "9.9.9.9" || !slices.Equal(n.GetInfo().GetPublicEgressIps(), want) {
+				t.Fatalf("node with observations: %v", n)
+			}
+		case "n2":
+			if n.GetAddress() != "192.168.1.4" || len(n.GetInfo().GetPublicEgressIps()) != 0 {
+				t.Fatalf("legacy node: %v", n)
+			}
+		}
 	}
 	if err := (&nodeService{a}).forgetNode(ctx, "n1"); err != nil {
 		t.Fatal(err)
