@@ -8,6 +8,25 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.1-pre.1
+
+This is a prerelease of v0.38.1, available only through the prerelease channel.
+
+### New features
+
+- Added a Handover Recovery page to restore service routes and project connections in batches from the source manifest, and to check whether nodes have applied the configuration.
+- Added automatic path selection for internal traffic between the panel and nodes. Both sides must participate before path selection takes effect.
+
+### Improvements
+
+- Nodes with no dependencies on each other can upgrade in parallel. Dependent upgrades wait for the required nodes to return to a healthy state.
+- The node list can display multiple public egress IPv4 and IPv6 addresses.
+- The Logs page opens Audit & Recordings by default.
+
+### Fixes
+
+- Fixed handovers failing to reuse existing replica directories on backup nodes. Sync progress now shows preparation status and planned transfer size separately and offers a retry.
+
 ## v0.38.0
 
 ### New features
