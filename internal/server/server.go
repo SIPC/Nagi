@@ -383,6 +383,12 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			d.Close()
 			return nil, err
 		}
+		term, err := standby.LoadTerm(ctx, s.q)
+		if err != nil {
+			d.Close()
+			return nil, err
+		}
+		s.nodes.AlertTerm.Store(term)
 		s.primary.RefreshCluster()
 		s.nodes.Cluster = s.primary.Cluster
 		s.nodes.OnReport = s.projects.Sync

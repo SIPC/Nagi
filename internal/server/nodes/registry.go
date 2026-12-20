@@ -130,6 +130,8 @@ type Registry struct {
 	OnReport func(c *Conn, req *nagiv1.ReportRequest)
 	// Cluster 返回主备面板的信息，随上报的回复告诉节点（见 docs/standby.md）。
 	Cluster func() *nagiv1.PanelCluster
+	// AlertTerm 随主面板启动和任期提交更新，成员快照刷新时告警仍能落账。
+	AlertTerm atomic.Uint64
 	// Self 是本面板的公钥指纹。
 	Self string
 	// ReadOnly：本面板是备用面板，不给节点下发任何东西（告警配置、面板域名），只查询。
@@ -201,6 +203,8 @@ type nodeState struct {
 	syncing  bool
 	syncConn *Conn
 	syncNext *nagiv1.ReportRequest
+	// 非空时已有一个推送者，跨连接只保留最新的面板地址。
+	panelAddress *nagiv1.AddPanelRequest
 	// alerts 是上报里告警快照的后台保存（见 reportAlerts）。
 	alerts alertSaver
 }
@@ -993,12 +997,35 @@ func (r *Registry) PushAddress(address, fingerprint string) {
 		if c.remote.IsLoopback() || c.Pending() {
 			continue
 		}
-		go func(c *Conn) {
+		st := r.state(c.NodeID)
+		st.mu.Lock()
+		running := st.panelAddress != nil
+		st.panelAddress = &nagiv1.AddPanelRequest{Address: address, Fingerprint: fingerprint}
+		st.mu.Unlock()
+		if !running {
+			go r.pushAddress(c.NodeID, st)
+		}
+	}
+}
+
+func (r *Registry) pushAddress(id string, st *nodeState) {
+	for {
+		st.mu.Lock()
+		req := st.panelAddress
+		st.mu.Unlock()
+		if c, err := r.Get(id); err == nil && !c.remote.IsLoopback() {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
-			if _, err := c.Agent.AddPanel(ctx, &nagiv1.AddPanelRequest{Address: address, Fingerprint: fingerprint}); err != nil {
-				r.log.Warn("把面板的新地址告诉节点失败", "node", c.NodeID, "err", err)
+			if _, err := c.Agent.AddPanel(ctx, req); err != nil {
+				r.log.Warn("把面板的新地址告诉节点失败", "node", id, "err", err)
 			}
-		}(c)
+			cancel()
+		}
+		st.mu.Lock()
+		if st.panelAddress == req {
+			st.panelAddress = nil
+			st.mu.Unlock()
+			return
+		}
+		st.mu.Unlock()
 	}
 }
