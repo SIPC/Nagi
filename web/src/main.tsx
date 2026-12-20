@@ -23,6 +23,7 @@ import { ProjectPage, ProjectSplit, projectTabs, type ProjectTab } from "@/pages
 import { AddContainerPage, ContainerPage, containerTabs, type DetailView } from "@/pages/project-containers";
 import { ServicePage, serviceTabs, type ServiceView } from "@/pages/project-service";
 import { NodePage, NodesPage, nodeTabs, type NodeTab, type NodesView } from "@/pages/nodes";
+import { HandoverPage } from "@/pages/handover";
 import { SettingsPage, settingsTabs, type SettingsTab } from "@/pages/settings";
 import { LogsPage, auditCategories, auditRanges, auditVias, type AuditSearch } from "@/pages/logs";
 import { adoptAccountLocale } from "@/i18n";
@@ -281,6 +282,20 @@ const nodesRoute = createRoute({
   },
 });
 
+const handoverRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/nodes/handover",
+  validateSearch: (search: Record<string, unknown>) => ({ batch: typeof search.batch === "string" && search.batch ? search.batch : undefined }),
+  beforeLoad: ({ context }) => {
+    if (context.queryClient.getQueryData<MeResponse>(["me"])?.role !== "admin") throw redirect({ to: "/nodes", replace: true });
+  },
+  component: function HandoverRoute() {
+    const { batch } = handoverRoute.useSearch();
+    const navigate = handoverRoute.useNavigate();
+    return <HandoverPage batchId={batch} onBatch={(id) => void navigate({ search: { batch: id } })} />;
+  },
+});
+
 const nodeRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/nodes/$nodeId",
@@ -388,7 +403,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   loginRoute,
   oauthRoute,
-  appRoute.addChildren([indexRoute, overviewRoute, projectsRoute, newProjectRoute, projectRoute.addChildren([containerRoute, serviceRoute, addContainerRoute]), nodesRoute, nodeRoute, logsRoute, auditRoute, activityRoute, settingsRoute]),
+  appRoute.addChildren([indexRoute, overviewRoute, projectsRoute, newProjectRoute, projectRoute.addChildren([containerRoute, serviceRoute, addContainerRoute]), nodesRoute, handoverRoute, nodeRoute, logsRoute, auditRoute, activityRoute, settingsRoute]),
 ]);
 
 const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: "intent", defaultNotFoundComponent: NotFound });
