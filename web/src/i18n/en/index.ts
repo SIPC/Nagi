@@ -21,6 +21,7 @@ import standby from "./standby";
 import update from "./update";
 import projects from "./projects";
 import nodes from "./nodes";
+import handover from "./handover";
 import nodeAccess from "./nodeAccess";
 import fileManager from "./fileManager";
 import nodeImages from "./nodeImages";
@@ -60,6 +61,7 @@ export default {
   update,
   projects,
   nodes,
+  handover,
   nodeAccess,
   fileManager,
   nodeImages,
