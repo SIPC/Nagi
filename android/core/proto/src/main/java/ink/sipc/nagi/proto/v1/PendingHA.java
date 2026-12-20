@@ -87,7 +87,7 @@ public  final class PendingHA extends
    * @param value The failoverEpoch to set.
    */
   private void setFailoverEpoch(long value) {
-    
+
     failoverEpoch_ = value;
   }
   /**
@@ -385,6 +385,123 @@ public  final class PendingHA extends
     checkByteStringIsUtf8(value);
     ensureBackupNodeIdsIsMutable();
     backupNodeIds_.add(value.toStringUtf8());
+  }
+
+  public static final int BACKUP_REPLICA_DIRS_FIELD_NUMBER = 6;
+  private static final class BackupReplicaDirsDefaultEntryHolder {
+    static final com.google.protobuf.MapEntryLite<
+        java.lang.String, java.lang.String> defaultEntry =
+            com.google.protobuf.MapEntryLite
+            .<java.lang.String, java.lang.String>newDefaultInstance(
+                com.google.protobuf.WireFormat.FieldType.STRING,
+                "",
+                com.google.protobuf.WireFormat.FieldType.STRING,
+                "");
+  }
+  private com.google.protobuf.MapFieldLite<
+      java.lang.String, java.lang.String> backupReplicaDirs_ =
+          com.google.protobuf.MapFieldLite.emptyMapField();
+  private com.google.protobuf.MapFieldLite<java.lang.String, java.lang.String>
+  internalGetBackupReplicaDirs() {
+    return backupReplicaDirs_;
+  }
+  private com.google.protobuf.MapFieldLite<java.lang.String, java.lang.String>
+  internalGetMutableBackupReplicaDirs() {
+    if (!backupReplicaDirs_.isMutable()) {
+      backupReplicaDirs_ = backupReplicaDirs_.mutableCopy();
+    }
+    return backupReplicaDirs_;
+  }
+  @java.lang.Override
+
+  public int getBackupReplicaDirsCount() {
+    return internalGetBackupReplicaDirs().size();
+  }
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public boolean containsBackupReplicaDirs(
+      java.lang.String key) {
+    java.util.Objects.requireNonNull(key);
+    return internalGetBackupReplicaDirs().containsKey(key);
+  }
+  /**
+   * Use {@link #getBackupReplicaDirsMap()} instead.
+   */
+  @java.lang.Override
+  @java.lang.Deprecated
+  public java.util.Map<java.lang.String, java.lang.String> getBackupReplicaDirs() {
+    return getBackupReplicaDirsMap();
+  }
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public java.util.Map<java.lang.String, java.lang.String> getBackupReplicaDirsMap() {
+    return java.util.Collections.unmodifiableMap(
+        internalGetBackupReplicaDirs());
+  }
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public /* nullable */
+java.lang.String getBackupReplicaDirsOrDefault(
+      java.lang.String key,
+      /* nullable */
+java.lang.String defaultValue) {
+    java.util.Objects.requireNonNull(key);
+    java.util.Map<java.lang.String, java.lang.String> map =
+        internalGetBackupReplicaDirs();
+    java.lang.String v = map.get(key);
+    return v != null ? v : defaultValue;
+  }
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  @java.lang.Override
+
+  public java.lang.String getBackupReplicaDirsOrThrow(
+      java.lang.String key) {
+    java.util.Objects.requireNonNull(key);
+    java.util.Map<java.lang.String, java.lang.String> map =
+        internalGetBackupReplicaDirs();
+    java.lang.String v = map.get(key);
+    if (v == null) {
+      throw new java.lang.IllegalArgumentException();
+    }
+    return v;
+  }
+  /**
+   * <pre>
+   * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+   * </pre>
+   *
+   * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+   */
+  private java.util.Map<java.lang.String, java.lang.String>
+  getMutableBackupReplicaDirsMap() {
+    return internalGetMutableBackupReplicaDirs();
   }
 
   public static ink.sipc.nagi.proto.v1.PendingHA parseFrom(
@@ -853,6 +970,134 @@ public  final class PendingHA extends
       return this;
     }
 
+    @java.lang.Override
+
+    public int getBackupReplicaDirsCount() {
+      return instance.getBackupReplicaDirsMap().size();
+    }
+    /**
+     * <pre>
+     * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+     */
+    @java.lang.Override
+
+    public boolean containsBackupReplicaDirs(
+        java.lang.String key) {
+      java.util.Objects.requireNonNull(key);
+      return instance.getBackupReplicaDirsMap().containsKey(key);
+    }
+
+    public Builder clearBackupReplicaDirs() {
+      copyOnWrite();
+      instance.getMutableBackupReplicaDirsMap().clear();
+      return this;
+    }
+    /**
+     * <pre>
+     * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+     */
+
+    public Builder removeBackupReplicaDirs(
+        java.lang.String key) {
+      java.util.Objects.requireNonNull(key);
+      copyOnWrite();
+      instance.getMutableBackupReplicaDirsMap().remove(key);
+      return this;
+    }
+    /**
+     * Use {@link #getBackupReplicaDirsMap()} instead.
+     */
+    @java.lang.Override
+    @java.lang.Deprecated
+    public java.util.Map<java.lang.String, java.lang.String> getBackupReplicaDirs() {
+      return getBackupReplicaDirsMap();
+    }
+    /**
+     * <pre>
+     * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+     */
+    @java.lang.Override
+    public java.util.Map<java.lang.String, java.lang.String> getBackupReplicaDirsMap() {
+      return java.util.Collections.unmodifiableMap(
+          instance.getBackupReplicaDirsMap());
+    }
+    /**
+     * <pre>
+     * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+     */
+    @java.lang.Override
+
+    public /* nullable */
+java.lang.String getBackupReplicaDirsOrDefault(
+        java.lang.String key,
+        /* nullable */
+java.lang.String defaultValue) {
+      java.util.Objects.requireNonNull(key);
+      java.util.Map<java.lang.String, java.lang.String> map =
+          instance.getBackupReplicaDirsMap();
+      return map.containsKey(key) ? map.get(key) : defaultValue;
+    }
+    /**
+     * <pre>
+     * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+     */
+    @java.lang.Override
+
+    public java.lang.String getBackupReplicaDirsOrThrow(
+        java.lang.String key) {
+      java.util.Objects.requireNonNull(key);
+      java.util.Map<java.lang.String, java.lang.String> map =
+          instance.getBackupReplicaDirsMap();
+      if (!map.containsKey(key)) {
+        throw new java.lang.IllegalArgumentException();
+      }
+      return map.get(key);
+    }
+    /**
+     * <pre>
+     * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+     */
+    public Builder putBackupReplicaDirs(
+        java.lang.String key,
+        java.lang.String value) {
+      java.util.Objects.requireNonNull(key);
+      java.util.Objects.requireNonNull(value);
+      copyOnWrite();
+      instance.getMutableBackupReplicaDirsMap().put(key, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+     * </pre>
+     *
+     * <code>map&lt;string, string&gt; backup_replica_dirs = 6 [json_name = "backupReplicaDirs"];</code>
+     */
+    public Builder putAllBackupReplicaDirs(
+        java.util.Map<java.lang.String, java.lang.String> values) {
+      copyOnWrite();
+      instance.getMutableBackupReplicaDirsMap().putAll(values);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.PendingHA)
   }
   @java.lang.Override
@@ -875,10 +1120,12 @@ public  final class PendingHA extends
             "backupNodeId_",
             "privileged_",
             "backupNodeIds_",
+            "backupReplicaDirs_",
+            BackupReplicaDirsDefaultEntryHolder.defaultEntry,
           };
           java.lang.String info =
-              "\u0000\u0005\u0000\u0001\u0001\u0005\u0005\u0000\u0002\u0000\u0001\u1009\u0000\u0002" +
-              "\u0003\u0003\u0208\u0004\u021a\u0005\u021a";
+              "\u0000\u0006\u0000\u0001\u0001\u0006\u0006\u0001\u0002\u0000\u0001\u1009\u0000\u0002" +
+              "\u0003\u0003\u0208\u0004\u021a\u0005\u021a\u00062";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

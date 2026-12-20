@@ -717,6 +717,7 @@ func (a *agent) nodeInfo(ctx context.Context) *nagiv1.NodeInfo {
 		FileOps:         true,
 		ImageOps:        true,
 		ReplicaDirs:     true,
+		KeepReplicaDir:  true,
 		ProxyDisabled:   a.cfg.DisableProxy,
 		EgressError:     a.egress.Error(),
 		ReportsCerts:    true,

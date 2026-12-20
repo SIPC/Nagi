@@ -979,8 +979,10 @@ type PendingHA struct {
 	// 缓存里的配置有哪些特权内容（spec.PrivilegeReasons）。确认后别的节点会运行它，界面上要醒目提示。
 	Privileged    []string `protobuf:"bytes,4,rep,name=privileged,proto3" json:"privileged,omitempty"`
 	BackupNodeIds []string `protobuf:"bytes,5,rep,name=backup_node_ids,json=backupNodeIds,proto3" json:"backup_node_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+	BackupReplicaDirs map[string]string `protobuf:"bytes,6,rep,name=backup_replica_dirs,json=backupReplicaDirs,proto3" json:"backup_replica_dirs,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PendingHA) Reset() {
@@ -1044,6 +1046,13 @@ func (x *PendingHA) GetPrivileged() []string {
 func (x *PendingHA) GetBackupNodeIds() []string {
 	if x != nil {
 		return x.BackupNodeIds
+	}
+	return nil
+}
+
+func (x *PendingHA) GetBackupReplicaDirs() map[string]string {
+	if x != nil {
+		return x.BackupReplicaDirs
 	}
 	return nil
 }
@@ -2761,7 +2770,9 @@ type BackupTarget struct {
 	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	Name   string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// mesh 公钥。
-	Key           []byte `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	Key []byte `protobuf:"bytes,3,opt,name=key,proto3" json:"key,omitempty"`
+	// 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+	ReplicaDir    *string `protobuf:"bytes,4,opt,name=replica_dir,json=replicaDir,proto3,oneof" json:"replica_dir,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2815,6 +2826,13 @@ func (x *BackupTarget) GetKey() []byte {
 		return x.Key
 	}
 	return nil
+}
+
+func (x *BackupTarget) GetReplicaDir() string {
+	if x != nil && x.ReplicaDir != nil {
+		return *x.ReplicaDir
+	}
+	return ""
 }
 
 // ContainerStatus 是节点上报的一个容器的运行状态。
@@ -3163,9 +3181,11 @@ type NodeInfo struct {
 	ShellUsers []string `protobuf:"bytes,47,rep,name=shell_users,json=shellUsers,proto3" json:"shell_users,omitempty"`
 	// 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
 	// 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
-	PanelWatch    bool `protobuf:"varint,48,opt,name=panel_watch,json=panelWatch,proto3" json:"panel_watch,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PanelWatch bool `protobuf:"varint,48,opt,name=panel_watch,json=panelWatch,proto3" json:"panel_watch,omitempty"`
+	// 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+	KeepReplicaDir bool `protobuf:"varint,49,opt,name=keep_replica_dir,json=keepReplicaDir,proto3" json:"keep_replica_dir,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *NodeInfo) Reset() {
@@ -3432,6 +3452,13 @@ func (x *NodeInfo) GetShellUsers() []string {
 func (x *NodeInfo) GetPanelWatch() bool {
 	if x != nil {
 		return x.PanelWatch
+	}
+	return false
+}
+
+func (x *NodeInfo) GetKeepReplicaDir() bool {
+	if x != nil {
+		return x.KeepReplicaDir
 	}
 	return false
 }
@@ -6927,7 +6954,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x13backup_replica_dirs\x18\x1f \x03(\v2).nagi.v1.Container.BackupReplicaDirsEntryR\x11backupReplicaDirs\x1aD\n" +
 	"\x16BackupReplicaDirsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd5\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf6\x02\n" +
 	"\tPendingHA\x123\n" +
 	"\bfailover\x18\x01 \x01(\v2\x17.nagi.v1.FailoverConfigR\bfailover\x12%\n" +
 	"\x0efailover_epoch\x18\x02 \x01(\x04R\rfailoverEpoch\x12$\n" +
@@ -6935,7 +6962,11 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"privileged\x18\x04 \x03(\tR\n" +
 	"privileged\x12&\n" +
-	"\x0fbackup_node_ids\x18\x05 \x03(\tR\rbackupNodeIds\"\xf5\x03\n" +
+	"\x0fbackup_node_ids\x18\x05 \x03(\tR\rbackupNodeIds\x12Y\n" +
+	"\x13backup_replica_dirs\x18\x06 \x03(\v2).nagi.v1.PendingHA.BackupReplicaDirsEntryR\x11backupReplicaDirs\x1aD\n" +
+	"\x16BackupReplicaDirsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf5\x03\n" +
 	"\x0fContainerConfig\x12\x18\n" +
 	"\acompose\x18\x01 \x01(\tR\acompose\x12!\n" +
 	"\x03env\x18\x02 \x03(\v2\x0f.nagi.v1.EnvVarR\x03env\x12I\n" +
@@ -7119,11 +7150,14 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a`\n" +
 	"\x14RouteAlertRulesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.nagi.v1.EffectiveAlertRulesR\x05value:\x028\x01\"M\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.nagi.v1.EffectiveAlertRulesR\x05value:\x028\x01\"\x83\x01\n" +
 	"\fBackupTarget\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +
-	"\x03key\x18\x03 \x01(\fR\x03key\"\xce\x03\n" +
+	"\x03key\x18\x03 \x01(\fR\x03key\x12$\n" +
+	"\vreplica_dir\x18\x04 \x01(\tH\x00R\n" +
+	"replicaDir\x88\x01\x01B\x0e\n" +
+	"\f_replica_dir\"\xce\x03\n" +
 	"\x0fContainerStatus\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
@@ -7154,7 +7188,7 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\vtotal_bytes\x18\x02 \x01(\x04R\n" +
 	"totalBytes\x12\x1d\n" +
 	"\n" +
-	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xaf\t\n" +
+	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xd9\t\n" +
 	"\bNodeInfo\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
@@ -7197,7 +7231,8 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\vshell_users\x18/ \x03(\tR\n" +
 	"shellUsers\x12\x1f\n" +
 	"\vpanel_watch\x180 \x01(\bR\n" +
-	"panelWatch\"\x88\x02\n" +
+	"panelWatch\x12(\n" +
+	"\x10keep_replica_dir\x181 \x01(\bR\x0ekeepReplicaDir\"\x88\x02\n" +
 	"\x0eDirectDownload\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x10\n" +
 	"\x03off\x18\x02 \x01(\bR\x03off\x12\x18\n" +
@@ -7599,7 +7634,7 @@ func file_nagi_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_nagi_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_nagi_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
+var file_nagi_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 76)
 var file_nagi_v1_common_proto_goTypes = []any{
 	(Stateful)(0),                 // 0: nagi.v1.Stateful
 	(HealthMode)(0),               // 1: nagi.v1.HealthMode
@@ -7666,34 +7701,35 @@ var file_nagi_v1_common_proto_goTypes = []any{
 	(*LinkNode)(nil),              // 62: nagi.v1.LinkNode
 	(*LinkAllow)(nil),             // 63: nagi.v1.LinkAllow
 	nil,                           // 64: nagi.v1.Container.BackupReplicaDirsEntry
-	nil,                           // 65: nagi.v1.ContainerConfig.ServiceEnvEntry
-	nil,                           // 66: nagi.v1.Version.ImagesEntry
-	nil,                           // 67: nagi.v1.Deployment.VersionsEntry
-	nil,                           // 68: nagi.v1.ContainerSpec.ImagesEntry
-	nil,                           // 69: nagi.v1.ContainerSpec.RouteAlertRulesEntry
-	nil,                           // 70: nagi.v1.DeployResult.ImagesEntry
-	nil,                           // 71: nagi.v1.AlertRules.EnabledEntry
-	nil,                           // 72: nagi.v1.AlertPolicy.RulesEntry
-	nil,                           // 73: nagi.v1.AlertPolicy.NotificationsEntry
-	nil,                           // 74: nagi.v1.AlertOverride.RulesEntry
-	nil,                           // 75: nagi.v1.EffectiveAlertRules.RulesEntry
-	nil,                           // 76: nagi.v1.EffectiveAlertRules.NotificationsEntry
-	(*timestamppb.Timestamp)(nil), // 77: google.protobuf.Timestamp
+	nil,                           // 65: nagi.v1.PendingHA.BackupReplicaDirsEntry
+	nil,                           // 66: nagi.v1.ContainerConfig.ServiceEnvEntry
+	nil,                           // 67: nagi.v1.Version.ImagesEntry
+	nil,                           // 68: nagi.v1.Deployment.VersionsEntry
+	nil,                           // 69: nagi.v1.ContainerSpec.ImagesEntry
+	nil,                           // 70: nagi.v1.ContainerSpec.RouteAlertRulesEntry
+	nil,                           // 71: nagi.v1.DeployResult.ImagesEntry
+	nil,                           // 72: nagi.v1.AlertRules.EnabledEntry
+	nil,                           // 73: nagi.v1.AlertPolicy.RulesEntry
+	nil,                           // 74: nagi.v1.AlertPolicy.NotificationsEntry
+	nil,                           // 75: nagi.v1.AlertOverride.RulesEntry
+	nil,                           // 76: nagi.v1.EffectiveAlertRules.RulesEntry
+	nil,                           // 77: nagi.v1.EffectiveAlertRules.NotificationsEntry
+	(*timestamppb.Timestamp)(nil), // 78: google.protobuf.Timestamp
 }
 var file_nagi_v1_common_proto_depIdxs = []int32{
-	77,  // 0: nagi.v1.Project.created_at:type_name -> google.protobuf.Timestamp
+	78,  // 0: nagi.v1.Project.created_at:type_name -> google.protobuf.Timestamp
 	15,  // 1: nagi.v1.Project.routes:type_name -> nagi.v1.Exposure
 	8,   // 2: nagi.v1.Project.containers:type_name -> nagi.v1.Container
 	4,   // 3: nagi.v1.Project.settings:type_name -> nagi.v1.ProjectSettings
 	16,  // 4: nagi.v1.Project.shared_env_draft:type_name -> nagi.v1.EnvVar
 	3,   // 5: nagi.v1.Project.links:type_name -> nagi.v1.LinkedProject
-	77,  // 6: nagi.v1.Project.rebuilt_at:type_name -> google.protobuf.Timestamp
+	78,  // 6: nagi.v1.Project.rebuilt_at:type_name -> google.protobuf.Timestamp
 	16,  // 7: nagi.v1.ProjectSettings.shared_env:type_name -> nagi.v1.EnvVar
 	38,  // 8: nagi.v1.ProjectSettings.alert_rules:type_name -> nagi.v1.AlertRules
 	7,   // 9: nagi.v1.ProjectSettings.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
 	5,   // 10: nagi.v1.ProjectSettings.egress:type_name -> nagi.v1.Egress
 	5,   // 11: nagi.v1.ProjectEgress.egress:type_name -> nagi.v1.Egress
-	77,  // 12: nagi.v1.Container.created_at:type_name -> google.protobuf.Timestamp
+	78,  // 12: nagi.v1.Container.created_at:type_name -> google.protobuf.Timestamp
 	10,  // 13: nagi.v1.Container.config:type_name -> nagi.v1.ContainerConfig
 	10,  // 14: nagi.v1.Container.draft:type_name -> nagi.v1.ContainerConfig
 	53,  // 15: nagi.v1.Container.backup:type_name -> nagi.v1.BackupStatus
@@ -7706,90 +7742,91 @@ var file_nagi_v1_common_proto_depIdxs = []int32{
 	53,  // 22: nagi.v1.Container.backups:type_name -> nagi.v1.BackupStatus
 	64,  // 23: nagi.v1.Container.backup_replica_dirs:type_name -> nagi.v1.Container.BackupReplicaDirsEntry
 	56,  // 24: nagi.v1.PendingHA.failover:type_name -> nagi.v1.FailoverConfig
-	16,  // 25: nagi.v1.ContainerConfig.env:type_name -> nagi.v1.EnvVar
-	65,  // 26: nagi.v1.ContainerConfig.service_env:type_name -> nagi.v1.ContainerConfig.ServiceEnvEntry
-	18,  // 27: nagi.v1.ContainerConfig.form:type_name -> nagi.v1.ImageForm
-	14,  // 28: nagi.v1.ContainerConfig.source:type_name -> nagi.v1.Source
-	0,   // 29: nagi.v1.ContainerConfig.stateful:type_name -> nagi.v1.Stateful
-	77,  // 30: nagi.v1.Version.created_at:type_name -> google.protobuf.Timestamp
-	77,  // 31: nagi.v1.Version.deployed_at:type_name -> google.protobuf.Timestamp
-	66,  // 32: nagi.v1.Version.images:type_name -> nagi.v1.Version.ImagesEntry
-	77,  // 33: nagi.v1.Deployment.time:type_name -> google.protobuf.Timestamp
-	67,  // 34: nagi.v1.Deployment.versions:type_name -> nagi.v1.Deployment.VersionsEntry
-	77,  // 35: nagi.v1.Snapshot.time:type_name -> google.protobuf.Timestamp
-	16,  // 36: nagi.v1.EnvList.vars:type_name -> nagi.v1.EnvVar
-	19,  // 37: nagi.v1.ImageForm.ports:type_name -> nagi.v1.PortMapping
-	16,  // 38: nagi.v1.ImageForm.env:type_name -> nagi.v1.EnvVar
-	1,   // 39: nagi.v1.ImageForm.health_mode:type_name -> nagi.v1.HealthMode
-	21,  // 40: nagi.v1.ServiceStatus.health_check:type_name -> nagi.v1.HealthCheckStatus
-	77,  // 41: nagi.v1.HealthCheckStatus.last_checked:type_name -> google.protobuf.Timestamp
-	20,  // 42: nagi.v1.ProjectStatus.services:type_name -> nagi.v1.ServiceStatus
-	23,  // 43: nagi.v1.ProjectStatus.image_updates:type_name -> nagi.v1.ImageUpdate
-	77,  // 44: nagi.v1.ProjectStatus.images_checked_at:type_name -> google.protobuf.Timestamp
-	2,   // 45: nagi.v1.ProjectSummary.project:type_name -> nagi.v1.Project
-	22,  // 46: nagi.v1.ProjectSummary.status:type_name -> nagi.v1.ProjectStatus
-	10,  // 47: nagi.v1.ContainerSpec.config:type_name -> nagi.v1.ContainerConfig
-	16,  // 48: nagi.v1.ContainerSpec.shared_env:type_name -> nagi.v1.EnvVar
-	68,  // 49: nagi.v1.ContainerSpec.images:type_name -> nagi.v1.ContainerSpec.ImagesEntry
-	15,  // 50: nagi.v1.ContainerSpec.routes:type_name -> nagi.v1.Exposure
-	26,  // 51: nagi.v1.ContainerSpec.backup:type_name -> nagi.v1.BackupTarget
-	38,  // 52: nagi.v1.ContainerSpec.alert_rules:type_name -> nagi.v1.AlertRules
-	7,   // 53: nagi.v1.ContainerSpec.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
-	7,   // 54: nagi.v1.ContainerSpec.project_snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
-	26,  // 55: nagi.v1.ContainerSpec.backups:type_name -> nagi.v1.BackupTarget
-	43,  // 56: nagi.v1.ContainerSpec.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
-	69,  // 57: nagi.v1.ContainerSpec.route_alert_rules:type_name -> nagi.v1.ContainerSpec.RouteAlertRulesEntry
-	20,  // 58: nagi.v1.ContainerStatus.services:type_name -> nagi.v1.ServiceStatus
-	23,  // 59: nagi.v1.ContainerStatus.image_updates:type_name -> nagi.v1.ImageUpdate
-	77,  // 60: nagi.v1.ContainerStatus.images_checked_at:type_name -> google.protobuf.Timestamp
-	53,  // 61: nagi.v1.ContainerStatus.backup:type_name -> nagi.v1.BackupStatus
-	53,  // 62: nagi.v1.ContainerStatus.backups:type_name -> nagi.v1.BackupStatus
-	29,  // 63: nagi.v1.NodeUsage.disks:type_name -> nagi.v1.DiskUsage
-	31,  // 64: nagi.v1.NodeInfo.direct_download:type_name -> nagi.v1.DirectDownload
-	77,  // 65: nagi.v1.DomainCert.not_after:type_name -> google.protobuf.Timestamp
-	77,  // 66: nagi.v1.LogLine.time:type_name -> google.protobuf.Timestamp
-	35,  // 67: nagi.v1.DeployEvent.result:type_name -> nagi.v1.DeployResult
-	70,  // 68: nagi.v1.DeployResult.images:type_name -> nagi.v1.DeployResult.ImagesEntry
-	71,  // 69: nagi.v1.AlertRules.enabled:type_name -> nagi.v1.AlertRules.EnabledEntry
-	37,  // 70: nagi.v1.AlertConfig.channels:type_name -> nagi.v1.AlertChannel
-	38,  // 71: nagi.v1.AlertConfig.rules:type_name -> nagi.v1.AlertRules
-	43,  // 72: nagi.v1.AlertConfig.effective:type_name -> nagi.v1.EffectiveAlertRules
-	72,  // 73: nagi.v1.AlertPolicy.rules:type_name -> nagi.v1.AlertPolicy.RulesEntry
-	73,  // 74: nagi.v1.AlertPolicy.notifications:type_name -> nagi.v1.AlertPolicy.NotificationsEntry
-	74,  // 75: nagi.v1.AlertOverride.rules:type_name -> nagi.v1.AlertOverride.RulesEntry
-	75,  // 76: nagi.v1.EffectiveAlertRules.rules:type_name -> nagi.v1.EffectiveAlertRules.RulesEntry
-	76,  // 77: nagi.v1.EffectiveAlertRules.notifications:type_name -> nagi.v1.EffectiveAlertRules.NotificationsEntry
-	77,  // 78: nagi.v1.Alert.time:type_name -> google.protobuf.Timestamp
-	77,  // 79: nagi.v1.Alert.since:type_name -> google.protobuf.Timestamp
-	77,  // 80: nagi.v1.MeshPeerStatus.last_handshake:type_name -> google.protobuf.Timestamp
-	47,  // 81: nagi.v1.MeshStatus.peers:type_name -> nagi.v1.MeshPeerStatus
-	77,  // 82: nagi.v1.BackupStatus.last_sync:type_name -> google.protobuf.Timestamp
-	77,  // 83: nagi.v1.BackupStatus.started_at:type_name -> google.protobuf.Timestamp
-	77,  // 84: nagi.v1.Replica.last_sync:type_name -> google.protobuf.Timestamp
-	55,  // 85: nagi.v1.FailoverConfig.a:type_name -> nagi.v1.FailoverParticipant
-	55,  // 86: nagi.v1.FailoverConfig.b:type_name -> nagi.v1.FailoverParticipant
-	55,  // 87: nagi.v1.FailoverConfig.witness:type_name -> nagi.v1.FailoverParticipant
-	56,  // 88: nagi.v1.FailoverStatus.config:type_name -> nagi.v1.FailoverConfig
-	77,  // 89: nagi.v1.FailoverStatus.last_sync:type_name -> google.protobuf.Timestamp
-	61,  // 90: nagi.v1.LinkPlan.proxies:type_name -> nagi.v1.LinkProxy
-	63,  // 91: nagi.v1.LinkPlan.allows:type_name -> nagi.v1.LinkAllow
-	59,  // 92: nagi.v1.LinkPlan.entries:type_name -> nagi.v1.LinkEntry
-	60,  // 93: nagi.v1.LinkPlan.entry_allows:type_name -> nagi.v1.LinkEntryAllow
-	6,   // 94: nagi.v1.LinkPlan.egress:type_name -> nagi.v1.ProjectEgress
-	62,  // 95: nagi.v1.LinkEntry.nodes:type_name -> nagi.v1.LinkNode
-	38,  // 96: nagi.v1.LinkEntry.alert_rules:type_name -> nagi.v1.AlertRules
-	43,  // 97: nagi.v1.LinkEntry.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
-	62,  // 98: nagi.v1.LinkProxy.nodes:type_name -> nagi.v1.LinkNode
-	17,  // 99: nagi.v1.ContainerConfig.ServiceEnvEntry.value:type_name -> nagi.v1.EnvList
-	43,  // 100: nagi.v1.ContainerSpec.RouteAlertRulesEntry.value:type_name -> nagi.v1.EffectiveAlertRules
-	40,  // 101: nagi.v1.AlertPolicy.RulesEntry.value:type_name -> nagi.v1.AlertRule
-	40,  // 102: nagi.v1.AlertOverride.RulesEntry.value:type_name -> nagi.v1.AlertRule
-	40,  // 103: nagi.v1.EffectiveAlertRules.RulesEntry.value:type_name -> nagi.v1.AlertRule
-	104, // [104:104] is the sub-list for method output_type
-	104, // [104:104] is the sub-list for method input_type
-	104, // [104:104] is the sub-list for extension type_name
-	104, // [104:104] is the sub-list for extension extendee
-	0,   // [0:104] is the sub-list for field type_name
+	65,  // 25: nagi.v1.PendingHA.backup_replica_dirs:type_name -> nagi.v1.PendingHA.BackupReplicaDirsEntry
+	16,  // 26: nagi.v1.ContainerConfig.env:type_name -> nagi.v1.EnvVar
+	66,  // 27: nagi.v1.ContainerConfig.service_env:type_name -> nagi.v1.ContainerConfig.ServiceEnvEntry
+	18,  // 28: nagi.v1.ContainerConfig.form:type_name -> nagi.v1.ImageForm
+	14,  // 29: nagi.v1.ContainerConfig.source:type_name -> nagi.v1.Source
+	0,   // 30: nagi.v1.ContainerConfig.stateful:type_name -> nagi.v1.Stateful
+	78,  // 31: nagi.v1.Version.created_at:type_name -> google.protobuf.Timestamp
+	78,  // 32: nagi.v1.Version.deployed_at:type_name -> google.protobuf.Timestamp
+	67,  // 33: nagi.v1.Version.images:type_name -> nagi.v1.Version.ImagesEntry
+	78,  // 34: nagi.v1.Deployment.time:type_name -> google.protobuf.Timestamp
+	68,  // 35: nagi.v1.Deployment.versions:type_name -> nagi.v1.Deployment.VersionsEntry
+	78,  // 36: nagi.v1.Snapshot.time:type_name -> google.protobuf.Timestamp
+	16,  // 37: nagi.v1.EnvList.vars:type_name -> nagi.v1.EnvVar
+	19,  // 38: nagi.v1.ImageForm.ports:type_name -> nagi.v1.PortMapping
+	16,  // 39: nagi.v1.ImageForm.env:type_name -> nagi.v1.EnvVar
+	1,   // 40: nagi.v1.ImageForm.health_mode:type_name -> nagi.v1.HealthMode
+	21,  // 41: nagi.v1.ServiceStatus.health_check:type_name -> nagi.v1.HealthCheckStatus
+	78,  // 42: nagi.v1.HealthCheckStatus.last_checked:type_name -> google.protobuf.Timestamp
+	20,  // 43: nagi.v1.ProjectStatus.services:type_name -> nagi.v1.ServiceStatus
+	23,  // 44: nagi.v1.ProjectStatus.image_updates:type_name -> nagi.v1.ImageUpdate
+	78,  // 45: nagi.v1.ProjectStatus.images_checked_at:type_name -> google.protobuf.Timestamp
+	2,   // 46: nagi.v1.ProjectSummary.project:type_name -> nagi.v1.Project
+	22,  // 47: nagi.v1.ProjectSummary.status:type_name -> nagi.v1.ProjectStatus
+	10,  // 48: nagi.v1.ContainerSpec.config:type_name -> nagi.v1.ContainerConfig
+	16,  // 49: nagi.v1.ContainerSpec.shared_env:type_name -> nagi.v1.EnvVar
+	69,  // 50: nagi.v1.ContainerSpec.images:type_name -> nagi.v1.ContainerSpec.ImagesEntry
+	15,  // 51: nagi.v1.ContainerSpec.routes:type_name -> nagi.v1.Exposure
+	26,  // 52: nagi.v1.ContainerSpec.backup:type_name -> nagi.v1.BackupTarget
+	38,  // 53: nagi.v1.ContainerSpec.alert_rules:type_name -> nagi.v1.AlertRules
+	7,   // 54: nagi.v1.ContainerSpec.snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
+	7,   // 55: nagi.v1.ContainerSpec.project_snapshot_schedule:type_name -> nagi.v1.SnapshotSchedule
+	26,  // 56: nagi.v1.ContainerSpec.backups:type_name -> nagi.v1.BackupTarget
+	43,  // 57: nagi.v1.ContainerSpec.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
+	70,  // 58: nagi.v1.ContainerSpec.route_alert_rules:type_name -> nagi.v1.ContainerSpec.RouteAlertRulesEntry
+	20,  // 59: nagi.v1.ContainerStatus.services:type_name -> nagi.v1.ServiceStatus
+	23,  // 60: nagi.v1.ContainerStatus.image_updates:type_name -> nagi.v1.ImageUpdate
+	78,  // 61: nagi.v1.ContainerStatus.images_checked_at:type_name -> google.protobuf.Timestamp
+	53,  // 62: nagi.v1.ContainerStatus.backup:type_name -> nagi.v1.BackupStatus
+	53,  // 63: nagi.v1.ContainerStatus.backups:type_name -> nagi.v1.BackupStatus
+	29,  // 64: nagi.v1.NodeUsage.disks:type_name -> nagi.v1.DiskUsage
+	31,  // 65: nagi.v1.NodeInfo.direct_download:type_name -> nagi.v1.DirectDownload
+	78,  // 66: nagi.v1.DomainCert.not_after:type_name -> google.protobuf.Timestamp
+	78,  // 67: nagi.v1.LogLine.time:type_name -> google.protobuf.Timestamp
+	35,  // 68: nagi.v1.DeployEvent.result:type_name -> nagi.v1.DeployResult
+	71,  // 69: nagi.v1.DeployResult.images:type_name -> nagi.v1.DeployResult.ImagesEntry
+	72,  // 70: nagi.v1.AlertRules.enabled:type_name -> nagi.v1.AlertRules.EnabledEntry
+	37,  // 71: nagi.v1.AlertConfig.channels:type_name -> nagi.v1.AlertChannel
+	38,  // 72: nagi.v1.AlertConfig.rules:type_name -> nagi.v1.AlertRules
+	43,  // 73: nagi.v1.AlertConfig.effective:type_name -> nagi.v1.EffectiveAlertRules
+	73,  // 74: nagi.v1.AlertPolicy.rules:type_name -> nagi.v1.AlertPolicy.RulesEntry
+	74,  // 75: nagi.v1.AlertPolicy.notifications:type_name -> nagi.v1.AlertPolicy.NotificationsEntry
+	75,  // 76: nagi.v1.AlertOverride.rules:type_name -> nagi.v1.AlertOverride.RulesEntry
+	76,  // 77: nagi.v1.EffectiveAlertRules.rules:type_name -> nagi.v1.EffectiveAlertRules.RulesEntry
+	77,  // 78: nagi.v1.EffectiveAlertRules.notifications:type_name -> nagi.v1.EffectiveAlertRules.NotificationsEntry
+	78,  // 79: nagi.v1.Alert.time:type_name -> google.protobuf.Timestamp
+	78,  // 80: nagi.v1.Alert.since:type_name -> google.protobuf.Timestamp
+	78,  // 81: nagi.v1.MeshPeerStatus.last_handshake:type_name -> google.protobuf.Timestamp
+	47,  // 82: nagi.v1.MeshStatus.peers:type_name -> nagi.v1.MeshPeerStatus
+	78,  // 83: nagi.v1.BackupStatus.last_sync:type_name -> google.protobuf.Timestamp
+	78,  // 84: nagi.v1.BackupStatus.started_at:type_name -> google.protobuf.Timestamp
+	78,  // 85: nagi.v1.Replica.last_sync:type_name -> google.protobuf.Timestamp
+	55,  // 86: nagi.v1.FailoverConfig.a:type_name -> nagi.v1.FailoverParticipant
+	55,  // 87: nagi.v1.FailoverConfig.b:type_name -> nagi.v1.FailoverParticipant
+	55,  // 88: nagi.v1.FailoverConfig.witness:type_name -> nagi.v1.FailoverParticipant
+	56,  // 89: nagi.v1.FailoverStatus.config:type_name -> nagi.v1.FailoverConfig
+	78,  // 90: nagi.v1.FailoverStatus.last_sync:type_name -> google.protobuf.Timestamp
+	61,  // 91: nagi.v1.LinkPlan.proxies:type_name -> nagi.v1.LinkProxy
+	63,  // 92: nagi.v1.LinkPlan.allows:type_name -> nagi.v1.LinkAllow
+	59,  // 93: nagi.v1.LinkPlan.entries:type_name -> nagi.v1.LinkEntry
+	60,  // 94: nagi.v1.LinkPlan.entry_allows:type_name -> nagi.v1.LinkEntryAllow
+	6,   // 95: nagi.v1.LinkPlan.egress:type_name -> nagi.v1.ProjectEgress
+	62,  // 96: nagi.v1.LinkEntry.nodes:type_name -> nagi.v1.LinkNode
+	38,  // 97: nagi.v1.LinkEntry.alert_rules:type_name -> nagi.v1.AlertRules
+	43,  // 98: nagi.v1.LinkEntry.effective_alert_rules:type_name -> nagi.v1.EffectiveAlertRules
+	62,  // 99: nagi.v1.LinkProxy.nodes:type_name -> nagi.v1.LinkNode
+	17,  // 100: nagi.v1.ContainerConfig.ServiceEnvEntry.value:type_name -> nagi.v1.EnvList
+	43,  // 101: nagi.v1.ContainerSpec.RouteAlertRulesEntry.value:type_name -> nagi.v1.EffectiveAlertRules
+	40,  // 102: nagi.v1.AlertPolicy.RulesEntry.value:type_name -> nagi.v1.AlertRule
+	40,  // 103: nagi.v1.AlertOverride.RulesEntry.value:type_name -> nagi.v1.AlertRule
+	40,  // 104: nagi.v1.EffectiveAlertRules.RulesEntry.value:type_name -> nagi.v1.AlertRule
+	105, // [105:105] is the sub-list for method output_type
+	105, // [105:105] is the sub-list for method input_type
+	105, // [105:105] is the sub-list for extension type_name
+	105, // [105:105] is the sub-list for extension extendee
+	0,   // [0:105] is the sub-list for field type_name
 }
 
 func init() { file_nagi_v1_common_proto_init() }
@@ -7798,6 +7835,7 @@ func file_nagi_v1_common_proto_init() {
 		return
 	}
 	file_nagi_v1_common_proto_msgTypes[2].OneofWrappers = []any{}
+	file_nagi_v1_common_proto_msgTypes[24].OneofWrappers = []any{}
 	file_nagi_v1_common_proto_msgTypes[26].OneofWrappers = []any{}
 	file_nagi_v1_common_proto_msgTypes[32].OneofWrappers = []any{
 		(*DeployEvent_Output)(nil),
@@ -7812,7 +7850,7 @@ func file_nagi_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nagi_v1_common_proto_rawDesc), len(file_nagi_v1_common_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   75,
+			NumMessages:   76,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

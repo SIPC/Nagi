@@ -64,6 +64,7 @@ var cleanedFields = map[string]string{
 	"nagi.v1.FailoverStatus.last_error":       "去掉看不到的节点名",
 	"nagi.v1.PendingHA.backup_node_id":        "要备份权限；看不到的清空",
 	"nagi.v1.PendingHA.backup_node_ids":       "要备份权限；看不到的换成空字符串",
+	"nagi.v1.PendingHA.backup_replica_dirs":   "要备份权限；看不到的节点去掉",
 	"nagi.v1.Exposure.entry_nodes":            "要网络和域名；看不到的换成空字符串",
 	"nagi.v1.Exposure.domains":                "要网络和域名（整个 routes）",
 	"nagi.v1.Exposure.published":              "要网络和域名（整个 routes）；节点地址不在这里",
@@ -105,6 +106,7 @@ var cleanedFields = map[string]string{
 	"nagi.v1.NodeInfo.hostname":                   "要查看节点详情（C1）",
 	"nagi.v1.NodeInfo.projects_root":              "要查看节点详情",
 	"nagi.v1.NodeInfo.replica_dir":                "要查看节点详情",
+	"nagi.v1.NodeInfo.keep_replica_dir":           "保留：布尔能力，不是路径",
 	"nagi.v1.NodeInfo.in_container":               "要查看节点详情",
 	"nagi.v1.NodeInfo.embedded":                   "保留",
 	"nagi.v1.NodeInfo.public_egress_ips":          "要查看访问地址",
@@ -442,11 +444,17 @@ func (a *API) cleanContainer(ctx context.Context, x *access, c *nagiv1.Container
 		a.cleanFailover(x, h.GetFailover())
 		if !x.can(auth.PermBackup) {
 			h.BackupNodeId, h.BackupNodeIds = "", nil
+			h.BackupReplicaDirs = nil
 		} else {
 			if !x.node(h.GetBackupNodeId()) {
 				h.BackupNodeId = ""
 			}
 			h.BackupNodeIds = hideNodeIDs(x, h.GetBackupNodeIds())
+			for id := range h.GetBackupReplicaDirs() {
+				if !x.node(id) {
+					delete(h.BackupReplicaDirs, id)
+				}
+			}
 		}
 		if h.Failover == nil && h.BackupNodeId == "" && len(h.BackupNodeIds) == 0 {
 			c.PendingHa = nil

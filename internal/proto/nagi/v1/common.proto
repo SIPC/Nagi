@@ -168,6 +168,8 @@ message PendingHA {
   // 缓存里的配置有哪些特权内容（spec.PrivilegeReasons）。确认后别的节点会运行它，界面上要醒目提示。
   repeated string privileged = 4;
   repeated string backup_node_ids = 5;
+  // 节点 ID → 副本存放位置。空字符串表示明确使用默认目录，没有键表示旧缓存没记录。
+  map<string, string> backup_replica_dirs = 6;
 }
 
 // ContainerConfig 是容器一个版本的完整配置。
@@ -481,6 +483,8 @@ message BackupTarget {
   string name = 2;
   // mesh 公钥。
   bytes key = 3;
+  // 用于换面板时恢复。为空字符串表示使用默认目录，未设置表示旧面板没有记录。
+  optional string replica_dir = 4;
 }
 
 // ContainerStatus 是节点上报的一个容器的运行状态。
@@ -590,6 +594,8 @@ message NodeInfo {
   // 节点能当「面板观察员」（MeshConfig.panel_watch，见 docs/monitoring.md#面板不可达）。面板只挑报了这一项的节点：
   // 旧版本的节点不认识 panel_watch，挑了也不会观察，还占掉名额。旧版本的节点不报。
   bool panel_watch = 48;
+  // 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
+  bool keep_replica_dir = 49;
   // 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
   repeated string public_egress_ips = 50;
 }

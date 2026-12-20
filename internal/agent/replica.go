@@ -1425,19 +1425,26 @@ func (s *agentService) AcceptReplica(ctx context.Context, req *nagiv1.AcceptRepl
 	if err != nil {
 		return nil, err
 	}
+	keepDir := req.GetKeepExistingDir()
 	var base string
-	if strings.TrimSpace(req.GetReplicaDir()) != "" {
+	if keepDir || strings.TrimSpace(req.GetReplicaDir()) != "" {
 		// 校验和移动互斥（checkBase 会建目录），拿副本的锁之前做，顺序和 moveTo 一致。
 		r.moving.Lock()
 		defer r.moving.Unlock()
 		if err := r.usable(); err != nil {
 			return nil, err
 		}
-		if base, err = r.checkBase(req.GetReplicaDir()); err != nil {
-			return nil, err
+		if strings.TrimSpace(req.GetReplicaDir()) == "" {
+			base, _ = r.defaultDir()
+		} else {
+			if base, err = r.checkBase(req.GetReplicaDir()); err != nil {
+				return nil, err
+			}
 		}
-		if err := s.node.moveExisting(ctx, sp.GetProjectId(), sp.GetName(), base); err != nil {
-			return nil, err
+		if !keepDir {
+			if err := s.node.moveExisting(ctx, sp.GetProjectId(), sp.GetName(), base); err != nil {
+				return nil, err
+			}
 		}
 	}
 	// 拿着 moving 时不能一直等副本的锁（见 replicaLockWait）。
@@ -1458,6 +1465,16 @@ func (s *agentService) AcceptReplica(ctx context.Context, req *nagiv1.AcceptRepl
 		if err := r.usable(); err != nil {
 			return nil, err
 		}
+		if keepDir {
+			// 未登记的目录也可能有旧数据；不能把空登记写进去，随后用同步提交覆盖它。
+			for _, dir := range []string{root, filepath.Join(base, id)} {
+				if _, err := os.Lstat(dir); err == nil {
+					return nil, status.Errorf(codes.FailedPrecondition, "已有未能识别的副本目录 %s，未更改目录，请先核对原副本", dir)
+				} else if !errors.Is(err, os.ErrNotExist) {
+					return nil, err
+				}
+			}
+		}
 		m = &replicaMeta{ProjectID: sp.GetProjectId(), Container: sp.GetName()}
 		if base != "" {
 			def, _ := r.defaultDir()
@@ -1469,6 +1486,9 @@ func (s *agentService) AcceptReplica(ctx context.Context, req *nagiv1.AcceptRepl
 	case err != nil:
 		return nil, err
 	case base != "" && filepath.Dir(root) != base:
+		if keepDir {
+			return nil, status.Errorf(codes.FailedPrecondition, "已登记的副本位于 %s，未移动副本，请核对后填写原存放位置", root)
+		}
 		// 上面刚移过去，不应该出现（另一次移动不会插进来：拿着 moving）。
 		return nil, status.Errorf(codes.FailedPrecondition, "此节点上已有该容器的副本（%s），未能移到指定的位置", root)
 	}
