@@ -25,6 +25,7 @@ func (r *Registry) SetMesh(m *mesh.Mesh, name string) {
 	r.mu.Lock()
 	r.mesh, r.meshName = m, name
 	r.mu.Unlock()
+	r.updateMesh()
 }
 
 // Mesh 返回面板的 mesh，没有启动时为 nil。
@@ -160,6 +161,7 @@ func (r *Registry) updateMesh() {
 	if err := m.SetPeers(peers); err != nil {
 		r.log.Warn("更新 mesh 成员失败", "err", err)
 	}
+	m.SetAutoRoute(r.AutoRoute(context.Background()))
 }
 
 // SetPanelPeer is called only after the server authenticates a panel's pinned
@@ -172,6 +174,7 @@ func (r *Registry) SetPanelPeer(fingerprint string, p mesh.Peer) {
 	if p.Key == (mesh.Key{}) {
 		delete(r.panelPeers, fingerprint)
 	} else {
+		p.IsPanel = true
 		r.panelPeers[fingerprint] = p
 	}
 	r.mu.Unlock()
