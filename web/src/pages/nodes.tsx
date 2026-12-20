@@ -718,21 +718,21 @@ function NodeRow({ n, columns, net, canUpgrade, upgrade, onApproved }: { n: Node
               {n.pending ? t.common.status.pendingApproval : <Roll value={`${t.common.status.offline} · ${lastSeenText(n)}`} />}
             </span>
           )}
-        </div>
-        {/* 标签跟在地址后面，放不下的整个折到下一行藏起来，不截断半个。 */}
-        <div className="flex min-w-0 items-center gap-2">
-          {/* 升级下载时这一行换成进度（阶段、百分比和速度，下载地址在详情里），第一行的节点名不被挤掉。旧版本的节点没有进度。 */}
-          {progress ? (
-            <span className="min-w-0 truncate text-[13px] leading-5 text-muted-foreground tabular-nums">{progress}</span>
-          ) : (
-            <span className="max-w-full shrink-0 truncate font-mono text-[13px] leading-5 text-muted-foreground">{n.address || n.id}</span>
-          )}
+          {/* 放不下的标签整枚折到下一行藏起来，不挤掉名称和状态。 */}
           {n.tags.length > 0 && (
             <span className="flex h-5 min-w-0 flex-1 flex-wrap gap-1 overflow-hidden" title={n.tags.join(", ")} aria-label={`${t.labels.tags}: ${n.tags.join(", ")}`}>
               {n.tags.map((x) => (
                 <TagChip key={x} name={x} />
               ))}
             </span>
+          )}
+        </div>
+        <div className="flex min-w-0 items-center gap-2">
+          {/* 升级下载时这一行换成进度（阶段、百分比和速度，下载地址在详情里），第一行的节点名不被挤掉。旧版本的节点没有进度。 */}
+          {progress ? (
+            <span className="min-w-0 truncate text-[13px] leading-5 text-muted-foreground tabular-nums">{progress}</span>
+          ) : (
+            <span className="max-w-full shrink-0 truncate font-mono text-[13px] leading-5 text-muted-foreground">{n.address || n.id}</span>
           )}
         </div>
         <div className="flex flex-wrap gap-x-3 text-[13px] leading-5 text-muted-foreground tabular-nums xl:hidden">
