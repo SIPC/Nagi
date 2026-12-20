@@ -3,6 +3,8 @@ package projects
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"path"
 	"slices"
 	"time"
@@ -177,6 +179,23 @@ func (s *Service) ConfirmPendingHA(ctx context.Context, projectID, name string, 
 		}
 	}
 	backups := pendingBackups(p)
+	if batch, err := s.Q.HandoverProjectBatch(ctx, projectID); err == nil {
+		ids := slices.Clone(backups)
+		for _, part := range []*nagiv1.FailoverParticipant{f.GetA(), f.GetB(), f.GetWitness()} {
+			if part.GetNodeId() != "" {
+				ids = append(ids, part.GetNodeId())
+			}
+		}
+		ready, err := s.handoverDependenciesReady(ctx, batch, ids)
+		if err != nil {
+			return err
+		}
+		if !ready {
+			return invalid("备份、顶替或见证节点尚未获准、已隔离或身份不符")
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	for id := range overrides {
 		if !slices.Contains(backups, id) {
 			return invalid("只能为待确认的备份节点填写副本位置")

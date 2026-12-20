@@ -3184,8 +3184,10 @@ type NodeInfo struct {
 	PanelWatch bool `protobuf:"varint,48,opt,name=panel_watch,json=panelWatch,proto3" json:"panel_watch,omitempty"`
 	// 支持登记时校验存放位置而不移动已有副本（AcceptReplicaRequest.keep_existing_dir）。
 	KeepReplicaDir bool `protobuf:"varint,49,opt,name=keep_replica_dir,json=keepReplicaDir,proto3" json:"keep_replica_dir,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+	PublicEgressIps []string `protobuf:"bytes,50,rep,name=public_egress_ips,json=publicEgressIps,proto3" json:"public_egress_ips,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *NodeInfo) Reset() {
@@ -3461,6 +3463,13 @@ func (x *NodeInfo) GetKeepReplicaDir() bool {
 		return x.KeepReplicaDir
 	}
 	return false
+}
+
+func (x *NodeInfo) GetPublicEgressIps() []string {
+	if x != nil {
+		return x.PublicEgressIps
+	}
+	return nil
 }
 
 // DirectDownload 是节点直连下载的状态：浏览器直接从节点下载文件，不经面板和 mesh。
@@ -7188,7 +7197,8 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"\vtotal_bytes\x18\x02 \x01(\x04R\n" +
 	"totalBytes\x12\x1d\n" +
 	"\n" +
-	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\xd9\t\n" +
+	"used_bytes\x18\x03 \x01(\x04R\tusedBytes\"\x85\n" +
+	"\n" +
 	"\bNodeInfo\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x0e\n" +
 	"\x02os\x18\x02 \x01(\tR\x02os\x12\x12\n" +
@@ -7232,7 +7242,8 @@ const file_nagi_v1_common_proto_rawDesc = "" +
 	"shellUsers\x12\x1f\n" +
 	"\vpanel_watch\x180 \x01(\bR\n" +
 	"panelWatch\x12(\n" +
-	"\x10keep_replica_dir\x181 \x01(\bR\x0ekeepReplicaDir\"\x88\x02\n" +
+	"\x10keep_replica_dir\x181 \x01(\bR\x0ekeepReplicaDir\x12*\n" +
+	"\x11public_egress_ips\x182 \x03(\tR\x0fpublicEgressIps\"\x88\x02\n" +
 	"\x0eDirectDownload\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x10\n" +
 	"\x03off\x18\x02 \x01(\bR\x03off\x12\x18\n" +

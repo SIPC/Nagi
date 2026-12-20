@@ -212,6 +212,66 @@ public class NodeServiceClient(
   )
 
 
+  override suspend fun exportHandoverManifest(request: ExportHandoverManifestRequest, headers: Headers): ResponseMessage<HandoverManifest> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.NodeService/ExportHandoverManifest",
+      ink.sipc.nagi.proto.v1.ExportHandoverManifestRequest::class,
+      ink.sipc.nagi.proto.v1.HandoverManifest::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  override suspend fun prepareHandover(request: PrepareHandoverRequest, headers: Headers): ResponseMessage<PrepareHandoverResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.NodeService/PrepareHandover",
+      ink.sipc.nagi.proto.v1.PrepareHandoverRequest::class,
+      ink.sipc.nagi.proto.v1.PrepareHandoverResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  override suspend fun listHandoverBatches(request: ListHandoverBatchesRequest, headers: Headers): ResponseMessage<ListHandoverBatchesResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.NodeService/ListHandoverBatches",
+      ink.sipc.nagi.proto.v1.ListHandoverBatchesRequest::class,
+      ink.sipc.nagi.proto.v1.ListHandoverBatchesResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  override suspend fun getHandoverBatch(request: GetHandoverBatchRequest, headers: Headers): ResponseMessage<GetHandoverBatchResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.NodeService/GetHandoverBatch",
+      ink.sipc.nagi.proto.v1.GetHandoverBatchRequest::class,
+      ink.sipc.nagi.proto.v1.GetHandoverBatchResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  override suspend fun confirmHandoverItems(request: ConfirmHandoverItemsRequest, headers: Headers): ResponseMessage<ConfirmHandoverItemsResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.NodeService/ConfirmHandoverItems",
+      ink.sipc.nagi.proto.v1.ConfirmHandoverItemsRequest::class,
+      ink.sipc.nagi.proto.v1.ConfirmHandoverItemsResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
   /**
    *  从节点的信任列表移除一个面板。移除的是本面板时，本面板同时忘记这个节点。
    */

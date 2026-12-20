@@ -449,4 +449,45 @@ public interface NodeInfoOrBuilder extends
    * @return The keepReplicaDir.
    */
   boolean getKeepReplicaDir();
+
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @return A list containing the publicEgressIps.
+   */
+  java.util.List<java.lang.String>
+      getPublicEgressIpsList();
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @return The count of publicEgressIps.
+   */
+  int getPublicEgressIpsCount();
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param index The index of the element to return.
+   * @return The publicEgressIps at the given index.
+   */
+  java.lang.String getPublicEgressIps(int index);
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param index The index of the element to return.
+   * @return The publicEgressIps at the given index.
+   */
+  com.google.protobuf.ByteString
+      getPublicEgressIpsBytes(int index);
 }
