@@ -59,10 +59,11 @@ type handler struct {
 	o       Options
 	clients clients
 	schemas *mcp.SchemaCache
-	http    *mcp.StreamableHTTPHandler
+	http    http.Handler
 
-	mu    sync.Mutex
-	calls map[int64][]callStamp
+	mu      sync.Mutex
+	calls   map[int64][]callStamp
+	uploads sync.Map // 一次性凭证的哈希 → pendingUpload
 }
 
 type callStamp struct {
@@ -93,7 +94,7 @@ func Mount(mux *http.ServeMux, o Options) {
 		account:  nagiv1connect.NewAuthServiceClient(hc, base),
 		alerts:   nagiv1connect.NewAlertServiceClient(hc, base),
 	}
-	h.http = mcp.NewStreamableHTTPHandler(h.server, &mcp.StreamableHTTPOptions{
+	opts := mcp.StreamableHTTPOptions{
 		Logger: o.Log,
 		// 不保存会话：每个请求单独处理。面板更新、重启以后客户端拿着旧会话来也能接着用，内存里也不会攒下不再用的会话。
 		// 部署这类工具的进度通知在请求的响应流里发，不受影响。
@@ -101,7 +102,11 @@ func Mount(mux *http.ServeMux, o Options) {
 		// SDK 默认拒绝「从本机地址进来、Host 不是 localhost」的请求（防 DNS 重绑定）。面板绑定域名时请求都由本机的
 		// Caddy 转发，正是这种情况。/mcp 只认请求头里的令牌，浏览器不会自动带上，DNS 重绑定拿不到权限，所以关掉。
 		DisableLocalhostProtection: true,
-	})
+	}
+	regular := mcp.NewStreamableHTTPHandler(h.server, &opts)
+	writeOpts := opts
+	writeOpts.MaxRequestBodyBytes = maxWriteRequest
+	h.http = h.watchDenied(regular, mcp.NewStreamableHTTPHandler(h.server, &writeOpts))
 	mux.Handle("/mcp", h)
 	o.OAuth.Mount(mux)
 }
@@ -109,7 +114,7 @@ func Mount(mux *http.ServeMux, o Options) {
 // ServeHTTP 核对令牌后交给 SDK。没带令牌或令牌无效时返回 401，告诉客户端去哪里授权（OAuth 的发现流程）。
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID")
 	w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate")
 	if r.Method == http.MethodOptions {
@@ -123,7 +128,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if err != nil {
 			return nil, err
 		}
-		info := &mcpauth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{userExtra: u}}
+		info := &mcpauth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{userExtra: u, "tokenHash": t.TokenHash, "endpoint": oauth.ResourceURL(r)}}
 		if t.ExpiresAt > 0 {
 			info.Expiration = time.Unix(t.ExpiresAt, 0)
 		}
@@ -139,7 +144,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		IP: auth.RequestIP(r.RemoteAddr, r.Header), UserAgent: r.Header.Get("User-Agent"), Client: r.Header.Get("User-Agent"),
 	}))
 	rec := &statusRecorder{ResponseWriter: w}
-	mw(h.watchDenied(h.http)).ServeHTTP(rec, r)
+	if r.Method == http.MethodPut {
+		h.upload(rec, r)
+	} else {
+		mw(h.http).ServeHTTP(rec, r)
+	}
 	// 被拒绝的请求记一条，排查客户端连不上时看面板日志就知道原因。没带令牌的 401 是 OAuth 发现流程的第一步，不记。
 	if rec.status >= 400 && rec.status != http.StatusUnauthorized {
 		h.o.Log.Warn("MCP 请求被拒绝", "method", r.Method, "status", rec.status, "ip", auth.RequestIP(r.RemoteAddr, r.Header), "host", auth.RequestHost(r))

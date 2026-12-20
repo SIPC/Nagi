@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"path"
 	"slices"
 	"strings"
@@ -20,11 +21,11 @@ import (
 )
 
 // 卷里的文件（见 docs/mcp.md#文件）：列目录、读、写文本文件。归在「执行命令」权限下：能执行命令本来就能读写容器里的文件。
-// 文本直接读写，二进制用 base64；覆盖已有文件要带上读到的内容的 SHA-256，期间被改过就拒绝，免得盲目覆盖。
+// 小文件内联文本或 base64，大文件走一次性 PUT；覆盖已有文件要带上读到的内容的 SHA-256。
 
 const (
 	readLimit  = 256 << 10
-	writeLimit = 1 << 20
+	writeLimit = 5 << 20
 )
 
 type FileArg struct {
@@ -169,9 +170,13 @@ func (c *call) fileRef(in FileArg) (*nagiv1.VolumeFileRef, error) {
 	return &nagiv1.VolumeFileRef{ProjectId: s.GetProject().GetId(), Container: m.GetName(), Volume: in.Volume, Path: strings.Trim(in.Path, "/")}, nil
 }
 
-// readFile 经面板读文件。RunCommand 一样，不经过接口的拦截器，由 api 自己按当前用户检查权限。
-func (c *call) readFile(ref *nagiv1.VolumeFileRef, limit int64) ([]byte, error) {
-	return c.h.o.Files.Read(auth.WithUser(c.ctx, c.u), ref, limit)
+// 覆盖大文件只需核对散列，不在面板缓存整个旧文件。
+func (c *call) fileDigest(ref *nagiv1.VolumeFileRef) (string, error) {
+	h := sha256.New()
+	if err := c.h.o.Files.Read(auth.WithUser(c.ctx, c.u), ref, uploadLimit, h); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func digest(b []byte) string {
@@ -184,18 +189,25 @@ func isText(b []byte) bool { return utf8.Valid(b) && !bytes.ContainsRune(b, 0) }
 type ReadFileArgs struct {
 	FileArg
 	// 二进制文件用 base64 返回（和网页的下载一样不改内容）。
-	Encoding string `json:"encoding,omitempty" jsonschema:"text (default) or base64; base64 also returns binary files"`
+	Encoding string `json:"encoding,omitempty" jsonschema:"text (default), base64 for binary files, or sha256 for just the digest up to 100 MiB"`
 }
 
 func toolReadFile(c *call, in ReadFileArgs) (any, error) {
-	if in.Encoding != "" && in.Encoding != "text" && in.Encoding != "base64" {
-		return nil, errors.New("encoding must be text or base64")
-	}
 	ref, err := c.fileRef(in.FileArg)
 	if err != nil {
 		return nil, err
 	}
-	data, err := c.readFile(ref, readLimit)
+	switch in.Encoding {
+	case "sha256":
+		sum, err := c.fileDigest(ref)
+		return map[string]string{"path": ref.GetPath(), "sha256": sum}, err
+	case "", "text", "base64":
+	default:
+		return nil, errors.New("encoding must be text, base64 or sha256")
+	}
+	var buf bytes.Buffer
+	err = c.h.o.Files.Read(auth.WithUser(c.ctx, c.u), ref, readLimit, &buf)
+	data := buf.Bytes()
 	if errors.Is(err, api.ErrFileTooLarge) {
 		return nil, fmt.Errorf("the file is larger than %d KB; read part of it with exec instead", readLimit>>10)
 	} else if err != nil {
@@ -214,8 +226,8 @@ func toolReadFile(c *call, in ReadFileArgs) (any, error) {
 
 type WriteFileArgs struct {
 	FileArg
-	Content        string `json:"content,omitempty" jsonschema:"the whole new text content (at most 1 MB)"`
-	ContentBase64  string `json:"content_base64,omitempty" jsonschema:"instead of content: the whole new content as base64, for binary files (at most 1 MB decoded)"`
+	Content        string `json:"content,omitempty" jsonschema:"the whole new text content (at most 5 MiB UTF-8)"`
+	ContentBase64  string `json:"content_base64,omitempty" jsonschema:"instead of content: the whole new content as base64, for binary files (at most 5 MiB decoded)"`
 	ExpectedSHA256 string `json:"expected_sha256,omitempty" jsonschema:"required when the file exists: the sha256 from read_file, so a file changed in between is not overwritten"`
 }
 
@@ -228,31 +240,34 @@ func toolWriteFile(c *call, in WriteFileArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.writeFile(ref, bytes.NewReader(content), in.ExpectedSHA256, "")
+}
+
+func (c *call) writeFile(ref *nagiv1.VolumeFileRef, content io.Reader, expected, sum string) (any, error) {
 	// 文件已经在时，要确认 agent 改的是它读到的那一份。
 	exists, err := c.fileExists(ref)
 	if err != nil {
 		return nil, err
 	}
 	if exists {
-		cur, err := c.readFile(ref, writeLimit)
+		if expected == "" {
+			return nil, errors.New("the file exists: read it with read_file first and pass its sha256 as expected_sha256")
+		}
+		cur, err := c.fileDigest(ref)
 		if errors.Is(err, api.ErrFileTooLarge) {
-			return nil, errors.New("the existing file is larger than 1 MB and cannot be overwritten here")
+			return nil, errors.New("the existing file is larger than 100 MiB and cannot be overwritten here")
 		} else if err != nil {
 			return nil, err
 		}
-		if in.ExpectedSHA256 == "" {
-			return nil, errors.New("the file exists: read it with read_file first and pass its sha256 as expected_sha256")
-		}
-		if !strings.EqualFold(in.ExpectedSHA256, digest(cur)) {
+		if !strings.EqualFold(expected, cur) {
 			return nil, errors.New("the file changed since it was read; read it again before writing")
 		}
+	} else if expected != "" {
+		return nil, errors.New("the file no longer exists")
 	}
 	// 节点在写入前再核对一次（旧版本节点不支持，上面的检查兜底）：读和写之间文件被改了或被建了就拒绝。
-	expected := ""
-	if exists {
-		expected = in.ExpectedSHA256
-	}
-	err = c.h.o.Files.Write(auth.WithUser(c.ctx, c.u), ref, content, expected, !exists)
+	body := &uploadReader{src: content, hash: sha256.New(), want: sum}
+	err = c.h.o.Files.Write(auth.WithUser(c.ctx, c.u), ref, body, expected, !exists)
 	switch connect.CodeOf(err) {
 	case connect.CodeAborted:
 		return nil, errors.New("the file changed since it was read; read it again before writing")
@@ -262,7 +277,7 @@ func toolWriteFile(c *call, in WriteFileArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"path": ref.GetPath(), "created": !exists, "size_bytes": len(content), "sha256": digest(content)}
+	out := map[string]any{"path": ref.GetPath(), "created": !exists, "size_bytes": body.size, "sha256": hex.EncodeToString(body.hash.Sum(nil))}
 	if ref.GetVolume() == ".data" {
 		out["note"] = "this is the app files directory; it is replaced when files are pulled from git, uploaded or rolled back, except preserved paths"
 	}
@@ -325,6 +340,6 @@ func (c *call) fileExists(ref *nagiv1.VolumeFileRef) (bool, error) {
 
 // FileAccess 是读写卷里文件的入口（api.API.ReadVolumeFile、WriteVolumeFile）。
 type FileAccess struct {
-	Read  func(ctx context.Context, ref *nagiv1.VolumeFileRef, limit int64) ([]byte, error)
-	Write func(ctx context.Context, ref *nagiv1.VolumeFileRef, data []byte, expectedSHA256 string, createOnly bool) error
+	Read  func(ctx context.Context, ref *nagiv1.VolumeFileRef, limit int64, dst io.Writer) error
+	Write func(ctx context.Context, ref *nagiv1.VolumeFileRef, data io.Reader, expectedSHA256 string, createOnly bool) error
 }

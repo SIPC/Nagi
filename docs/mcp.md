@@ -216,8 +216,9 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 | 工具 | 内容 | 用到的接口 |
 | --- | --- | --- |
 | `list_files` | 不带 `volume` 时列出容器的卷（`.data` 是容器的 data/ 目录，git 拉取、上传、回滚时会被替换，保留的路径除外）；带上时列出卷里的一个目录，带 `snapshot_id` 时列出快照里的，带 `sizes` 时统计每个子目录的大小 | `ListVolumes`、`ListVolumeFiles`、`ListVolumeDirSizes` |
-| `read_file` | 读一个文件，最多 256 KB，返回内容和 SHA-256。默认只读文本；`encoding` 为 `base64` 时任何文件都按 base64 返回。目录拒绝 | 节点的 `VolumeDownload` |
-| `write_file` | 新建或整个覆盖一个文件，最多 1 MB：文本放 `content`，二进制（例如要用 `extract_file` 解开的压缩包）放 `content_base64`。文件已经在时必须带 `expected_sha256`（`read_file` 返回的），期间被改过就拒绝，原来不在的文件期间被建了也拒绝（节点在写入前、持有容器锁时核对）；已有的文件超过 1 MB 时不能覆盖。`.data` 里的文件在 git 拉取、上传、回滚时被替换（保留路径除外）。写的是 `.env` 这类文件时，结果的 `warnings` 提醒改用变量：Nagi 不会把它传给 compose | 节点的 `VolumeUpload` |
+| `read_file` | 读一个文件，最多 256 KiB，返回内容和 SHA-256。默认只读文本；`encoding: "base64"` 可读二进制；`encoding: "sha256"` 只返回路径和摘要，支持到 100 MiB。目录拒绝 | 节点的 `VolumeDownload` |
+| `write_file` | 直接写入 `content`（UTF-8 文本）或 `content_base64`（二进制），解码后最多 5 MiB。覆盖需带旧文件的 `expected_sha256` | 节点的 `VolumeUpload` |
+| `upload_file` | 申请一次性上传凭证，再通过 HTTP PUT 上传原始文件，最多 100 MiB。覆盖同样要带 `expected_sha256` | 节点的 `VolumeUpload` |
 | `move_files` | 在一个卷里移动、复制（`action` 为 `move`、`copy`）或原地改名（`rename`）。同名时默认什么都不改、返回冲突的名字，agent 再选 `conflict`：`rename`（保留两者）、`skip`、`overwrite`。覆盖会丢掉目标位置原来的内容，先预览，`confirm` 填预览给的确认码才执行 | `RenameVolumeFile`、`MoveVolumeFiles`、`CopyVolumeFiles` |
 | `compress_files` | 把同一个目录里的几项打包成 zip 或 tar.gz，放在同一个卷里。同名的处理同上 | `CompressVolumeFiles` |
 | `extract_file` | 解开 zip、tar.gz、tar：默认解到以压缩包命名的新目录（和网页一样），`merge` 时解到已有的目录里。同名的处理同上 | `ExtractVolumeFile` |
@@ -231,7 +232,23 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 
 读写都记进活动记录（`DownloadVolumeFile`、`UploadVolumeFile`、`CreateVolumeDir`、`RestoreVolumeFile`、`DeleteVolumeFile`、`RenameVolumeFile`、`MoveVolumeFiles`、`CopyVolumeFiles`、`CompressVolumeFiles`、`ExtractVolumeFile`、`DeleteUnusedVolume`），带着卷和路径。`create_dir`、`restore_file`、`delete_file`、`delete_volume`、`move_files`、`compress_files`、`extract_file` 会修改卷，令牌还要勾「可修改」。移动、复制、打包、解压在节点本地进行，过程中用进度通知推送已处理的文件数和字节数；和部署一样用不跟着客户端取消的 ctx，超过 10 分钟返回「仍在进行」。文件内容和日志一样当作不可信数据。
 
-网页的上传、下载走 HTTP（分块上传、断点续传、目录打包下载），MCP 不能传大文件：读写都以 1 MB 以内为限（读 256 KB），更大的文件用 `exec` 在容器里处理（例如从可信的地址下载），或者在网页上传。项目压缩包的上传部署（`/api/upload`）同样没有对应的工具，可以用 `write_file` 写入不超过 1 MB 的压缩包再 `extract_file`，或者改用 git 来源。
+`write_file` 和 `upload_file` 都能新建或整个覆盖卷文件。旧文件超过 100 MiB 时拒绝覆盖。节点持有容器锁时核对目标，期间文件被改动或新建就拒绝。`.data` 里的文件在 git 拉取、上传、回滚时被替换（保留路径除外）。写 `.env` 时，结果的 `warnings` 提醒改用变量：Nagi 不会把它传给 compose。
+
+只有单独调用 `write_file` 时，面板才为 JSON 转义和 Base64 编码预留额外空间。其他工具和批量请求仍受 4 MiB 请求体上限限制。
+
+#### 原始文件上传
+
+1. 在有文件的机器上算出新文件的 SHA-256（例如 `sha256sum release.zip`）。覆盖时，先用 `read_file` 的 `encoding: "sha256"` 取得旧文件摘要。
+2. 调用 `upload_file`，带 `project`、`container`、`volume`、`path` 和 `upload_sha256`（新文件摘要，64 位十六进制），覆盖时另带 `expected_sha256`（旧文件摘要）。返回的 `url` 是原 MCP 地址，包含安全入口。此时还没写文件。
+3. 在能读到文件且能访问面板的机器上，用返回的 `upload_token` 向 `url` 发 PUT。请求体直接放文件，不用 Base64、JSON 或 multipart。示例中两个变量取自上一步，**不要用长期访问令牌代替上传凭证**。
+
+```sh
+curl --fail-with-body -H "Authorization: Bearer $upload_token" --upload-file release.zip "$url"
+```
+
+单文件最多 **104,857,600 字节**，即使没有 `Content-Length` 也按实际字节数限制，超限返回 413。上传凭证绑定目标和内容，5 分钟内可发起一次请求，失败或面板重启后需重新申请。PUT 时重新检查原令牌、来源网段和成员权限。签发和上传分别记入活动记录，凭证和文件内容不入记录。面板边传边核对摘要，传输中断、摘要不符或超限时节点放弃暂存文件。以 PUT 成功返回的 `size_bytes` 和 `sha256` 为准。
+
+只支持工具调用、不能发 HTTP PUT 的客户端仍可用 `write_file` 写小文件。更大的文件或需要断点续传时用网页上传。项目压缩包的上传部署（`/api/upload`）没有对应的工具，可以用 `upload_file` 上传压缩包再 `extract_file`，或者改用 git 来源。
 
 ### 节点管理
 
@@ -345,12 +362,12 @@ agent 不能用网页的登录会话（cookie 加两步验证）。两种方式�
 
 所有令牌都能用的（只影响自己的账号）：`get_project_order`、`set_project_order` 查看和修改自己的项目页排序（`GetProjectOrder`、`SetProjectOrder`），修改仍要「可修改」。
 
-工具都带 MCP 的工具标注（`readOnlyHint`、`destructiveHint`、`openWorldHint`、`idempotentHint`），`_meta.securitySchemes` 里写需要的 OAuth 范围（查看类 `nagi:read`，修改类 `nagi:write`，`exec` 和文件工具是 `nagi:exec`，`node_exec`、节点文件、节点级操作和副本的存放位置是 `nagi:node`，管理面板的是 `nagi:admin`），ChatGPT 按它判断工具要不要授权。`deploy`、`control_container`、`rollback`、`restore_snapshot`、`delete_snapshot`、`disconnect_project`、`delete_route`、`exec`、`node_exec`、`write_file`、`restore_file`、`delete_file`、`delete_volume`、`move_files`、`extract_file`、`delete_node_images`、`prune_node_images`、`set_node_replica_dir`、`set_replica_location`、`update_panel_settings`、`update_alert_channels`、`update_panel`、节点文件的修改、节点管理里要确认的操作和上面不可逆的操作标为 `destructiveHint`，客户端一般会先问用户。部署这类操作用不跟着客户端取消的 ctx：agent 断开或者等不及，操作在面板上照样做完。
+工具都带 MCP 的工具标注（`readOnlyHint`、`destructiveHint`、`openWorldHint`、`idempotentHint`），`_meta.securitySchemes` 里写需要的 OAuth 范围（查看类 `nagi:read`，修改类 `nagi:write`，`exec` 和文件工具是 `nagi:exec`，`node_exec`、节点文件、节点级操作和副本的存放位置是 `nagi:node`，管理面板的是 `nagi:admin`），ChatGPT 按它判断工具要不要授权。`deploy`、`control_container`、`rollback`、`restore_snapshot`、`delete_snapshot`、`disconnect_project`、`delete_route`、`exec`、`node_exec`、`write_file`、`upload_file`、`restore_file`、`delete_file`、`delete_volume`、`move_files`、`extract_file`、`delete_node_images`、`prune_node_images`、`set_node_replica_dir`、`set_replica_location`、`update_panel_settings`、`update_alert_channels`、`update_panel`、节点文件的修改、节点管理里要确认的操作和上面不可逆的操作标为 `destructiveHint`，客户端一般会先问用户。部署这类操作用不跟着客户端取消的 ctx：agent 断开或者等不及，操作在面板上照样做完。
 
 ### 还没有的
 
 - **一直不提供**：初始化、登录、高权限确认、改密码、两步验证、通行密钥、会话、OAuth 授权、访问令牌的生成和吊销（生成令牌等于给自己留一个长期凭据），成员的增删、角色和访问范围的修改（等于给自己或别人留后门），邀请、会话策略、审计设置和外送、管理员登录地址、终端录制的回放，以及会把凭据放进对话的操作（邀请链接、节点加入命令 `CreateEnrollCommand`、备用面板配对码和提升、备份密钥 `GetBackupKey`、容器的 webhook 令牌）、安全入口。节点移交（`HandoverNodes`）也不提供：要把另一个面板的接入码交给 agent，执行后本面板忘记这些节点和上面的项目，等于把节点的 root 交给另一个面板，只在网页上做。也不做按 agent 给的地址发 HTTP 请求的探测（会被拿来探测内网），用 `check_routes` 代替。
-- **大文件的上传下载**：见[文件](#文件)。日志只取最近的，不跟随（`get_logs`）；终端是交互的，用 `exec`、`node_exec` 执行单条命令代替。
+- **超过 100 MiB 的文件上传、断点续传**：用网页上传，见[文件](#文件)。日志只取最近的，不跟随（`get_logs`）；终端是交互的，用 `exec`、`node_exec` 执行单条命令代替。
 
 ## 给 agent 的说明
 
@@ -390,7 +407,7 @@ agent 常见的乱部署：单个服务也写 compose，密码这类值写死在
   | 经公网域名访问本面板的容器 | 能看到的变量值（同上）里有 `http(s)://`、`ws(s)://` 地址，主机名是本面板某条端口映射绑的域名（正在配置的这个容器自己的映射除外，常是应用自己的对外地址）。提醒给出内网地址：同一项目是 `服务.组:容器端口`；别的项目没连接时先 `connect_project`，再用 `服务.组.网络名:容器端口`；说明用明文 HTTP 连容器端口、按需带公网的 Host 头，浏览器用的地址和必须和令牌一致的 OIDC issuer 保留公网地址。列表是面板上调用者能看到的项目，读不到时不提醒 | `add_container`、`update_container` |
   | 没有固定版本 | 有数据的容器（持久化目录、命名卷、相对路径挂载，或 `stateful: yes`）的镜像没写标签或是 `latest`；写了摘要、用了变量的不算 | `add_container`、`update_container` |
   | 有数据却无状态 | `stateful` 设为 `no`，但有持久化目录、命名卷或保留路径 | 同上 |
-  | `.env` 文件 | 写的文件名是 `.env`、`.env.*`、`*.env` | `write_file` |
+  | `.env` 文件 | 写的文件名是 `.env`、`.env.*`、`*.env` | `write_file`、`upload_file` |
   | 部署日志 | 部署日志里以「注意：」「警告：」开头的行、端口导入和没导入的提示、保留路径覆盖了上传内容 | `deploy`、`add_container` 带 `deploy` |
   | 共享变量草稿 | 项目有共享变量草稿，部署时没带 `apply_shared_env` | `deploy` |
   | git 从没拉取 | 有 git 来源、从没拉取过（`last_commit` 为空），部署时没带 `pull_git` | `deploy` |

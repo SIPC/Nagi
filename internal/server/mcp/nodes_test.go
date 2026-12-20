@@ -190,7 +190,7 @@ func TestWriteNodeFileConfirm(t *testing.T) {
 	for _, bad := range []WriteNodeFileArgs{
 		{Node: "alpha", Path: "/etc/app.conf", Content: "x"},
 		{Node: "alpha", Path: "etc/app.conf", Content: "x"},
-		{Node: "alpha", Path: "/etc/new.conf", Content: strings.Repeat("a", writeLimit+1)},
+		{Node: "alpha", Path: "/etc/new.conf", Content: strings.Repeat("a", (1<<20)+1)},
 		{Node: "alpha", Path: "/etc/new.conf", Content: "a\x00b"},
 	} {
 		if _, err := toolWriteNodeFile(c, bad); err == nil {
@@ -343,9 +343,12 @@ func TestWriteContentLimits(t *testing.T) {
 	if _, err := writeContent("", "not base64!"); err == nil {
 		t.Error("不是 base64 应该拒绝")
 	}
-	big := base64.StdEncoding.EncodeToString(make([]byte, writeLimit+1))
+	if _, err := writeContent(strings.Repeat("a", (5<<20)+1), ""); err == nil {
+		t.Error("超过 5 MiB 的文本应该拒绝")
+	}
+	big := base64.StdEncoding.EncodeToString(make([]byte, (5<<20)+1))
 	if _, err := writeContent("", big); err == nil {
-		t.Error("超过 1 MB 应该拒绝")
+		t.Error("解码后超过 5 MiB 应该拒绝")
 	}
 	if b, err := writeContent("", base64.StdEncoding.EncodeToString([]byte{0, 1, 2})); err != nil || len(b) != 3 {
 		t.Errorf("二进制内容：%v %v", b, err)
