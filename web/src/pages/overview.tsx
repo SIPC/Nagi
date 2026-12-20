@@ -936,7 +936,7 @@ export function OverviewPage() {
             {flowError && <QueryError error={errorMessage(flowError)} onRetry={() => { live.refetch(); liveMesh.refetch(); }} />}
             {meshMigrating.length > 0 && <Notice>{o.flow.meshMigrating(t.common.list(meshMigrating))}</Notice>}
             {meshFailed.length > 0 && (
-              <Notice tone="warning" actions={<ButtonLink to="/logs" search={{ node: noMesh.find((n) => n.name === meshFailed[0])?.id }} variant="outline" readOnlyOk>{o.flow.viewLogs}</ButtonLink>}>
+              <Notice tone="warning" actions={<ButtonLink to="/logs" search={{ tab: "logs", node: noMesh.find((n) => n.name === meshFailed[0])?.id }} variant="outline" readOnlyOk>{o.flow.viewLogs}</ButtonLink>}>
                 {o.flow.meshFailed(t.common.list(meshFailed))}
               </Notice>
             )}

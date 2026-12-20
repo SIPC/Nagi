@@ -353,7 +353,7 @@ const logsRoute = createRoute({
     failed: search.failed === true || search.failed === "true" ? true : undefined,
     q: str(search.q),
     id: num(search.id),
-    tab: search.tab === "audit" ? "audit" : undefined,
+    tab: search.tab === "audit" || search.tab === "logs" ? search.tab : undefined,
     category: str(search.category),
     copy: str(search.node) && (search.copy === true || search.copy === "true") ? true : undefined,
     from: str(search.from),

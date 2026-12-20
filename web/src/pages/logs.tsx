@@ -39,7 +39,7 @@ export type AuditSearch = {
   failed?: boolean;
   q?: string;
   id?: number;
-  tab?: "audit";
+  tab?: "audit" | "logs";
   category?: string;
   copy?: boolean;
   from?: string;
@@ -123,12 +123,15 @@ export function LogsPage() {
   const search = useSearch({ from: "/app/logs" });
   const navigate = useNavigate({ from: "/logs" });
   if (!can("panel.audit")) return <Navigate to="/overview" replace />;
-  const tab = !isAdmin || search.tab === "audit" || search.id || search.failed || search.cat ? "audit" : "logs";
+  // 旧链接没有 tab：保留筛选链接原来的目标，忽略与日志无关的 URL 参数。
+  const legacyLogs = !(search.id || search.failed || search.cat) &&
+    (search.node || search.category || search.project || search.q || search.from || search.to || search.range || search.member || search.via);
+  const tab = !isAdmin ? "audit" : search.tab ?? (legacyLogs ? "logs" : "audit");
   return <>
     <PageHeader title={t.logs.title} description={t.logs.description} />
     <CurrentAlerts />
     <AlertBaselines />
-    {isAdmin && <Tabs className="mb-6" value={tab} onChange={(v) => navigate({ search: { tab: v === "audit" ? "audit" : undefined }, replace: true })} items={[{ value: "logs", label: t.logs.entries }, { value: "audit", label: t.logs.audit }]} />}
+    {isAdmin && <Tabs className="mb-6" value={tab} onChange={(v) => navigate({ search: { tab: v }, replace: true })} items={[{ value: "audit", label: t.logs.audit }, { value: "logs", label: t.logs.entries }]} />}
     {tab === "audit" ? <AuditList /> : <LogEntries />}
   </>;
 }
@@ -137,7 +140,7 @@ function AuditList() {
   const search = useSearch({ from: "/app/logs" });
   const navigate = useNavigate({ from: "/logs" });
   const { can } = useRole();
-  const set = (patch: Partial<AuditSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
+  const set = (patch: Partial<AuditSearch>) => navigate({ search: (s) => ({ ...s, ...patch, tab: "audit" }), replace: true });
 
   // 搜索框输入时稍等再写进地址，免得每个字都查一次。
   const [q, setQ] = useState(search.q ?? "");
