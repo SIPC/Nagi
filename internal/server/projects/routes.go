@@ -13,6 +13,7 @@ import (
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/server/store"
 	"github.com/compose-spec/compose-go/v2/types"
+	"google.golang.org/protobuf/proto"
 )
 
 // 端口映射（见 docs/exposure.md）：属于容器，存在面板上，开在入口节点（默认是容器所在的节点）上，改了立即生效（推给节点）。
@@ -27,6 +28,10 @@ func (s *Service) stateful(ctx context.Context, cfg *nagiv1.ContainerConfig, c s
 
 // SaveRoute 新建或修改一条映射，立即生效。
 func (s *Service) SaveRoute(ctx context.Context, projectID string, in *nagiv1.Exposure) (*nagiv1.Project, error) {
+	return s.saveRoute(ctx, projectID, in, "")
+}
+
+func (s *Service) saveRoute(ctx context.Context, projectID string, in *nagiv1.Exposure, batch string) (*nagiv1.Project, error) {
 	if in == nil {
 		return nil, invalid("缺少端口映射")
 	}
@@ -38,6 +43,15 @@ func (s *Service) SaveRoute(ctx context.Context, projectID string, in *nagiv1.Ex
 	l := s.lock(projectID)
 	l.Lock()
 	defer l.Unlock()
+	if batch != "" {
+		owned, err := s.HandoverOwns(ctx, batch, projectID)
+		if err != nil {
+			return nil, err
+		}
+		if !owned || r.GetName() == "" {
+			return nil, invalid("目标项目或映射身份不匹配")
+		}
+	}
 	c, err := s.container(ctx, projectID, r.GetContainer())
 	if err != nil {
 		return nil, invalid("容器 %s 不存在", r.GetContainer())
@@ -59,8 +73,16 @@ func (s *Service) SaveRoute(ctx context.Context, projectID string, in *nagiv1.Ex
 	}
 	if r.GetName() == "" {
 		r.Name = spec.NewRouteName(r, taken)
-	} else if old == nil {
+	} else if old == nil && batch == "" {
 		return nil, invalid("端口映射 %s 不存在", r.GetName())
+	}
+	if batch != "" && old != nil {
+		if !proto.Equal(r, spec.NormalizeRoute(RouteProto(*old))) {
+			return nil, invalid("目标端口映射已变化，不会覆盖")
+		}
+		if old.PendingConfirmation == 0 {
+			return s.reload(ctx, projectID)
+		}
 	}
 	if err := s.checkConflicts(ctx, c.NodeID, projectID, r.GetName(), r); err != nil {
 		return nil, err

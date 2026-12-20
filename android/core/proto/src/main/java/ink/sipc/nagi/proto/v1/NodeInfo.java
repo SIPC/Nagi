@@ -26,6 +26,7 @@ public  final class NodeInfo extends
     replicaDir_ = "";
     shellUserError_ = "";
     shellUsers_ = emptyProtobufList();
+    publicEgressIps_ = emptyProtobufList();
   }
   private int bitField0_;
   public static final int HOSTNAME_FIELD_NUMBER = 1;
@@ -1637,6 +1638,135 @@ public  final class NodeInfo extends
   private void clearKeepReplicaDir() {
 
     keepReplicaDir_ = false;
+  }
+
+  public static final int PUBLIC_EGRESS_IPS_FIELD_NUMBER = 50;
+  private com.google.protobuf.Internal.ProtobufList<java.lang.String> publicEgressIps_;
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @return A list containing the publicEgressIps.
+   */
+  @java.lang.Override
+  public java.util.List<java.lang.String> getPublicEgressIpsList() {
+    return publicEgressIps_;
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @return The count of publicEgressIps.
+   */
+  @java.lang.Override
+  public int getPublicEgressIpsCount() {
+    return publicEgressIps_.size();
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param index The index of the element to return.
+   * @return The publicEgressIps at the given index.
+   */
+  @java.lang.Override
+  public java.lang.String getPublicEgressIps(int index) {
+    return publicEgressIps_.get(index);
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param index The index of the value to return.
+   * @return The bytes of the publicEgressIps at the given index.
+   */
+  @java.lang.Override
+  public com.google.protobuf.ByteString
+      getPublicEgressIpsBytes(int index) {
+    return com.google.protobuf.ByteString.copyFromUtf8(
+        publicEgressIps_.get(index));
+  }
+  private void ensurePublicEgressIpsIsMutable() {
+    com.google.protobuf.Internal.ProtobufList<java.lang.String> tmp =
+        publicEgressIps_;  if (!tmp.isModifiable()) {
+      publicEgressIps_ =
+          com.google.protobuf.GeneratedMessageLite.mutableCopy(tmp);
+     }
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param index The index to set the value at.
+   * @param value The publicEgressIps to set.
+   */
+  private void setPublicEgressIps(
+      int index, java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensurePublicEgressIpsIsMutable();
+    publicEgressIps_.set(index, value);
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param value The publicEgressIps to add.
+   */
+  private void addPublicEgressIps(
+      java.lang.String value) {
+    java.util.Objects.requireNonNull(value);
+    ensurePublicEgressIpsIsMutable();
+    publicEgressIps_.add(value);
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param values The publicEgressIps to add.
+   */
+  private void addAllPublicEgressIps(
+      java.lang.Iterable<java.lang.String> values) {
+    ensurePublicEgressIpsIsMutable();
+    com.google.protobuf.AbstractMessageLite.addAll(
+        values, publicEgressIps_);
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   */
+  private void clearPublicEgressIps() {
+    publicEgressIps_ = emptyProtobufList();
+  }
+  /**
+   * <pre>
+   * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+   * </pre>
+   *
+   * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+   * @param value The bytes of the publicEgressIps to add.
+   */
+  private void addPublicEgressIpsBytes(
+      com.google.protobuf.ByteString value) {
+    checkByteStringIsUtf8(value);
+    ensurePublicEgressIpsIsMutable();
+    publicEgressIps_.add(value.toStringUtf8());
   }
 
   public static ink.sipc.nagi.proto.v1.NodeInfo parseFrom(
@@ -3416,6 +3546,134 @@ public  final class NodeInfo extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @return A list containing the publicEgressIps.
+     */
+    @java.lang.Override
+    public java.util.List<java.lang.String>
+        getPublicEgressIpsList() {
+      return java.util.Collections.unmodifiableList(
+          instance.getPublicEgressIpsList());
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @return The count of publicEgressIps.
+     */
+    @java.lang.Override
+    public int getPublicEgressIpsCount() {
+      return instance.getPublicEgressIpsCount();
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @param index The index of the element to return.
+     * @return The publicEgressIps at the given index.
+     */
+    @java.lang.Override
+    public java.lang.String getPublicEgressIps(int index) {
+      return instance.getPublicEgressIps(index);
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @param index The index of the value to return.
+     * @return The bytes of the publicEgressIps at the given index.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getPublicEgressIpsBytes(int index) {
+      return instance.getPublicEgressIpsBytes(index);
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @param index The index to set the value at.
+     * @param value The publicEgressIps to set.
+     * @return This builder for chaining.
+     */
+    public Builder setPublicEgressIps(
+        int index, java.lang.String value) {
+      copyOnWrite();
+      instance.setPublicEgressIps(index, value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @param value The publicEgressIps to add.
+     * @return This builder for chaining.
+     */
+    public Builder addPublicEgressIps(
+        java.lang.String value) {
+      copyOnWrite();
+      instance.addPublicEgressIps(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @param values The publicEgressIps to add.
+     * @return This builder for chaining.
+     */
+    public Builder addAllPublicEgressIps(
+        java.lang.Iterable<java.lang.String> values) {
+      copyOnWrite();
+      instance.addAllPublicEgressIps(values);
+      return this;
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearPublicEgressIps() {
+      copyOnWrite();
+      instance.clearPublicEgressIps();
+      return this;
+    }
+    /**
+     * <pre>
+     * 外部服务看到的节点公网出口。节点列表还会合并面板实际看到的公网连接来源；只给有「查看访问地址」权限的成员。
+     * </pre>
+     *
+     * <code>repeated string public_egress_ips = 50 [json_name = "publicEgressIps"];</code>
+     * @param value The bytes of the publicEgressIps to add.
+     * @return This builder for chaining.
+     */
+    public Builder addPublicEgressIpsBytes(
+        com.google.protobuf.ByteString value) {
+      copyOnWrite();
+      instance.addPublicEgressIpsBytes(value);
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.NodeInfo)
   }
   @java.lang.Override
@@ -3468,13 +3726,15 @@ public  final class NodeInfo extends
             "shellUsers_",
             "panelWatch_",
             "keepReplicaDir_",
+            "publicEgressIps_",
           };
           java.lang.String info =
-              "\u0000#\u0000\u0001\u00011#\u0000\u0001\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
+              "\u0000$\u0000\u0001\u00012$\u0000\u0002\u0000\u0001\u0208\u0002\u0208\u0003\u0208" +
               "\u0004\u0208\u0005\u0208\u0006\u0208\u0007\u0007\b\u0208\t\u0004\n\u0003\u000b\u0003" +
               "\f\u0007\r\u0007\u000e\u0007\u000f\u0007\u0010\u0007\u0011\u0007\u0012\u0007\u0013" +
               "\u0007\u0014\u0208\u0015\u0002\u0016\u0007\u0017\u0007\u0019\u0007\u001a\u0208\u001e" +
-              "\u1009\u0000)\u0007*\u0007+\u0007,\u0007-\u0007.\u0208/\u021a0\u00071\u0007";
+              "\u1009\u0000)\u0007*\u0007+\u0007,\u0007-\u0007.\u0208/\u021a0\u00071\u00072\u021a" +
+              "";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {

@@ -363,7 +363,7 @@ func (r *Registry) Approve(ctx context.Context, nodeID string) error {
 		c.mu.Unlock()
 		r.updateMesh()
 		go r.pushAlertConfig(context.Background(), c, nil)
-		if last := c.LastReport(); last != nil {
+		if last := c.LastReport(); last != nil && c.trusted() && !r.Isolated(ctx, nodeID) {
 			r.runOnReport(c, last)
 		}
 	}
