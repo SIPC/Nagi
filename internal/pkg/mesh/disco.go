@@ -46,9 +46,10 @@ const (
 	pongLen   = headerLen + txidLen + 18 + macLen
 	capsLen   = headerLen + 1 + 4 + macLen
 
-	capFEC       = 1
-	capQUIC      = 2
-	capQUICRoute = 4
+	capFEC            = 1
+	capQUIC           = 2
+	capQUICRoute      = 4
+	capPanelAutoRoute = 8 // 同意面板和节点之间的性能选路；旧版本忽略此位。
 
 	lossUnknown = 0xffffffff
 	// lossUseless：校验包救不回丢掉的包（成串地丢，多半是线路拥堵），请对方先别加。

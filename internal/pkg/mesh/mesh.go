@@ -24,6 +24,10 @@ const MTU = 1280
 // Peer 是一个 mesh 成员。
 type Peer struct {
 	Key Key
+	// IsPanel 来自经认证的成员配置，不从对端的能力包推断。
+	IsPanel bool
+	// NoAutoRoute 保留连通性，但排除自动切路，例如对已撤销信任、尚在宽限期的面板。
+	NoAutoRoute bool
 	// Endpoints 是可以尝试直连的 UDP 地址。
 	Endpoints []netip.AddrPort
 	// Relays 是可以代为中转的面板（面板的公钥）。

@@ -10,7 +10,203 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// TestPanelAutoRoute measures the actual UDP paths, including the fixed return path through R.
+// Only the gap between windows and the traffic floor are shortened. The direct path remains alive.
+func TestPanelAutoRoute(t *testing.T) {
+	if testing.Short() {
+		t.Skip("uses two real 60-second observation windows")
+	}
+	// Not parallel: the packet hook is shared with other mesh tests.
+	p, n := newNode(t, true), newNode(t, false)
+	r := newNodeConfig(t, Config{NodeRelay: true})
+	pk, nk, rk := p.m.PublicKey(), n.m.PublicKey(), r.m.PublicKey()
+	var cutDirect atomic.Bool
+	tap := func(c *net.UDPConn, pkt []byte, to netip.AddrPort) bool {
+		from := uint16(c.LocalAddr().(*net.UDPAddr).Port)
+		if !(from == p.port && to.Port() == n.port || from == n.port && to.Port() == p.port) {
+			return false
+		}
+		if !cutDirect.Load() || isControl(pkt) {
+			pkt = append([]byte(nil), pkt...)
+			time.AfterFunc(45*time.Millisecond, func() { _, _ = c.WriteToUDPAddrPort(pkt, to) })
+		}
+		return true
+	}
+	tapUDP.Store(&tap)
+	t.Cleanup(func() { tapUDP.Store(nil) })
+	on := true
+	relay := Peer{Key: rk, Endpoints: local(r.port), NodeRelayEnabled: &on, RelayPool: true}
+	for m, peers := range map[*Mesh][]Peer{
+		p.m: {relay, {Key: nk, Endpoints: local(n.port)}},
+		n.m: {relay, {Key: pk, Endpoints: local(p.port), IsPanel: true}},
+		r.m: {{Key: pk, Endpoints: local(p.port), IsPanel: true}, {Key: nk, Endpoints: local(n.port)}},
+	} {
+		if err := m.SetPeers(peers); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, pair := range [][2]testNode{{p, n}, {n, p}, {r, p}, {p, r}, {r, n}, {n, r}} {
+		waitPath(t, pair[0].m, pair[1].m.PublicKey(), "direct")
+	}
+	for m, caller := range map[*Mesh]Key{n.m: pk, p.m: nk} {
+		done := make(chan error, 1)
+		go func() { done <- Serve(t.Context(), m, &panelRouteRPC{m: m, caller: caller}) }()
+		t.Cleanup(func() {
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	checkRPC := func(stage string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		cc, err := Client(p.m, nk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cc.Close()
+		logs := nagiv1.NewLogServiceClient(cc)
+		page, err := logs.QueryLogs(ctx, &nagiv1.LogQuery{Source: "node", After: 17})
+		if err != nil || page.GetNextAfter() != 19 {
+			t.Fatalf("%s: history: %v %v", stage, page, err)
+		}
+		metrics, err := logs.QueryMetrics(ctx, &nagiv1.QueryMetricsRequest{Prefix: "disk"})
+		if err != nil || len(metrics.GetSeries()) != 1 || metrics.GetSeries()[0].GetName() != "disk.read" {
+			t.Fatalf("%s: metrics: %v %v", stage, metrics, err)
+		}
+		files := nagiv1.NewMeshServiceClient(cc)
+		f, err := files.VolumeDownload(ctx, &nagiv1.VolumeFileRef{})
+		if err != nil {
+			t.Fatalf("%s: download: %v", stage, err)
+		}
+		chunk, err := f.Recv()
+		if err != nil || string(chunk.GetData()) != "replica data" {
+			t.Fatalf("%s: download contents: %v %v", stage, chunk, err)
+		}
+		if _, err := f.Recv(); err != io.EOF {
+			t.Fatalf("%s: download end: %v", stage, err)
+		}
+		u, err := files.VolumeUpload(ctx)
+		if err != nil {
+			t.Fatalf("%s: upload: %v", stage, err)
+		}
+		if err := u.Send(&nagiv1.VolumeUploadChunk{Data: []byte("uploaded data")}); err != nil {
+			t.Fatalf("%s: upload send: %v", stage, err)
+		}
+		if resp, err := u.CloseAndRecv(); err != nil || resp.GetSize() != 13 {
+			t.Fatalf("%s: upload result: %v %v", stage, resp, err)
+		}
+		reverse, err := Client(n.m, pk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reverse.Close()
+		receipt, err := nagiv1.NewLogCopyServiceClient(reverse).PushLogs(ctx, &nagiv1.LogCopyBatch{Through: 42})
+		if err != nil || receipt.GetAfter() != 42 {
+			t.Fatalf("%s: node-initiated log copy: %v %v", stage, receipt, err)
+		}
+	}
+	p.m.setAutoRoute(true, &autoRoute{gap: 80 * time.Millisecond, health: autoHealth})
+	// A peer without the new capability still answers over its original path (the old wire contract).
+	checkRPC("legacy capability")
+	p.m.mu.Lock()
+	observing := p.m.observing
+	p.m.mu.Unlock()
+	if observing || pathTo(p.m, nk) != "direct" {
+		t.Fatal("panel tried performance routing to a peer without the new capability")
+	}
+	n.m.setAutoRoute(true, &autoRoute{gap: 80 * time.Millisecond, health: autoHealth})
+	deadline := time.Now().Add(140 * time.Second)
+	for pathTo(p.m, nk) != "node-relay" || pathTo(n.m, pk) != "node-relay" {
+		if time.Now().After(deadline) {
+			t.Fatalf("did not route in both directions: panel=%+v node=%+v", statusOf(p.m, nk), statusOf(n.m, pk))
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	for _, s := range []Status{statusOf(p.m, nk), statusOf(n.m, pk)} {
+		if s.Via != rk || !s.PhysicalDirect.IsValid() || s.DirectRTT < 80*time.Millisecond || s.RTT >= s.DirectRTT/2 {
+			t.Fatalf("expected live slow direct and faster relay: %+v", s)
+		}
+		t.Logf("%s via %s: direct RTT %v, relay RTT %v", s.Key.Short(), rk.Short(), s.DirectRTT, s.RTT)
+	}
+	// Leave discovery and health probes alone, but make the relayed copies the only way an RPC succeeds.
+	cutDirect.Store(true)
+	checkRPC("relay-only request and response")
+	cutDirect.Store(false)
+	r.m.SetNodeRelay(false)
+	checkRPC("relay failed, direct copy still delivers")
+	waitPath(t, p.m, nk, "direct")
+	waitPath(t, n.m, pk, "direct")
+	checkRPC("health checks restored direct")
+
+	// Reinstall the already-proven route to isolate switch-off from the health check's ten-minute ban.
+	r.m.SetNodeRelay(true)
+	for m, peer := range map[*Mesh]Key{p.m: nk, n.m: pk} {
+		m.bind.mu.Lock()
+		m.bind.peers[peer].perfVia = rk
+		m.bind.mu.Unlock()
+		if pathTo(m, peer) != "node-relay" {
+			t.Fatal("switch-off setup did not activate the relay")
+		}
+	}
+	p.m.SetAutoRoute(false)
+	if pathTo(p.m, nk) != "direct" {
+		t.Fatal("disabling the panel did not restore direct immediately")
+	}
+	waitPath(t, n.m, pk, "direct")
+	checkRPC("panel switch off")
+}
+
+type panelRouteRPC struct {
+	nagiv1.UnimplementedMeshServiceServer
+	nagiv1.UnimplementedLogServiceServer
+	nagiv1.UnimplementedLogCopyServiceServer
+	m      *Mesh
+	caller Key
+}
+
+func (s *panelRouteRPC) authorize(ctx context.Context) error {
+	if k, ok := Caller(ctx, s.m); !ok || k != s.caller {
+		return status.Error(codes.PermissionDenied, "expected the panel, not its relay")
+	}
+	return nil
+}
+
+func (s *panelRouteRPC) QueryLogs(ctx context.Context, q *nagiv1.LogQuery) (*nagiv1.LogPage, error) {
+	return &nagiv1.LogPage{NextAfter: q.GetAfter() + 2}, s.authorize(ctx)
+}
+
+func (s *panelRouteRPC) QueryMetrics(ctx context.Context, q *nagiv1.QueryMetricsRequest) (*nagiv1.QueryMetricsResponse, error) {
+	return &nagiv1.QueryMetricsResponse{Series: []*nagiv1.MetricSeries{{Name: q.GetPrefix() + ".read"}}}, s.authorize(ctx)
+}
+
+func (s *panelRouteRPC) VolumeDownload(_ *nagiv1.VolumeFileRef, stream nagiv1.MeshService_VolumeDownloadServer) error {
+	if err := s.authorize(stream.Context()); err != nil {
+		return err
+	}
+	return stream.Send(&nagiv1.VolumeFileChunk{Data: []byte("replica data")})
+}
+
+func (s *panelRouteRPC) VolumeUpload(stream nagiv1.MeshService_VolumeUploadServer) error {
+	if err := s.authorize(stream.Context()); err != nil {
+		return err
+	}
+	if chunk, err := stream.Recv(); err != nil || string(chunk.GetData()) != "uploaded data" {
+		return status.Error(codes.InvalidArgument, "unexpected upload contents")
+	}
+	return stream.SendAndClose(&nagiv1.VolumeUploadResponse{Size: 13})
+}
+
+func (s *panelRouteRPC) PushLogs(ctx context.Context, b *nagiv1.LogCopyBatch) (*nagiv1.LogReceipt, error) {
+	return &nagiv1.LogReceipt{After: b.GetThrough()}, s.authorize(ctx)
+}
 
 // TestAutoRouteSwitchAndFallBack 用真实的三个节点：A、B 直连，R 在中转池里。比较结果换成可控的假建议，
 // 测执行层本身：连续两个窗口才切、切换时同一条 TCP 连接不断、新连接跟着走中转而不走 QUIC、

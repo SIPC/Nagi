@@ -386,6 +386,9 @@ func (n *meshNode) apply() {
 				(trusted || pskAny) && pskEpoch != 0 && n.pskEpoch[fp] == pskEpoch) {
 				p.PSK = psk
 			}
+			if k == pk {
+				p.IsPanel, p.NoAutoRoute = true, !trusted
+			}
 			if mp.GetIsPanel() && k == pk {
 				// 面板的 UDP 和控制连接用同一个地址和端口。
 				if ap, ok := resolve(n.panelAddr[fp]); ok {
@@ -453,6 +456,9 @@ func (n *meshNode) apply() {
 		p := r.peer
 		// 成员宽限只保留连通性，不延长中转授权、中转池或在用路径的钉住。
 		p.NodeRelayEnabled, p.RelayPool = proto.Bool(false), false
+		if p.IsPanel {
+			p.NoAutoRoute = true
+		}
 		merged[k] = &p
 		order = append(order, k)
 		later = true

@@ -132,6 +132,7 @@ func (r *Registry) SetAutoRoute(ctx context.Context, on bool) error {
 		return err
 	}
 	r.reloadIsolation(ctx)
+	r.updateMesh()
 	r.pushMesh(ctx)
 	return nil
 }
