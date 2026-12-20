@@ -8,6 +8,13 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.0-pre.7
+
+This is a prerelease. It fixes a case where node reports could time out waiting for a database connection during slow writes on the panel.
+
+- The primary panel now reads cluster information from an in-memory snapshot instead of querying the database for every report.
+- The panel saves each node's last online time, node details and source address in the background. When the database is busy, the panel keeps only the latest pending update per node.
+
 ## v0.38.0-pre.6
 
 This is a prerelease. MCP can now stream files up to 100 MiB into container volumes.
