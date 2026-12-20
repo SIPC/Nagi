@@ -374,13 +374,6 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		s.nodes.ReadOnly = true
 	} else {
 		// 主备信息只由主面板告诉节点：备用面板不发，节点不会因为它改认主面板。
-		s.nodes.Cluster = func(ctx context.Context) *nagiv1.PanelCluster {
-			addr := s.publicAddress
-			if v, err := s.q.GetSetting(ctx, api.SettingPublicAddress); err == nil && v != "" {
-				addr = v
-			}
-			return standby.Cluster(ctx, s.q, net.JoinHostPort(addr, strconv.Itoa(s.port)))
-		}
 		if err := standby.Init(ctx, s.q, s.fingerprint); err != nil {
 			d.Close()
 			return nil, err
@@ -390,6 +383,8 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			d.Close()
 			return nil, err
 		}
+		s.primary.RefreshCluster()
+		s.nodes.Cluster = s.primary.Cluster
 		s.nodes.OnReport = s.projects.Sync
 	}
 	// Every panel owns a persistent mesh identity, including a read-only standby.

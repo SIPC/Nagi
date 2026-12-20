@@ -252,11 +252,17 @@ func TestNoteAddressPersists(t *testing.T) {
 		v, _ := p.q.GetSetting(ctx, key)
 		return v
 	}
-	p.r.noteAddress(ctx, &Conn{NodeID: p.nodeID, remote: netip.MustParseAddr("127.0.0.1")})
+	report := func(r *Registry, addr string) {
+		c := &Conn{NodeID: p.nodeID, remote: netip.MustParseAddr(addr)}
+		r.addSession(c)
+		r.touch(c, &nagiv1.ReportRequest{}, false)
+		r.state(p.nodeID).waitSeen()
+	}
+	report(p.r, "127.0.0.1")
 	if v := get(); v != "" {
 		t.Fatalf("本机连来的不记，得到 %q", v)
 	}
-	p.r.noteAddress(ctx, &Conn{NodeID: p.nodeID, remote: netip.MustParseAddr("203.0.113.7")})
+	report(p.r, "203.0.113.7")
 	if v := get(); v != "203.0.113.7" {
 		t.Fatalf("address = %q", v)
 	}
@@ -265,7 +271,7 @@ func TestNoteAddressPersists(t *testing.T) {
 	if v := get(); v != "203.0.113.7" {
 		t.Fatalf("重启后 address = %q", v)
 	}
-	r2.noteAddress(ctx, &Conn{NodeID: p.nodeID, remote: netip.MustParseAddr("2001:db8::9")})
+	report(r2, "2001:db8::9")
 	if v := get(); v != "2001:db8::9" {
 		t.Fatalf("重连后 address = %q", v)
 	}

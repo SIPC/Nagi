@@ -44,6 +44,7 @@ func TestReconnectKeepsReportLimits(t *testing.T) {
 	}
 	prev.sess.Close()
 	waitClosed(t, "最后一条连接", prev.closed)
+	p.r.state(p.nodeID).waitSeen()
 	// 攒着的 30 次，加上测试期间每秒补的一次、断开时可能写的一次。
 	limit := reportBurst + int(time.Since(start)/reportRefill) + 2
 	if w, _ := fdb.counts(); w > limit {
@@ -77,25 +78,27 @@ func TestReconnectKeepsReportLimits(t *testing.T) {
 // 断开时写库也去重：内容没变、刚写过就不写；过了间隔才再记一次最后在线时间。新连接沿用旧连接的去重。
 func TestTouchOnClose(t *testing.T) {
 	p, fdb := reportPanel(t)
-	ctx := context.Background()
 	report := &nagiv1.ReportRequest{Node: &nagiv1.NodeInfo{Hostname: "h"}}
-	p.r.touch(ctx, p.conn, report, false)
-	p.r.touch(ctx, p.conn, report, true)
+	st := p.r.state("n")
+	p.r.touch(p.conn, report, false)
+	p.r.touch(p.conn, report, true)
+	st.waitSeen()
 	other := &Conn{NodeID: "n", name: "n"}
-	p.r.touch(ctx, other, report, false)
-	p.r.touch(ctx, other, report, true)
+	p.r.addSession(other)
+	p.r.touch(other, report, false)
+	p.r.touch(other, report, true)
+	st.waitSeen()
 	if w, _ := fdb.counts(); w != 1 {
 		t.Fatalf("内容没变、刚写过，应只写一次库：%d", w)
 	}
-	st := p.r.state("n")
-	st.mu.Lock()
 	st.seenAt = time.Now().Add(-closeTouchInterval)
-	st.mu.Unlock()
-	p.r.touch(ctx, other, report, false)
+	p.r.touch(other, report, false)
+	st.waitSeen()
 	if w, _ := fdb.counts(); w != 1 {
 		t.Fatalf("没断开时一分钟内不重复写：%d", w)
 	}
-	p.r.touch(ctx, other, report, true)
+	p.r.touch(other, report, true)
+	st.waitSeen()
 	if w, _ := fdb.counts(); w != 2 {
 		t.Fatalf("断开时过了间隔应记一次最后在线时间：%d", w)
 	}

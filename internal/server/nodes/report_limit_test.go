@@ -15,6 +15,7 @@ import (
 
 	"github.com/SIPC/nagi/internal/pkg/db"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"github.com/SIPC/nagi/internal/server/standby"
 	"github.com/SIPC/nagi/internal/server/store"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -161,6 +162,74 @@ func storedHostname(t *testing.T, p *panelService) string {
 	return info.GetHostname()
 }
 
+// panel.db 的唯一连接在慢写时，节点信息和来源地址都不能拖住上报。
+func TestReportWhilePanelDBBusy(t *testing.T) {
+	p, fdb := reportPanel(t)
+	p.r.ReloadIsolation(t.Context())
+	primary := &standby.Primary{Q: p.r.q, Log: slog.Default()}
+	if err := standby.Init(t.Context(), p.r.q, "primary"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.r.q.SetSetting(t.Context(), store.SetSettingParams{Key: standby.SettingPrimaryAddress, Value: "panel:41547"}); err != nil {
+		t.Fatal(err)
+	}
+	primary.RefreshCluster()
+	p.r.Cluster = primary.Cluster
+	p.conn.remote = netip.MustParseAddr("203.0.113.7")
+	d := fdb.DBTX.(*sql.DB)
+	conn, err := d.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	for _, host := range []string{"first", "middle", "latest"} {
+		resp, err := p.Report(ctx, &nagiv1.ReportRequest{Node: &nagiv1.NodeInfo{Hostname: host}})
+		if err != nil || ctx.Err() != nil {
+			t.Fatalf("上报被写库阻塞：%v, %v", err, ctx.Err())
+		}
+		if c := resp.GetCluster(); c.GetPrimary() != "primary" || c.Term != 1 || len(c.Panels) != 1 || c.Panels[0].Address != "panel:41547" {
+			t.Fatalf("缺少主备信息：%v", resp.GetCluster())
+		}
+		for n, _ := fdb.counts(); n == 0; n, _ = fdb.counts() {
+			if ctx.Err() != nil {
+				t.Fatal("没有后台写入")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p.r.state("n").waitSeen()
+	if addr, _ := p.r.q.GetSetting(ctx, SettingNodeAddressPrefix+"n"); addr != "203.0.113.7" || storedHostname(t, p) != "latest" {
+		t.Fatal("数据库恢复后没有保存最新信息和地址")
+	}
+	if n, _ := fdb.counts(); n != 2 {
+		t.Fatalf("只应写正在处理的和最新的一份，实际 %d 次", n)
+	}
+}
+
+func TestTouchRetriesFailedWrite(t *testing.T) {
+	p, fdb := reportPanel(t)
+	d := fdb.DBTX.(*sql.DB)
+	if _, err := d.Exec(`CREATE TRIGGER fail_seen BEFORE UPDATE ON nodes BEGIN SELECT RAISE(ABORT, 'busy'); END`); err != nil {
+		t.Fatal(err)
+	}
+	report := &nagiv1.ReportRequest{Node: &nagiv1.NodeInfo{Hostname: "retry"}}
+	p.r.touch(p.conn, report, false)
+	p.r.state("n").waitSeen()
+	if _, err := d.Exec(`DROP TRIGGER fail_seen`); err != nil {
+		t.Fatal(err)
+	}
+	p.r.touch(p.conn, report, false)
+	p.r.state("n").waitSeen()
+	if n, _ := fdb.counts(); n != 2 || storedHostname(t, p) != "retry" {
+		t.Fatal("写入失败后相同的上报仍应重试")
+	}
+}
+
 // v0.35.0#13：不停上报的节点被限频；内容没变不写库；节点信息过大不采用；同一条连接不能同时上报。
 func TestReportLimits(t *testing.T) {
 	ctx := context.Background()
@@ -175,6 +244,7 @@ func TestReportLimits(t *testing.T) {
 			t.Fatalf("第 %d 次上报：%v", i+1, err)
 		}
 	}
+	p.r.state("n").waitSeen()
 	if w, _ := fdb.counts(); w != 1 {
 		t.Fatalf("内容没变应只写一次库，写了 %d 次", w)
 	}
@@ -190,6 +260,7 @@ func TestReportLimits(t *testing.T) {
 	if _, err := report("h2"); err != nil {
 		t.Fatal(err)
 	}
+	p.r.state("n").waitSeen()
 	if w, _ := fdb.counts(); w != 2 {
 		t.Fatalf("内容变了应写库：%d", w)
 	}
@@ -207,6 +278,7 @@ func TestReportLimits(t *testing.T) {
 			t.Fatalf("过大的节点信息不应采用：%d 字节", len(h))
 		}
 	}
+	p.r.state("n").waitSeen()
 	if w, _ := fdb.counts(); w != 2 {
 		t.Fatalf("不采用的节点信息不应写库：%d", w)
 	}
@@ -217,6 +289,7 @@ func TestReportLimits(t *testing.T) {
 	if _, err := report(strings.Repeat("b", 64)); err != nil {
 		t.Fatal(err)
 	}
+	p.r.state("n").waitSeen()
 	if h := storedHostname(t, p); h != strings.Repeat("b", 64) {
 		t.Fatalf("正常的主机名应采用：%q", h)
 	}
