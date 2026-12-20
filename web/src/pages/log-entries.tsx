@@ -117,7 +117,7 @@ export function LogEntries() {
   const closeFilters = () => { setFiltering(false); setDraft({ ...search, q: draft.q }); };
   const apply = () => {
     setSelected(undefined);
-    navigate({ search: { node: draft.node, category: draft.category, copy: draft.node && draft.copy ? true : undefined, project: draft.project, q: draft.q, from: draft.from, to: draft.to }, replace: true });
+    navigate({ search: { tab: "logs", node: draft.node, category: draft.category, copy: draft.node && draft.copy ? true : undefined, project: draft.project, q: draft.q, from: draft.from, to: draft.to }, replace: true });
   };
   const chips = [
     { key: "node" as const, label: search.node && sourceName },
@@ -144,9 +144,9 @@ export function LogEntries() {
     {chips.length > 0 && <div className="flex flex-wrap items-center gap-2">
       {chips.map((chip) => <Badge key={chip.key} className="max-w-full gap-1 pr-1">
         <span className="truncate">{chip.label}</span>
-        <button type="button" className="-my-1 -mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring" aria-label={t.audit.filters.remove(String(chip.label))} onClick={() => navigate({ search: { ...search, [chip.key]: undefined, ...(chip.key === "node" ? { copy: undefined } : {}) }, replace: true })}><X className="size-3" /></button>
+        <button type="button" className="-my-1 -mr-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring" aria-label={t.audit.filters.remove(String(chip.label))} onClick={() => navigate({ search: { ...search, tab: "logs", [chip.key]: undefined, ...(chip.key === "node" ? { copy: undefined } : {}) }, replace: true })}><X className="size-3" /></button>
       </Badge>)}
-      <Button readOnlyOk variant="ghost" onClick={() => navigate({ search: {}, replace: true })}>{t.audit.clearFilters}</Button>
+      <Button readOnlyOk variant="ghost" onClick={() => navigate({ search: { tab: "logs" }, replace: true })}>{t.audit.clearFilters}</Button>
     </div>}
     <Dialog open={filtering} onClose={closeFilters} title={t.audit.filters.title} className="md:max-w-[672px]">
       <form className="grid gap-6" onSubmit={(event) => { event.preventDefault(); apply(); setFiltering(false); }}>
@@ -188,7 +188,7 @@ export function LogEntries() {
     {!invalid && !tooOld && <LogCoverage key={revision} request={request} state={state} sourceName={sourceName} onOpen={(e, source) => { setSelected(e); setSelectedSource(source); setReplaying(false); }} />}
     {logs.error && <QueryError error={logs.error} onRetry={reset} />}
     {tooOld ? null : !invalid && logs.isPending ? <RowsSkeleton count={5} /> : state && <>
-      {!events.length ? <EmptyRow action={<Button readOnlyOk variant="outline" onClick={() => navigate({ search: {}, replace: true })}>{t.audit.clearFilters}</Button>}>{t.logs.empty}</EmptyRow> : <Table compact className="table-fixed">
+      {!events.length ? <EmptyRow action={<Button readOnlyOk variant="outline" onClick={() => navigate({ search: { tab: "logs" }, replace: true })}>{t.audit.clearFilters}</Button>}>{t.logs.empty}</EmptyRow> : <Table compact className="table-fixed">
         <thead><tr><Th className="md:w-1/2">{t.logs.event}</Th><Th className="hidden w-28 lg:table-cell">{t.audit.detail.category}</Th><Th className="hidden w-32 xl:table-cell">{t.audit.detail.project}</Th><Th className="hidden md:table-cell">{t.audit.detail.time}</Th></tr></thead>
         <tbody>{events.map((entry) => {
           const open = () => { setSelected(entry); setSelectedSource(state.source); setReplaying(false); };
