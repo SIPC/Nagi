@@ -578,6 +578,11 @@ func listHead(items []string) []string {
 // 请求本身的列表很长时会被截断（见 withExtraParams），摘要另外记，追查时看得到实际删了哪些。不是批量操作时返回 nil。
 func batchSummary(req proto.Message, res any) map[string]any {
 	switch m := res.(type) {
+	case *nagiv1.PrepareHandoverResponse:
+		if p, ok := req.(*nagiv1.PrepareHandoverRequest); ok {
+			return map[string]any{"batch_id": m.GetBatchId(), "node_count": len(p.GetManifest().GetNodes()) + len(p.GetLegacyNodeIds()),
+				"item_count": len(p.GetManifest().GetItems())}
+		}
 	case *nagiv1.ClearAlertsResponse:
 		return map[string]any{"cleared": m.GetCleared()}
 	case *nagiv1.DeleteImagesResponse:
@@ -647,6 +652,11 @@ func shrinkLongest(obj map[string]any) bool {
 // withExtraParams 把 extra 合并进记录的参数（JSON 对象）。超过 audit.MaxParams 时先缩短最长的列表，
 // 让 extra 里的数量和摘要留在记录里，实在放不下才整体截断。
 func withExtraParams(req proto.Message, extra map[string]any) string {
+	if p, ok := req.(*nagiv1.PrepareHandoverRequest); ok {
+		// PermAudit can read these parameters without administrator access. Keep
+		// only the mode and the response-derived batch summary, even on errors.
+		req = &nagiv1.PrepareHandoverRequest{ReviewOnly: p.GetReviewOnly()}
+	}
 	if len(extra) == 0 {
 		return audit.Params(req)
 	}

@@ -51,6 +51,16 @@ public interface NodeServiceClientInterface {
    */
   public suspend fun handoverNodes(request: HandoverNodesRequest, headers: Headers = emptyMap()): ResponseMessage<HandoverNodesResponse>
 
+  public suspend fun exportHandoverManifest(request: ExportHandoverManifestRequest, headers: Headers = emptyMap()): ResponseMessage<HandoverManifest>
+
+  public suspend fun prepareHandover(request: PrepareHandoverRequest, headers: Headers = emptyMap()): ResponseMessage<PrepareHandoverResponse>
+
+  public suspend fun listHandoverBatches(request: ListHandoverBatchesRequest, headers: Headers = emptyMap()): ResponseMessage<ListHandoverBatchesResponse>
+
+  public suspend fun getHandoverBatch(request: GetHandoverBatchRequest, headers: Headers = emptyMap()): ResponseMessage<GetHandoverBatchResponse>
+
+  public suspend fun confirmHandoverItems(request: ConfirmHandoverItemsRequest, headers: Headers = emptyMap()): ResponseMessage<ConfirmHandoverItemsResponse>
+
   /**
    *  从节点的信任列表移除一个面板。移除的是本面板时，本面板同时忘记这个节点。
    */

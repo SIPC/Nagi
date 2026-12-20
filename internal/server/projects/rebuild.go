@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -149,6 +150,14 @@ func (s *Service) rebuildFrom(ctx context.Context, conn *nodes.Conn, force bool)
 		s.mu.Unlock()
 		return
 	}
+	batch, manifest, err := s.nodeHandover(ctx, conn.NodeID)
+	if err != nil {
+		s.Log.Warn("读取移交清单失败", "node", conn.NodeID, "err", err)
+		s.mu.Lock()
+		delete(s.rebuilt, conn)
+		s.mu.Unlock()
+		return
+	}
 	// 按项目分组，项目信息取项目修订号最大的那份。
 	byProject := map[string][]*nagiv1.ContainerSpec{}
 	for _, sp := range cache.GetContainers() {
@@ -183,41 +192,73 @@ func (s *Service) rebuildFrom(ctx context.Context, conn *nodes.Conn, force bool)
 		s.mu.Unlock()
 	}()
 	for _, id := range ids {
-		specs := byProject[id]
-		sort.Slice(specs, func(i, j int) bool { return specs[i].GetName() < specs[j].GetName() })
-		created, err := s.rebuildProject(ctx, specs, internal[id])
-		if err != nil {
-			s.Log.Warn("从节点缓存拼回项目失败", "project", id, "node", conn.NodeID, "err", err)
+		lock := s.lock(id)
+		if !lock.TryLock() {
+			s.mu.Lock()
+			delete(s.rebuilt, conn)
+			s.mu.Unlock()
 			continue
 		}
-		if created {
-			s.Log.Info("已从节点缓存拼回项目", "project", id, "name", specs[0].GetProjectName(), "node", conn.NodeID)
-		}
-		// 面板上本来就有的项目（不是刚从节点缓存拼回的）不接受节点缓存里多出来的容器：
-		// 否则一个节点可以把自己的容器塞进别的项目，拿到它的共享变量、连进它的内网。
-		// 这些容器列在节点页上，管理员确认后可以加入（AdoptContainer）。
-		if p, err := s.project(ctx, id); err == nil && !created && time.Since(time.Unix(p.RebuiltAt, 0)) > rebuildWindow {
-			for _, sp := range specs {
-				if _, err := s.Q.GetContainer(ctx, store.GetContainerParams{ProjectID: id, Name: sp.GetName()}); err != nil {
-					s.Log.Warn("节点缓存里有项目不知道的容器，不自动加入（项目不是从节点缓存拼回的），可在节点页确认后加入", "project", id, "container", sp.GetName(), "node", conn.NodeID)
-					unknown[id+"/"+sp.GetName()] = &nagiv1.UnknownContainer{ProjectId: id, ProjectName: p.Name, Container: sp.GetName()}
+		func() {
+			defer lock.Unlock()
+			specs := byProject[id]
+			sort.Slice(specs, func(i, j int) bool { return specs[i].GetName() < specs[j].GetName() })
+			if batch != "" {
+				// A reported container can join only its expected project and source node.
+				specs = slices.DeleteFunc(specs, func(sp *nagiv1.ContainerSpec) bool {
+					return manifestItem(manifest, "container:"+id+":"+sp.GetName()).GetNodeId() != conn.NodeID
+				})
+				if len(specs) == 0 {
+					return
 				}
 			}
-			continue
-		}
-		for _, sp := range specs {
-			if _, err := s.Q.GetContainer(ctx, store.GetContainerParams{ProjectID: id, Name: sp.GetName()}); err == nil {
-				continue
+			created, err := s.rebuildProject(ctx, specs, internal[id], batch, manifest)
+			if err != nil {
+				s.Log.Warn("从节点缓存拼回项目失败", "project", id, "node", conn.NodeID, "err", err)
+				s.mu.Lock()
+				delete(s.rebuilt, conn)
+				s.mu.Unlock()
+				return
 			}
-			if err := s.rebuildContainer(ctx, conn.NodeID, sp, failovers[id+"/"+sp.GetName()]); err != nil {
-				s.Log.Warn("从节点缓存拼回容器失败", "project", id, "container", sp.GetName(), "node", conn.NodeID, "err", err)
-				continue
+			if created {
+				s.Log.Info("已从节点缓存拼回项目", "project", id, "name", specs[0].GetProjectName(), "node", conn.NodeID)
 			}
-			changed = true
-			s.Log.Info("已从节点缓存拼回容器", "project", id, "container", sp.GetName(), "node", conn.NodeID)
-		}
+			// 面板上本来就有的项目（不是刚从节点缓存拼回的）不接受节点缓存里多出来的容器：
+			// 否则一个节点可以把自己的容器塞进别的项目，拿到它的共享变量、连进它的内网。
+			// 这些容器列在节点页上，管理员确认后可以加入（AdoptContainer）。
+			owner, err := s.Q.HandoverProjectBatch(ctx, id)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				s.mu.Lock()
+				delete(s.rebuilt, conn)
+				s.mu.Unlock()
+				return
+			}
+			if p, err := s.project(ctx, id); err == nil && !created && (owner != batch || batch == "" && time.Since(time.Unix(p.RebuiltAt, 0)) > rebuildWindow) {
+				for _, sp := range specs {
+					if _, err := s.Q.GetContainer(ctx, store.GetContainerParams{ProjectID: id, Name: sp.GetName()}); err != nil {
+						s.Log.Warn("节点缓存里有项目不知道的容器，不自动加入（项目不是从节点缓存拼回的），可在节点页确认后加入", "project", id, "container", sp.GetName(), "node", conn.NodeID)
+						unknown[id+"/"+sp.GetName()] = &nagiv1.UnknownContainer{ProjectId: id, ProjectName: p.Name, Container: sp.GetName()}
+					}
+				}
+				return
+			}
+			for _, sp := range specs {
+				if _, err := s.Q.GetContainer(ctx, store.GetContainerParams{ProjectID: id, Name: sp.GetName()}); err == nil {
+					continue
+				}
+				if err := s.rebuildContainer(ctx, conn.NodeID, sp, failovers[id+"/"+sp.GetName()]); err != nil {
+					s.Log.Warn("从节点缓存拼回容器失败", "project", id, "container", sp.GetName(), "node", conn.NodeID, "err", err)
+					s.mu.Lock()
+					delete(s.rebuilt, conn)
+					s.mu.Unlock()
+					continue
+				}
+				changed = true
+				s.Log.Info("已从节点缓存拼回容器", "project", id, "container", sp.GetName(), "node", conn.NodeID)
+			}
+		}()
 	}
-	if s.restoreLinks(ctx, conn.NodeID, cache.GetLinks().GetProxies()) {
+	if batch == "" && s.restoreLinks(ctx, conn.NodeID, cache.GetLinks().GetProxies()) {
 		changed = true
 	}
 	if changed {
@@ -234,6 +275,13 @@ func (s *Service) restoreLinks(ctx context.Context, nodeID string, proxies []*na
 	for _, px := range proxies {
 		a, b := px.GetProjectId(), px.GetTargetProject()
 		if a == b || !s.recentlyRebuilt(ctx, a) || !s.recentlyRebuilt(ctx, b) || !s.onNode(ctx, a, nodeID) {
+			continue
+		}
+		// A transient plan cannot create connections touching a manifest-managed project.
+		if _, err := s.Q.HandoverProjectBatch(ctx, a); !errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if _, err := s.Q.HandoverProjectBatch(ctx, b); !errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
 		linked, err := s.linkedMap(ctx)
@@ -284,8 +332,8 @@ func checkSpecIDs(sp *nagiv1.ContainerSpec) error {
 	return nil
 }
 
-// rebuildProject 建好项目（面板上还没有时），已有时按更新的项目修订号更新项目信息。返回是否新建。
-func (s *Service) rebuildProject(ctx context.Context, specs []*nagiv1.ContainerSpec, internalPorts []string) (bool, error) {
+// rebuildProject 建好项目（面板上还没有时）。有移交清单时，以可信的非秘密项目设置为准。
+func (s *Service) rebuildProject(ctx context.Context, specs []*nagiv1.ContainerSpec, internalPorts []string, batch string, manifest *nagiv1.HandoverManifest) (bool, error) {
 	newest := specs[0]
 	for _, sp := range specs {
 		if sp.GetProjectRevision() > newest.GetProjectRevision() {
@@ -297,10 +345,22 @@ func (s *Service) rebuildProject(ctx context.Context, specs []*nagiv1.ContainerS
 		return false, nil
 	}
 	name := strings.TrimSpace(newest.GetProjectName())
+	network := newest.GetNetworkName()
+	var sourceSettings *nagiv1.ProjectSettings
+	var sourceEgress *nagiv1.Egress
+	if batch != "" {
+		item := manifestItem(manifest, "project:"+id)
+		sourceEgress = manifestItem(manifest, "egress:"+id).GetSource().GetEgress()
+		if item == nil || sourceEgress == nil {
+			return false, invalid("移交清单缺少项目或其出站策略")
+		}
+		name = item.GetLabel()
+		network = item.GetSource().GetSummary()
+		sourceSettings = item.GetProjectSettings()
+	}
 	if name == "" {
 		name = id
 	}
-	network := newest.GetNetworkName()
 	if spec.CheckNetworkName(network) != nil {
 		network = DefaultNetworkName(name)
 	}
@@ -323,15 +383,32 @@ func (s *Service) rebuildProject(ctx context.Context, specs []*nagiv1.ContainerS
 			settings.SnapshotIntervalMinutes = clean.GetIntervalMinutes()
 		}
 	}
+	if sourceSettings != nil {
+		clean, err := cleanSettings(sourceSettings)
+		if err != nil {
+			return false, err
+		}
+		settings.InternalPorts = clean.GetInternalPorts()
+		settings.SnapshotIntervalMinutes, settings.SnapshotLimit = clean.GetSnapshotIntervalMinutes(), clean.GetSnapshotLimit()
+		settings.SnapshotSchedule, settings.SnapshotBudgetMib = clean.GetSnapshotSchedule(), clean.SnapshotBudgetMib
+	}
+	settings.Egress = sourceEgress
 	sealed, err := s.seal(settings, settingsCtx(id))
 	if err != nil {
 		return false, err
 	}
-	if err := s.Q.InsertProject(ctx, store.InsertProjectParams{ID: id, Name: name, NetworkName: network, CreatedAt: time.Now().Unix(), Settings: sealed}); err != nil {
-		return false, err
-	}
-	if err := s.Q.SetProjectRebuiltAt(ctx, store.SetProjectRebuiltAtParams{RebuiltAt: time.Now().Unix(), ID: id}); err != nil {
-		return false, err
+	row := store.InsertProjectParams{ID: id, Name: name, NetworkName: network, CreatedAt: time.Now().Unix(), Settings: sealed}
+	if batch != "" {
+		if err := s.Q.InsertHandoverProject(ctx, row, batch); err != nil {
+			return false, err
+		}
+	} else {
+		if err := s.Q.InsertProject(ctx, row); err != nil {
+			return false, err
+		}
+		if err := s.Q.SetProjectRebuiltAt(ctx, store.SetProjectRebuiltAtParams{RebuiltAt: row.CreatedAt, ID: id}); err != nil {
+			return false, err
+		}
 	}
 	if len(newest.GetDockerConfig()) > 0 {
 		if err := s.saveDocker(ctx, id, newest.GetDockerConfig()); err != nil {
@@ -344,6 +421,15 @@ func (s *Service) rebuildProject(ctx context.Context, specs []*nagiv1.ContainerS
 // rebuildContainer 按节点缓存的配置在面板上建好容器（所在节点是上报的节点）。
 func (s *Service) rebuildContainer(ctx context.Context, nodeID string, sp *nagiv1.ContainerSpec, fo *nagiv1.FailoverStatus) error {
 	pid, name := sp.GetProjectId(), sp.GetName()
+	_, provenanceErr := s.Q.HandoverProjectBatch(ctx, pid)
+	if provenanceErr != nil && !errors.Is(provenanceErr, sql.ErrNoRows) {
+		return provenanceErr
+	}
+	if provenanceErr == nil {
+		// Even local listeners must come from the reviewed manifest, never the node cache.
+		sp = proto.CloneOf(sp)
+		sp.Routes = nil
+	}
 	rows, err := s.Q.ListContainers(ctx, pid)
 	if err != nil {
 		return err
@@ -457,9 +543,26 @@ func (s *Service) rebuildContainer(ctx context.Context, nodeID string, sp *nagiv
 		_ = s.Q.SetContainerImportedPorts(ctx, store.SetContainerImportedPortsParams{ImportedPorts: string(raw), ProjectID: pid, Name: name})
 	}
 	// 备份节点和顶替设置会牵涉别的节点，不直接生效：记成待确认，管理员确认后才恢复（见 pendingha.go）。
-	if p := s.rebuiltHA(ctx, nodeID, sp, fo); p != nil {
+	pending := s.rebuiltHA(ctx, nodeID, sp, fo)
+	if provenanceErr == nil {
+		batch, manifest, err := s.nodeHandover(ctx, nodeID)
+		if err != nil {
+			return fail(err)
+		}
+		owned, err := s.HandoverOwns(ctx, batch, pid)
+		if err != nil {
+			return fail(err)
+		}
+		pending = nil
+		if owned {
+			pending = handoverPendingHA(manifest, nodeID, sp, fo)
+		}
+	}
+	if p := pending; p != nil {
 		if raw, err := proto.Marshal(p); err == nil {
-			_ = s.Q.SetContainerPendingHA(ctx, store.SetContainerPendingHAParams{PendingHa: raw, ProjectID: pid, Name: name})
+			if err := s.Q.SetContainerPendingHA(ctx, store.SetContainerPendingHAParams{PendingHa: raw, ProjectID: pid, Name: name}); err != nil {
+				return fail(err)
+			}
 		}
 		s.Log.Warn("从节点缓存拼回了顶替或备份设置，等管理员确认后生效", "project", pid, "container", name, "node", nodeID)
 	}

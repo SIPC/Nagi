@@ -345,6 +345,10 @@ func (s *Service) pushLinks(ctx context.Context, conn *nodes.Conn) {
 		s.Log.Warn("计算代理计划失败", "node", conn.NodeID, "err", err)
 		return
 	}
+	if err := s.preserveHandoverEgress(ctx, conn.NodeID, plan); err != nil {
+		s.Log.Warn("暂缓下发移交节点代理计划", "node", conn.NodeID, "err", err)
+		return
+	}
 	b, _ := proto.MarshalOptions{Deterministic: true}.Marshal(plan)
 	sum := sha256.Sum256(b)
 	s.mu.Lock()

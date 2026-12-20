@@ -8,6 +8,9 @@ var SensitiveReads = map[string]bool{
 	// 项目配置里有环境变量和共享变量的值。界面会定时刷新，每个会话、每个项目每小时只记一条。
 	"GetProject":   true,
 	"ListProjects": true,
+	// 移交清单含原面板的项目和网络配置。
+	"GetHandoverBatch":    true,
+	"ListHandoverBatches": true,
 	// 容器的备份密钥。
 	"GetBackupKey": true,
 	// 告警渠道的地址和 Telegram 令牌。

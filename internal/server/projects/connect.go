@@ -114,6 +114,10 @@ func (s *Service) linkedProjects(ctx context.Context, projectID string) ([]*nagi
 
 // Connect 连接两个项目。
 func (s *Service) Connect(ctx context.Context, id, otherID string) (*nagiv1.Project, error) {
+	return s.connect(ctx, id, otherID, "")
+}
+
+func (s *Service) connect(ctx context.Context, id, otherID, batch string) (*nagiv1.Project, error) {
 	if id == otherID {
 		return nil, invalid("项目不能连接自身")
 	}
@@ -136,6 +140,9 @@ func (s *Service) Connect(ctx context.Context, id, otherID string) (*nagiv1.Proj
 		return nil, err
 	}
 	if slices.Contains(linked[id], otherID) {
+		if batch != "" {
+			return s.reload(ctx, id)
+		}
 		return nil, invalid("已连接项目 %s", other.Name)
 	}
 	for _, side := range []struct{ self, peer string }{{id, otherID}, {otherID, id}} {
@@ -151,7 +158,13 @@ func (s *Service) Connect(ctx context.Context, id, otherID string) (*nagiv1.Proj
 			return nil, err
 		}
 	}
-	if err := s.Q.InsertProjectLink(ctx, store.InsertProjectLinkParams{A: a, B: b, CreatedAt: time.Now().Unix()}); err != nil {
+	row := store.InsertProjectLinkParams{A: a, B: b, CreatedAt: time.Now().Unix()}
+	if batch == "" {
+		err = s.Q.InsertProjectLink(ctx, row)
+	} else {
+		err = s.Q.InsertHandoverLink(ctx, batch, row)
+	}
+	if err != nil {
 		return nil, err
 	}
 	s.refreshLinks()

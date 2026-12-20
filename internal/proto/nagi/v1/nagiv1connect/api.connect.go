@@ -166,6 +166,21 @@ const (
 	// NodeServiceHandoverNodesProcedure is the fully-qualified name of the NodeService's HandoverNodes
 	// RPC.
 	NodeServiceHandoverNodesProcedure = "/nagi.v1.NodeService/HandoverNodes"
+	// NodeServiceExportHandoverManifestProcedure is the fully-qualified name of the NodeService's
+	// ExportHandoverManifest RPC.
+	NodeServiceExportHandoverManifestProcedure = "/nagi.v1.NodeService/ExportHandoverManifest"
+	// NodeServicePrepareHandoverProcedure is the fully-qualified name of the NodeService's
+	// PrepareHandover RPC.
+	NodeServicePrepareHandoverProcedure = "/nagi.v1.NodeService/PrepareHandover"
+	// NodeServiceListHandoverBatchesProcedure is the fully-qualified name of the NodeService's
+	// ListHandoverBatches RPC.
+	NodeServiceListHandoverBatchesProcedure = "/nagi.v1.NodeService/ListHandoverBatches"
+	// NodeServiceGetHandoverBatchProcedure is the fully-qualified name of the NodeService's
+	// GetHandoverBatch RPC.
+	NodeServiceGetHandoverBatchProcedure = "/nagi.v1.NodeService/GetHandoverBatch"
+	// NodeServiceConfirmHandoverItemsProcedure is the fully-qualified name of the NodeService's
+	// ConfirmHandoverItems RPC.
+	NodeServiceConfirmHandoverItemsProcedure = "/nagi.v1.NodeService/ConfirmHandoverItems"
 	// NodeServiceRemoveNodePanelProcedure is the fully-qualified name of the NodeService's
 	// RemoveNodePanel RPC.
 	NodeServiceRemoveNodePanelProcedure = "/nagi.v1.NodeService/RemoveNodePanel"
@@ -1542,6 +1557,11 @@ type NodeServiceClient interface {
 	// 移交（见 docs/control-plane.md）：用另一个面板的接入码，让这些节点加入那个面板，随后把本面板从节点上移除，
 	// 忘记这些节点和它们上面的项目。按整个项目：项目相关的节点（容器所在、顶替、备份、见证）必须都在里面。
 	HandoverNodes(context.Context, *connect.Request[v1.HandoverNodesRequest]) (*connect.Response[v1.HandoverNodesResponse], error)
+	ExportHandoverManifest(context.Context, *connect.Request[v1.ExportHandoverManifestRequest]) (*connect.Response[v1.HandoverManifest], error)
+	PrepareHandover(context.Context, *connect.Request[v1.PrepareHandoverRequest]) (*connect.Response[v1.PrepareHandoverResponse], error)
+	ListHandoverBatches(context.Context, *connect.Request[v1.ListHandoverBatchesRequest]) (*connect.Response[v1.ListHandoverBatchesResponse], error)
+	GetHandoverBatch(context.Context, *connect.Request[v1.GetHandoverBatchRequest]) (*connect.Response[v1.GetHandoverBatchResponse], error)
+	ConfirmHandoverItems(context.Context, *connect.Request[v1.ConfirmHandoverItemsRequest]) (*connect.Response[v1.ConfirmHandoverItemsResponse], error)
 	// 从节点的信任列表移除一个面板。移除的是本面板时，本面板同时忘记这个节点。
 	RemoveNodePanel(context.Context, *connect.Request[v1.RemoveNodePanelRequest]) (*connect.Response[v1.RemoveNodePanelResponse], error)
 	// 节点上保存的副本（作为备份节点或热备）。in_use 为 false 的是已经没有容器使用的副本，可以删除。
@@ -1727,6 +1747,36 @@ func NewNodeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+NodeServiceHandoverNodesProcedure,
 			connect.WithSchema(nodeServiceMethods.ByName("HandoverNodes")),
+			connect.WithClientOptions(opts...),
+		),
+		exportHandoverManifest: connect.NewClient[v1.ExportHandoverManifestRequest, v1.HandoverManifest](
+			httpClient,
+			baseURL+NodeServiceExportHandoverManifestProcedure,
+			connect.WithSchema(nodeServiceMethods.ByName("ExportHandoverManifest")),
+			connect.WithClientOptions(opts...),
+		),
+		prepareHandover: connect.NewClient[v1.PrepareHandoverRequest, v1.PrepareHandoverResponse](
+			httpClient,
+			baseURL+NodeServicePrepareHandoverProcedure,
+			connect.WithSchema(nodeServiceMethods.ByName("PrepareHandover")),
+			connect.WithClientOptions(opts...),
+		),
+		listHandoverBatches: connect.NewClient[v1.ListHandoverBatchesRequest, v1.ListHandoverBatchesResponse](
+			httpClient,
+			baseURL+NodeServiceListHandoverBatchesProcedure,
+			connect.WithSchema(nodeServiceMethods.ByName("ListHandoverBatches")),
+			connect.WithClientOptions(opts...),
+		),
+		getHandoverBatch: connect.NewClient[v1.GetHandoverBatchRequest, v1.GetHandoverBatchResponse](
+			httpClient,
+			baseURL+NodeServiceGetHandoverBatchProcedure,
+			connect.WithSchema(nodeServiceMethods.ByName("GetHandoverBatch")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmHandoverItems: connect.NewClient[v1.ConfirmHandoverItemsRequest, v1.ConfirmHandoverItemsResponse](
+			httpClient,
+			baseURL+NodeServiceConfirmHandoverItemsProcedure,
+			connect.WithSchema(nodeServiceMethods.ByName("ConfirmHandoverItems")),
 			connect.WithClientOptions(opts...),
 		),
 		removeNodePanel: connect.NewClient[v1.RemoveNodePanelRequest, v1.RemoveNodePanelResponse](
@@ -1974,62 +2024,67 @@ func NewNodeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // nodeServiceClient implements NodeServiceClient.
 type nodeServiceClient struct {
-	listNodes             *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
-	listNodeDir           *connect.Client[v1.NodeFileRef, v1.ListNodeDirResponse]
-	readNodeFile          *connect.Client[v1.NodeFileRef, v1.ReadNodeFileResponse]
-	writeNodeFile         *connect.Client[v1.WriteNodeFileRequest, v1.WriteNodeFileResponse]
-	deleteNodeFile        *connect.Client[v1.DeleteNodeFileRequest, v1.NodeFileOpResponse]
-	createNodeDir         *connect.Client[v1.NodeFileRef, v1.NodeFileOpResponse]
-	listNodeFileBackups   *connect.Client[v1.NodeFileRef, v1.ListNodeFileBackupsResponse]
-	restoreNodeFileBackup *connect.Client[v1.RestoreNodeFileBackupRequest, v1.WriteNodeFileResponse]
-	renameNodeFile        *connect.Client[v1.NodeTransferRequest, v1.FileOpResult]
-	moveNodeFiles         *connect.Client[v1.NodeTransferRequest, v1.FileOpEvent]
-	copyNodeFiles         *connect.Client[v1.NodeTransferRequest, v1.FileOpEvent]
-	compressNodeFiles     *connect.Client[v1.NodeCompressRequest, v1.FileOpEvent]
-	extractNodeFile       *connect.Client[v1.NodeExtractRequest, v1.FileOpEvent]
-	listNodeDirSizes      *connect.Client[v1.NodeDirSizesRequest, v1.DirSizesResponse]
-	listNodePanels        *connect.Client[v1.ListNodePanelsRequest, v1.ListNodePanelsResponse]
-	handoverNodes         *connect.Client[v1.HandoverNodesRequest, v1.HandoverNodesResponse]
-	removeNodePanel       *connect.Client[v1.RemoveNodePanelRequest, v1.RemoveNodePanelResponse]
-	listNodeReplicas      *connect.Client[v1.NodeRef, v1.ListNodeReplicasResponse]
-	deleteNodeReplica     *connect.Client[v1.DeleteNodeReplicaRequest, v1.DeleteNodeReplicaResponse]
-	getNodeMesh           *connect.Client[v1.GetNodeMeshRequest, v1.MeshStatus]
-	pingNodeMesh          *connect.Client[v1.PingNodeMeshRequest, v1.MeshPingResponse]
-	testNodeMeshSpeed     *connect.Client[v1.PingNodeMeshRequest, v1.MeshSpeedResponse]
-	setNodeMeshOptions    *connect.Client[v1.SetNodeMeshOptionsRequest, v1.MeshOptions]
-	getPanelMesh          *connect.Client[v1.GetPanelMeshRequest, v1.MeshStatus]
-	upgradeNode           *connect.Client[v1.UpgradeNodeRequest, v1.UpgradeResponse]
-	upgradeAllNodes       *connect.Client[v1.UpgradeAllNodesRequest, v1.UpgradeAllNodesResponse]
-	cancelNodeUpgrade     *connect.Client[v1.CancelNodeUpgradeRequest, v1.CancelNodeUpgradeResponse]
-	setNodeUpdateChannel  *connect.Client[v1.SetNodeUpdateChannelRequest, v1.SetNodeUpdateChannelResponse]
-	getNodeMirrors        *connect.Client[v1.NodeRef, v1.Mirrors]
-	setNodeMirrors        *connect.Client[v1.SetNodeMirrorsRequest, v1.Mirrors]
-	reclaimNodeSnapshots  *connect.Client[v1.NodeRef, v1.DeployEvent]
-	setNodeProjectsRoot   *connect.Client[v1.SetNodeProjectsRootRequest, v1.SetProjectsRootResponse]
-	setNodeReplicaDir     *connect.Client[v1.SetNodeReplicaDirRequest, v1.DeployEvent]
-	createEnrollCommand   *connect.Client[v1.CreateEnrollCommandRequest, v1.CreateEnrollCommandResponse]
-	queryNodeMetrics      *connect.Client[v1.QueryNodeMetricsRequest, v1.QueryMetricsResponse]
-	getNodeStorage        *connect.Client[v1.NodeRef, v1.NodeStorage]
-	removeNode            *connect.Client[v1.RemoveNodeRequest, v1.RemoveNodeResponse]
-	approveNode           *connect.Client[v1.ApproveNodeRequest, v1.ApproveNodeResponse]
-	renameNode            *connect.Client[v1.RenameNodeRequest, v1.RenameNodeResponse]
-	adoptNodeContainer    *connect.Client[v1.AdoptNodeContainerRequest, v1.AdoptNodeContainerResponse]
-	adoptStaleProject     *connect.Client[v1.AdoptStaleProjectRequest, v1.AdoptStaleProjectResponse]
-	confirmPendingHA      *connect.Client[v1.ConfirmPendingHARequest, v1.ConfirmPendingHAResponse]
-	setNodeAlertRules     *connect.Client[v1.SetNodeAlertRulesRequest, v1.SetNodeAlertRulesResponse]
-	inspectComposeDir     *connect.Client[v1.NodeFileRef, v1.ComposeDirPreview]
-	setNodeTags           *connect.Client[v1.SetNodeTagsRequest, v1.SetNodeTagsResponse]
-	renameNodeTag         *connect.Client[v1.RenameLabelRequest, v1.RenameLabelResponse]
-	setNodeGroup          *connect.Client[v1.SetNodeGroupRequest, v1.SetNodeGroupResponse]
-	renameNodeGroup       *connect.Client[v1.RenameLabelRequest, v1.RenameLabelResponse]
-	setNodeRelayPool      *connect.Client[v1.SetNodeRelayPoolRequest, v1.SetNodeRelayPoolResponse]
-	isolateNode           *connect.Client[v1.IsolateNodeRequest, v1.IsolateNodeResponse]
-	unisolateNode         *connect.Client[v1.IsolateNodeRequest, v1.IsolateNodeResponse]
-	listNodeImages        *connect.Client[v1.NodeRef, v1.NodeImages]
-	deleteNodeImages      *connect.Client[v1.DeleteNodeImagesRequest, v1.DeleteImagesResponse]
-	pruneNodeImages       *connect.Client[v1.PruneNodeImagesRequest, v1.PruneImagesResponse]
-	pullNodeImage         *connect.Client[v1.PullNodeImageRequest, v1.ImagePullEvent]
-	watchNodeConnections  *connect.Client[v1.WatchNodeConnectionsRequest, v1.ConnectionSnapshot]
+	listNodes              *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
+	listNodeDir            *connect.Client[v1.NodeFileRef, v1.ListNodeDirResponse]
+	readNodeFile           *connect.Client[v1.NodeFileRef, v1.ReadNodeFileResponse]
+	writeNodeFile          *connect.Client[v1.WriteNodeFileRequest, v1.WriteNodeFileResponse]
+	deleteNodeFile         *connect.Client[v1.DeleteNodeFileRequest, v1.NodeFileOpResponse]
+	createNodeDir          *connect.Client[v1.NodeFileRef, v1.NodeFileOpResponse]
+	listNodeFileBackups    *connect.Client[v1.NodeFileRef, v1.ListNodeFileBackupsResponse]
+	restoreNodeFileBackup  *connect.Client[v1.RestoreNodeFileBackupRequest, v1.WriteNodeFileResponse]
+	renameNodeFile         *connect.Client[v1.NodeTransferRequest, v1.FileOpResult]
+	moveNodeFiles          *connect.Client[v1.NodeTransferRequest, v1.FileOpEvent]
+	copyNodeFiles          *connect.Client[v1.NodeTransferRequest, v1.FileOpEvent]
+	compressNodeFiles      *connect.Client[v1.NodeCompressRequest, v1.FileOpEvent]
+	extractNodeFile        *connect.Client[v1.NodeExtractRequest, v1.FileOpEvent]
+	listNodeDirSizes       *connect.Client[v1.NodeDirSizesRequest, v1.DirSizesResponse]
+	listNodePanels         *connect.Client[v1.ListNodePanelsRequest, v1.ListNodePanelsResponse]
+	handoverNodes          *connect.Client[v1.HandoverNodesRequest, v1.HandoverNodesResponse]
+	exportHandoverManifest *connect.Client[v1.ExportHandoverManifestRequest, v1.HandoverManifest]
+	prepareHandover        *connect.Client[v1.PrepareHandoverRequest, v1.PrepareHandoverResponse]
+	listHandoverBatches    *connect.Client[v1.ListHandoverBatchesRequest, v1.ListHandoverBatchesResponse]
+	getHandoverBatch       *connect.Client[v1.GetHandoverBatchRequest, v1.GetHandoverBatchResponse]
+	confirmHandoverItems   *connect.Client[v1.ConfirmHandoverItemsRequest, v1.ConfirmHandoverItemsResponse]
+	removeNodePanel        *connect.Client[v1.RemoveNodePanelRequest, v1.RemoveNodePanelResponse]
+	listNodeReplicas       *connect.Client[v1.NodeRef, v1.ListNodeReplicasResponse]
+	deleteNodeReplica      *connect.Client[v1.DeleteNodeReplicaRequest, v1.DeleteNodeReplicaResponse]
+	getNodeMesh            *connect.Client[v1.GetNodeMeshRequest, v1.MeshStatus]
+	pingNodeMesh           *connect.Client[v1.PingNodeMeshRequest, v1.MeshPingResponse]
+	testNodeMeshSpeed      *connect.Client[v1.PingNodeMeshRequest, v1.MeshSpeedResponse]
+	setNodeMeshOptions     *connect.Client[v1.SetNodeMeshOptionsRequest, v1.MeshOptions]
+	getPanelMesh           *connect.Client[v1.GetPanelMeshRequest, v1.MeshStatus]
+	upgradeNode            *connect.Client[v1.UpgradeNodeRequest, v1.UpgradeResponse]
+	upgradeAllNodes        *connect.Client[v1.UpgradeAllNodesRequest, v1.UpgradeAllNodesResponse]
+	cancelNodeUpgrade      *connect.Client[v1.CancelNodeUpgradeRequest, v1.CancelNodeUpgradeResponse]
+	setNodeUpdateChannel   *connect.Client[v1.SetNodeUpdateChannelRequest, v1.SetNodeUpdateChannelResponse]
+	getNodeMirrors         *connect.Client[v1.NodeRef, v1.Mirrors]
+	setNodeMirrors         *connect.Client[v1.SetNodeMirrorsRequest, v1.Mirrors]
+	reclaimNodeSnapshots   *connect.Client[v1.NodeRef, v1.DeployEvent]
+	setNodeProjectsRoot    *connect.Client[v1.SetNodeProjectsRootRequest, v1.SetProjectsRootResponse]
+	setNodeReplicaDir      *connect.Client[v1.SetNodeReplicaDirRequest, v1.DeployEvent]
+	createEnrollCommand    *connect.Client[v1.CreateEnrollCommandRequest, v1.CreateEnrollCommandResponse]
+	queryNodeMetrics       *connect.Client[v1.QueryNodeMetricsRequest, v1.QueryMetricsResponse]
+	getNodeStorage         *connect.Client[v1.NodeRef, v1.NodeStorage]
+	removeNode             *connect.Client[v1.RemoveNodeRequest, v1.RemoveNodeResponse]
+	approveNode            *connect.Client[v1.ApproveNodeRequest, v1.ApproveNodeResponse]
+	renameNode             *connect.Client[v1.RenameNodeRequest, v1.RenameNodeResponse]
+	adoptNodeContainer     *connect.Client[v1.AdoptNodeContainerRequest, v1.AdoptNodeContainerResponse]
+	adoptStaleProject      *connect.Client[v1.AdoptStaleProjectRequest, v1.AdoptStaleProjectResponse]
+	confirmPendingHA       *connect.Client[v1.ConfirmPendingHARequest, v1.ConfirmPendingHAResponse]
+	setNodeAlertRules      *connect.Client[v1.SetNodeAlertRulesRequest, v1.SetNodeAlertRulesResponse]
+	inspectComposeDir      *connect.Client[v1.NodeFileRef, v1.ComposeDirPreview]
+	setNodeTags            *connect.Client[v1.SetNodeTagsRequest, v1.SetNodeTagsResponse]
+	renameNodeTag          *connect.Client[v1.RenameLabelRequest, v1.RenameLabelResponse]
+	setNodeGroup           *connect.Client[v1.SetNodeGroupRequest, v1.SetNodeGroupResponse]
+	renameNodeGroup        *connect.Client[v1.RenameLabelRequest, v1.RenameLabelResponse]
+	setNodeRelayPool       *connect.Client[v1.SetNodeRelayPoolRequest, v1.SetNodeRelayPoolResponse]
+	isolateNode            *connect.Client[v1.IsolateNodeRequest, v1.IsolateNodeResponse]
+	unisolateNode          *connect.Client[v1.IsolateNodeRequest, v1.IsolateNodeResponse]
+	listNodeImages         *connect.Client[v1.NodeRef, v1.NodeImages]
+	deleteNodeImages       *connect.Client[v1.DeleteNodeImagesRequest, v1.DeleteImagesResponse]
+	pruneNodeImages        *connect.Client[v1.PruneNodeImagesRequest, v1.PruneImagesResponse]
+	pullNodeImage          *connect.Client[v1.PullNodeImageRequest, v1.ImagePullEvent]
+	watchNodeConnections   *connect.Client[v1.WatchNodeConnectionsRequest, v1.ConnectionSnapshot]
 }
 
 // ListNodes calls nagi.v1.NodeService.ListNodes.
@@ -2110,6 +2165,31 @@ func (c *nodeServiceClient) ListNodePanels(ctx context.Context, req *connect.Req
 // HandoverNodes calls nagi.v1.NodeService.HandoverNodes.
 func (c *nodeServiceClient) HandoverNodes(ctx context.Context, req *connect.Request[v1.HandoverNodesRequest]) (*connect.Response[v1.HandoverNodesResponse], error) {
 	return c.handoverNodes.CallUnary(ctx, req)
+}
+
+// ExportHandoverManifest calls nagi.v1.NodeService.ExportHandoverManifest.
+func (c *nodeServiceClient) ExportHandoverManifest(ctx context.Context, req *connect.Request[v1.ExportHandoverManifestRequest]) (*connect.Response[v1.HandoverManifest], error) {
+	return c.exportHandoverManifest.CallUnary(ctx, req)
+}
+
+// PrepareHandover calls nagi.v1.NodeService.PrepareHandover.
+func (c *nodeServiceClient) PrepareHandover(ctx context.Context, req *connect.Request[v1.PrepareHandoverRequest]) (*connect.Response[v1.PrepareHandoverResponse], error) {
+	return c.prepareHandover.CallUnary(ctx, req)
+}
+
+// ListHandoverBatches calls nagi.v1.NodeService.ListHandoverBatches.
+func (c *nodeServiceClient) ListHandoverBatches(ctx context.Context, req *connect.Request[v1.ListHandoverBatchesRequest]) (*connect.Response[v1.ListHandoverBatchesResponse], error) {
+	return c.listHandoverBatches.CallUnary(ctx, req)
+}
+
+// GetHandoverBatch calls nagi.v1.NodeService.GetHandoverBatch.
+func (c *nodeServiceClient) GetHandoverBatch(ctx context.Context, req *connect.Request[v1.GetHandoverBatchRequest]) (*connect.Response[v1.GetHandoverBatchResponse], error) {
+	return c.getHandoverBatch.CallUnary(ctx, req)
+}
+
+// ConfirmHandoverItems calls nagi.v1.NodeService.ConfirmHandoverItems.
+func (c *nodeServiceClient) ConfirmHandoverItems(ctx context.Context, req *connect.Request[v1.ConfirmHandoverItemsRequest]) (*connect.Response[v1.ConfirmHandoverItemsResponse], error) {
+	return c.confirmHandoverItems.CallUnary(ctx, req)
 }
 
 // RemoveNodePanel calls nagi.v1.NodeService.RemoveNodePanel.
@@ -2334,6 +2414,11 @@ type NodeServiceHandler interface {
 	// 移交（见 docs/control-plane.md）：用另一个面板的接入码，让这些节点加入那个面板，随后把本面板从节点上移除，
 	// 忘记这些节点和它们上面的项目。按整个项目：项目相关的节点（容器所在、顶替、备份、见证）必须都在里面。
 	HandoverNodes(context.Context, *connect.Request[v1.HandoverNodesRequest]) (*connect.Response[v1.HandoverNodesResponse], error)
+	ExportHandoverManifest(context.Context, *connect.Request[v1.ExportHandoverManifestRequest]) (*connect.Response[v1.HandoverManifest], error)
+	PrepareHandover(context.Context, *connect.Request[v1.PrepareHandoverRequest]) (*connect.Response[v1.PrepareHandoverResponse], error)
+	ListHandoverBatches(context.Context, *connect.Request[v1.ListHandoverBatchesRequest]) (*connect.Response[v1.ListHandoverBatchesResponse], error)
+	GetHandoverBatch(context.Context, *connect.Request[v1.GetHandoverBatchRequest]) (*connect.Response[v1.GetHandoverBatchResponse], error)
+	ConfirmHandoverItems(context.Context, *connect.Request[v1.ConfirmHandoverItemsRequest]) (*connect.Response[v1.ConfirmHandoverItemsResponse], error)
 	// 从节点的信任列表移除一个面板。移除的是本面板时，本面板同时忘记这个节点。
 	RemoveNodePanel(context.Context, *connect.Request[v1.RemoveNodePanelRequest]) (*connect.Response[v1.RemoveNodePanelResponse], error)
 	// 节点上保存的副本（作为备份节点或热备）。in_use 为 false 的是已经没有容器使用的副本，可以删除。
@@ -2515,6 +2600,36 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 		NodeServiceHandoverNodesProcedure,
 		svc.HandoverNodes,
 		connect.WithSchema(nodeServiceMethods.ByName("HandoverNodes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	nodeServiceExportHandoverManifestHandler := connect.NewUnaryHandler(
+		NodeServiceExportHandoverManifestProcedure,
+		svc.ExportHandoverManifest,
+		connect.WithSchema(nodeServiceMethods.ByName("ExportHandoverManifest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	nodeServicePrepareHandoverHandler := connect.NewUnaryHandler(
+		NodeServicePrepareHandoverProcedure,
+		svc.PrepareHandover,
+		connect.WithSchema(nodeServiceMethods.ByName("PrepareHandover")),
+		connect.WithHandlerOptions(opts...),
+	)
+	nodeServiceListHandoverBatchesHandler := connect.NewUnaryHandler(
+		NodeServiceListHandoverBatchesProcedure,
+		svc.ListHandoverBatches,
+		connect.WithSchema(nodeServiceMethods.ByName("ListHandoverBatches")),
+		connect.WithHandlerOptions(opts...),
+	)
+	nodeServiceGetHandoverBatchHandler := connect.NewUnaryHandler(
+		NodeServiceGetHandoverBatchProcedure,
+		svc.GetHandoverBatch,
+		connect.WithSchema(nodeServiceMethods.ByName("GetHandoverBatch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	nodeServiceConfirmHandoverItemsHandler := connect.NewUnaryHandler(
+		NodeServiceConfirmHandoverItemsProcedure,
+		svc.ConfirmHandoverItems,
+		connect.WithSchema(nodeServiceMethods.ByName("ConfirmHandoverItems")),
 		connect.WithHandlerOptions(opts...),
 	)
 	nodeServiceRemoveNodePanelHandler := connect.NewUnaryHandler(
@@ -2791,6 +2906,16 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 			nodeServiceListNodePanelsHandler.ServeHTTP(w, r)
 		case NodeServiceHandoverNodesProcedure:
 			nodeServiceHandoverNodesHandler.ServeHTTP(w, r)
+		case NodeServiceExportHandoverManifestProcedure:
+			nodeServiceExportHandoverManifestHandler.ServeHTTP(w, r)
+		case NodeServicePrepareHandoverProcedure:
+			nodeServicePrepareHandoverHandler.ServeHTTP(w, r)
+		case NodeServiceListHandoverBatchesProcedure:
+			nodeServiceListHandoverBatchesHandler.ServeHTTP(w, r)
+		case NodeServiceGetHandoverBatchProcedure:
+			nodeServiceGetHandoverBatchHandler.ServeHTTP(w, r)
+		case NodeServiceConfirmHandoverItemsProcedure:
+			nodeServiceConfirmHandoverItemsHandler.ServeHTTP(w, r)
 		case NodeServiceRemoveNodePanelProcedure:
 			nodeServiceRemoveNodePanelHandler.ServeHTTP(w, r)
 		case NodeServiceListNodeReplicasProcedure:
@@ -2942,6 +3067,26 @@ func (UnimplementedNodeServiceHandler) ListNodePanels(context.Context, *connect.
 
 func (UnimplementedNodeServiceHandler) HandoverNodes(context.Context, *connect.Request[v1.HandoverNodesRequest]) (*connect.Response[v1.HandoverNodesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.HandoverNodes is not implemented"))
+}
+
+func (UnimplementedNodeServiceHandler) ExportHandoverManifest(context.Context, *connect.Request[v1.ExportHandoverManifestRequest]) (*connect.Response[v1.HandoverManifest], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.ExportHandoverManifest is not implemented"))
+}
+
+func (UnimplementedNodeServiceHandler) PrepareHandover(context.Context, *connect.Request[v1.PrepareHandoverRequest]) (*connect.Response[v1.PrepareHandoverResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.PrepareHandover is not implemented"))
+}
+
+func (UnimplementedNodeServiceHandler) ListHandoverBatches(context.Context, *connect.Request[v1.ListHandoverBatchesRequest]) (*connect.Response[v1.ListHandoverBatchesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.ListHandoverBatches is not implemented"))
+}
+
+func (UnimplementedNodeServiceHandler) GetHandoverBatch(context.Context, *connect.Request[v1.GetHandoverBatchRequest]) (*connect.Response[v1.GetHandoverBatchResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.GetHandoverBatch is not implemented"))
+}
+
+func (UnimplementedNodeServiceHandler) ConfirmHandoverItems(context.Context, *connect.Request[v1.ConfirmHandoverItemsRequest]) (*connect.Response[v1.ConfirmHandoverItemsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.NodeService.ConfirmHandoverItems is not implemented"))
 }
 
 func (UnimplementedNodeServiceHandler) RemoveNodePanel(context.Context, *connect.Request[v1.RemoveNodePanelRequest]) (*connect.Response[v1.RemoveNodePanelResponse], error) {
