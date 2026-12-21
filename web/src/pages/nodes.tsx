@@ -348,6 +348,7 @@ export function NodesPage({
 }) {
   const nodes = useNodeList();
   const panelVersion = usePanelVersion();
+  const navigate = useNavigate();
   const { isAdmin, can } = useRole();
   // 高可用视图画的是顶替和备份，要相应的权限（面板的回复里也没有）；添加节点、移交只给管理员。
   const canHA = can("project.ha") || can("project.backup");
@@ -578,20 +579,18 @@ export function NodesPage({
               </Button>
             )}
             {isAdmin && (
-              <ButtonLink to="/nodes/handover" search={{ batch: undefined }} variant="outline" readOnlyOk>{t.handover.title}</ButtonLink>
-            )}
-            {isAdmin && (
               <Button onClick={() => setDialog("add")}>
                 <Plus />
                 {t.nodes.addNode}
               </Button>
             )}
-            {isAdmin && list.length > 0 && (
+            {isAdmin && (
               <Menu
                 items={[
                   ...(groups.length > 0 ? [{ label: t.labels.manageGroups, onSelect: () => setDialog("groups") }] : []),
                   ...(tags.length > 0 ? [{ label: t.labels.manageTags, onSelect: () => setDialog("tags") }] : []),
-                  { label: t.nodes.handover, onSelect: () => setDialog("handover") },
+                  ...(list.length > 0 ? [{ label: t.nodes.handover, onSelect: () => setDialog("handover") }] : []),
+                  { label: t.handover.title, readOnlyOk: true, onSelect: () => void navigate({ to: "/nodes/handover", search: { batch: undefined } }) },
                 ]}
               />
             )}
