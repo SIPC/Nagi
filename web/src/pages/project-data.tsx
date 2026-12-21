@@ -242,7 +242,12 @@ function useVolumes(project: Project, container: Container, nodes: Nodes) {
   const removableMount = (v: VolumeInfo) => (form ? v.mounts.find((x) => targets.includes(x.target)) : undefined);
   // deleteUnused：删除配置里已经不再使用的卷（目录和 Docker 卷对象），快照不受影响。
   const deleteUnused = async (name: string) => {
-    if (!(await confirmAction(m.deleteUnusedConfirm(name), { action: t.common.actions.delete, danger: true }))) return;
+    if (!(await confirmAction(m.deleteUnusedConfirm(name), {
+      action: m.deleteUnused,
+      danger: true,
+      checkDefault: true,
+      typeToConfirm: { label: m.deleteUnusedType(name), value: name },
+    }))) return;
     setBusy(true);
     setError("");
     try {

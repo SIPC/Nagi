@@ -87,6 +87,7 @@ export function ConfirmHost() {
   const [title, body] = req ? splitMessage(req.message) : ["", ""];
   const needType = !!req?.typeToConfirm && checked;
   const blocked = needType && typed !== req?.typeToConfirm?.value;
+  const focusCancel = req?.danger || req?.focusCancel;
 
   return (
     <AlertDialog open={!!req} onOpenChange={(v) => !v && finish(false)}>
@@ -110,7 +111,8 @@ export function ConfirmHost() {
         )}
         {needType && req?.typeToConfirm && (
           <Field label={req.typeToConfirm.label} htmlFor="confirm-type">
-            <Input id="confirm-type" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
+            {/* 一开始就显示输入框时，危险操作仍先聚焦「取消」。 */}
+            <Input id="confirm-type" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus={!req.checkDefault || !focusCancel} />
           </Field>
         )}
         <DialogActions>
@@ -123,13 +125,13 @@ export function ConfirmHost() {
           ) : (
             <>
               <AlertDialogCancel asChild>
-                <Button ref={req?.danger || req?.focusCancel ? safeButton : undefined} readOnlyOk size="sm" variant="outline">
+                <Button ref={focusCancel ? safeButton : undefined} readOnlyOk size="sm" variant="outline">
                   {t.common.actions.cancel}
                 </Button>
               </AlertDialogCancel>
               <AlertDialogAction asChild>
                 <Button
-                  ref={req?.danger || req?.focusCancel ? undefined : safeButton}
+                  ref={focusCancel ? undefined : safeButton}
                   readOnlyOk
                   size="sm"
                   variant={req?.danger || (req?.checkDanger && checked) ? "destructive" : "default"}
