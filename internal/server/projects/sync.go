@@ -156,6 +156,11 @@ func (s *Service) PrepareHandover(ctx context.Context, projectID string) error {
 	l := s.lock(projectID)
 	l.Lock()
 	defer l.Unlock()
+	return s.PrepareHandoverLocked(ctx, projectID)
+}
+
+// PrepareHandoverLocked 要求调用方已持有项目锁。
+func (s *Service) PrepareHandoverLocked(ctx context.Context, projectID string) error {
 	rows, err := s.Q.ListContainers(ctx, projectID)
 	if err != nil {
 		return err

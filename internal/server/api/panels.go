@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -144,14 +145,18 @@ func (s *nodeService) ListNodePanels(ctx context.Context, req *connect.Request[n
 }
 
 func (s *nodeService) HandoverNodes(ctx context.Context, req *connect.Request[nagiv1.HandoverNodesRequest]) (*connect.Response[nagiv1.HandoverNodesResponse], error) {
-	inv, err := invite.Decode(req.Msg.GetInvite())
+	return s.handoverNodes(ctx, req.Msg, s.agent)
+}
+
+func (s *nodeService) handoverNodes(ctx context.Context, req *nagiv1.HandoverNodesRequest, lookup func(string) (nagiv1.AgentServiceClient, error)) (*connect.Response[nagiv1.HandoverNodesResponse], error) {
+	inv, err := invite.Decode(req.GetInvite())
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if inv.Fingerprint == s.Panel.Fingerprint {
 		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("这是本面板的接入码，请在新面板上生成"))
 	}
-	ids := req.Msg.GetNodeIds()
+	ids := req.GetNodeIds()
 	if len(ids) == 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("请选择要移交的节点"))
 	}
@@ -160,7 +165,7 @@ func (s *nodeService) HandoverNodes(ctx context.Context, req *connect.Request[na
 		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.Errorf("一次最多移交 %d 个节点，请分批移交，每批使用新的接入码", inviteMaxUses))
 	}
 	for _, id := range ids {
-		if _, err := s.agent(id); err != nil {
+		if _, err := lookup(id); err != nil {
 			return nil, connect.NewError(connect.CodeUnavailable, i18n.Errorf("节点 %s 离线，无法移交", s.Projects.NodeRef(ctx, id)))
 		}
 	}
@@ -169,23 +174,70 @@ func (s *nodeService) HandoverNodes(ctx context.Context, req *connect.Request[na
 	if err != nil {
 		return nil, err
 	}
+	var unlock func()
+	var recheck func(context.Context) error
+	prepare := s.Projects.PrepareHandover
+	if bound, ok := strings.CutPrefix(inv.Token, handoverTokenPrefix); ok {
+		digest, _, _ := strings.Cut(bound, ":")
+		slices.Sort(moving)
+		unlock = s.Projects.LockHandoverProjects(moving)
+		defer func() {
+			if unlock != nil {
+				unlock()
+			}
+		}()
+		recheck = func(ctx context.Context) error {
+			current, err := s.handoverProjects(ctx, ids)
+			if err != nil {
+				return err
+			}
+			slices.Sort(current)
+			if err := s.checkHandoverDigest(ctx, ids, current, digest); err != nil {
+				return err
+			}
+			if !slices.Equal(current, moving) {
+				return connect.NewError(connect.CodeFailedPrecondition, i18n.New("移交清单与当前配置或所选节点不符，请重新导出清单并生成接入码"))
+			}
+			return nil
+		}
+		if err := recheck(ctx); err != nil {
+			return nil, err
+		}
+		prepare = s.Projects.PrepareHandoverLocked
+	}
 	for _, id := range moving {
-		if err := s.Projects.PrepareHandover(ctx, id); err != nil {
+		if err := prepare(ctx, id); err != nil {
 			return nil, toConnect(err)
 		}
 	}
-	ctx = context.WithoutCancel(ctx)
 	out := &nagiv1.HandoverNodesResponse{}
 	failed := 0
-	for _, id := range ids {
+	for index, id := range ids {
+		if recheck != nil {
+			if err := recheck(ctx); err != nil {
+				if index == 0 {
+					return nil, err
+				}
+				return nil, handoverInterrupted(err)
+			}
+		}
+		// Once the first trust change can happen, continue even if the caller disconnects.
+		if index == 0 {
+			ctx = context.WithoutCancel(ctx)
+		}
 		res := &nagiv1.HandoverResult{NodeId: id}
 		out.Results = append(out.Results, res)
-		agent, err := s.agent(id)
+		agent, err := lookup(id)
 		if err == nil {
 			_, err = agent.AddPanel(ctx, &nagiv1.AddPanelRequest{Address: inv.Address, Fingerprint: inv.Fingerprint, Token: inv.Token})
 		}
 		if err == nil {
 			s.Log.Info("节点已加入另一个面板", "node", id, "panel", inv.Address)
+			if recheck != nil {
+				if err := recheck(ctx); err != nil {
+					return nil, handoverInterrupted(err)
+				}
+			}
 			if _, rerr := agent.RemovePanel(ctx, &nagiv1.RemovePanelRequest{Fingerprint: s.Panel.Fingerprint}); rerr != nil {
 				err = i18n.Errorf("已加入新面板，但未能从节点上移除本面板：%w", rerr)
 			}
@@ -199,10 +251,21 @@ func (s *nodeService) HandoverNodes(ctx context.Context, req *connect.Request[na
 		// 有节点没移交成功：项目留在本面板上，已经移交的节点照常（新面板拿到的缓存是一样的）。
 		return connect.NewResponse(out), nil
 	}
+	if recheck != nil {
+		// A project outside the locked set can still acquire a dependency on a
+		// moving node. If we detect drift, leave source records available for repair.
+		if err := recheck(ctx); err != nil {
+			return nil, handoverInterrupted(err)
+		}
+	}
 	// 新面板从节点上缓存的配置拼回这些项目，本面板忘记它们和这些节点。
 	for _, id := range moving {
 		s.Projects.ForgetHandedOver(ctx, id)
 		_ = s.Q.DeleteProject(ctx, id)
+	}
+	if unlock != nil {
+		unlock()
+		unlock = nil // forgetNode can take project locks while cleaning up entries.
 	}
 	for _, id := range ids {
 		if err := s.forgetNode(ctx, id); err != nil {
@@ -211,6 +274,10 @@ func (s *nodeService) HandoverNodes(ctx context.Context, req *connect.Request[na
 	}
 	s.Log.Info("节点已移交给另一个面板", "nodes", len(ids), "panel", inv.Address, "projects", len(moving))
 	return connect.NewResponse(out), nil
+}
+
+func handoverInterrupted(err error) error {
+	return connect.NewError(connect.CodeFailedPrecondition, i18n.Detail(i18n.New("移交中止，源记录已保留；部分节点可能已换绑，请核对两端"), err))
 }
 
 func (s *nodeService) RemoveNodePanel(ctx context.Context, req *connect.Request[nagiv1.RemoveNodePanelRequest]) (*connect.Response[nagiv1.RemoveNodePanelResponse], error) {
