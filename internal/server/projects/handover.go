@@ -15,6 +15,21 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// LockHandoverProjects keeps edits and deploys to the selected projects out of
+// the interval between manifest validation and removal of their source records.
+func (s *Service) LockHandoverProjects(ids []string) func() {
+	ordered := slices.Clone(ids)
+	slices.Sort(ordered) // Connect takes two project locks in ID order too.
+	for _, id := range ordered {
+		s.lock(id).Lock()
+	}
+	return func() {
+		for _, id := range ordered {
+			s.lock(id).Unlock()
+		}
+	}
+}
+
 // HandoverItems captures panel-owned configuration without exporting runtime
 // credentials, shared environment values or container configuration bodies.
 func (s *Service) HandoverItems(ctx context.Context, projectIDs []string) ([]*nagiv1.HandoverItem, error) {

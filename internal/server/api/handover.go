@@ -30,6 +30,14 @@ func (s *nodeService) ExportHandoverManifest(ctx context.Context, req *connect.R
 	if err != nil {
 		return nil, err
 	}
+	m, err := s.handoverManifest(ctx, ids, pids)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(m), nil
+}
+
+func (s *nodeService) handoverManifest(ctx context.Context, ids, pids []string) (*nagiv1.HandoverManifest, error) {
 	m := &nagiv1.HandoverManifest{Version: 1, SourcePanel: s.Panel.Fingerprint, CapturedAt: timestamppb.Now()}
 	seen := map[string]bool{}
 	for _, id := range ids {
@@ -50,10 +58,11 @@ func (s *nodeService) ExportHandoverManifest(ctx context.Context, req *connect.R
 		}
 		m.Nodes = append(m.Nodes, &nagiv1.HandoverManifestNode{Id: id, Name: n.Name, MeshKey: n.MeshKey, Isolated: isolated})
 	}
-	m.Items, err = s.Projects.HandoverItems(ctx, pids)
+	items, err := s.Projects.HandoverItems(ctx, pids)
 	if err != nil {
 		return nil, err
 	}
+	m.Items = items
 	policy, err := s.Nodes.AlertPolicy(ctx)
 	if err != nil {
 		return nil, err
@@ -72,8 +81,37 @@ func (s *nodeService) ExportHandoverManifest(ctx context.Context, req *connect.R
 				Source: &nagiv1.HandoverValue{Summary: key}})
 		}
 	}
-	return connect.NewResponse(m), nil
+	return m, nil
 }
+
+func cleanHandoverItems(m *nagiv1.HandoverManifest) {
+	// Source rows cannot carry browser confirmation state or cached target values.
+	for _, i := range m.GetItems() {
+		i.Revision, i.Status, i.Action, i.Reason = "", "", "", ""
+		i.Target, i.Effective = nil, nil
+		if p := i.GetProjectSettings(); p != nil {
+			p.SharedEnv, p.AlertRules = nil, nil
+		}
+	}
+}
+
+// The manifest has already been validated and cleaned on both panels. Node
+// selection order, row enumeration, and export time don't change its meaning.
+func handoverDigest(m *nagiv1.HandoverManifest) (string, error) {
+	m = proto.CloneOf(m)
+	m.CapturedAt = nil
+	slices.SortFunc(m.Nodes, func(a, b *nagiv1.HandoverManifestNode) int { return strings.Compare(a.GetId(), b.GetId()) })
+	slices.SortFunc(m.Items, func(a, b *nagiv1.HandoverItem) int { return strings.Compare(a.GetId(), b.GetId()) })
+	raw, err := (proto.MarshalOptions{Deterministic: true}).Marshal(m)
+	if err != nil {
+		return "", err
+	}
+	return auth.HashToken(string(raw)), nil
+}
+
+// Bind the digest to the opaque token itself: stripping or changing it also
+// invalidates the token at the destination. Normal invite tokens have no colon.
+const handoverTokenPrefix = "handover-v1:"
 
 func (s *nodeService) PrepareHandover(ctx context.Context, req *connect.Request[nagiv1.PrepareHandoverRequest]) (*connect.Response[nagiv1.PrepareHandoverResponse], error) {
 	m := req.Msg.GetManifest()
@@ -107,14 +145,7 @@ func (s *nodeService) PrepareHandover(ctx context.Context, req *connect.Request[
 	if err := validateHandoverManifest(m, review, s.Panel.Fingerprint); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	// Source rows cannot carry browser confirmation state or cached target values.
-	for _, i := range m.GetItems() {
-		i.Revision, i.Status, i.Action, i.Reason = "", "", "", ""
-		i.Target, i.Effective = nil, nil
-		if p := i.GetProjectSettings(); p != nil {
-			p.SharedEnv, p.AlertRules = nil, nil
-		}
-	}
+	cleanHandoverItems(m)
 	raw, err := proto.Marshal(m)
 	if err != nil {
 		return nil, err
@@ -132,6 +163,11 @@ func (s *nodeService) PrepareHandover(ctx context.Context, req *connect.Request[
 		if err != nil {
 			return nil, err
 		}
+		digest, err := handoverDigest(m)
+		if err != nil {
+			return nil, err
+		}
+		token = handoverTokenPrefix + digest + ":" + token
 		tokenHash = auth.HashToken(token)
 		out.ExpiresAt = timestamppb.New(now.Add(inviteTTL))
 		expires = out.ExpiresAt.GetSeconds()
@@ -141,6 +177,24 @@ func (s *nodeService) PrepareHandover(ctx context.Context, req *connect.Request[
 		return nil, err
 	}
 	return connect.NewResponse(out), nil
+}
+
+func (s *nodeService) checkHandoverDigest(ctx context.Context, ids, pids []string, expected string) error {
+	m, err := s.handoverManifest(ctx, ids, pids)
+	if err != nil {
+		return err
+	}
+	if len(ids) == len(m.GetNodes()) && validateHandoverManifest(m, false, "") == nil {
+		cleanHandoverItems(m)
+		digest, err := handoverDigest(m)
+		if err != nil {
+			return err
+		}
+		if digest == expected {
+			return nil
+		}
+	}
+	return connect.NewError(connect.CodeFailedPrecondition, i18n.New("移交清单与当前配置或所选节点不符，请重新导出清单并生成接入码"))
 }
 
 func validateHandoverManifest(m *nagiv1.HandoverManifest, review bool, self string) error {
