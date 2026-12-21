@@ -105,6 +105,21 @@ nagi 要静态编译（`CGO_ENABLED=0`）：项目内网的代理容器用空镜
 - 版本文件已经不在了的版本标出不能回滚（[agent.md](agent.md#版本与回滚)）
 - 面板自己的设置（账号安全、告警、接入码、面板的 mesh）放在单独的设置页，不和节点列表混在一起
 
+### 在 Docker Desktop 里构建 Web 和 Android
+
+Linux 宿主机需要 Bash、`flock` 和 Docker Desktop，不需要在宿主机运行 Node 或 Gradle。先在 `desktop-linux` 准备 `node:24.14.1`（Web）和 `golang:1.26.12`（Android）镜像。Android 还需要可供同架构 Linux 容器使用的 JDK 21、Android SDK 的 API 36 平台及构建工具，通过 `JAVA_HOME` 和 `ANDROID_HOME` 指定宿主机目录。如果 Debian OpenJDK 的配置通过绝对符号链接指向 `/etc/java-21-openjdk`，用 `NAGI_JAVA_CONFIG` 指定该配置在宿主机的目录。SDK 和 JDK 只读挂载；如果工作树的 `android/local.properties` 包含 `sdk.dir`，该路径也必须在容器中可用（SDK 挂载在 `/sdk`）。
+
+```bash
+bash scripts/docker-build.sh web
+JAVA_HOME=/path/to/jdk-21 ANDROID_HOME=/path/to/android-sdk bash scripts/docker-build.sh android
+```
+
+脚本只使用 `desktop-linux`，用 `/tmp/nagi-desktop-linux-validation.lock` 与其他验证串行。每次仅启动一个容器，限制为 2 CPU、4 GiB 内存（不另给 swap）；Android 用 `--no-parallel --max-workers=1` 构建 debug APK 并运行 JVM 单元测试。镜像不在本地、共享锁被占用或无法落实限额时直接退出。首次填充依赖卷通常需要联网；缓存齐全后可加 `--offline`，脚本会断开容器网络。以前的宿主机缓存不会自动导入。
+
+源码通过只读挂载进入容器，未提交的改动也会参与构建。Corepack、pnpm store 与 Gradle 依赖缓存跨工作树复用。Web 的 `node_modules` 和 Android 的项目缓存、编译目录及本地构建缓存各按工作树的实际路径分卷。宿主机上的 `web/node_modules` 只是挂载点，不能是符号链接；原有的目录内容不会被覆盖或导入。移动工作树会使用新的项目卷，旧卷不会自动回收。读取源码和 Android 工具链仍会经过文件共享，Web 每次仍会运行类型检查和 Vite 打包。
+
+成功后，脚本会打印本次产物路径：`dist/docker/web.*/dist/` 或 `dist/docker/android.*/app-debug.apk`。每次导出到新目录，不会混入旧文件；若要编译内嵌前端的 Go 二进制，将对应 Web 产物同步到 `web/dist/`，并移除该目录中上一次构建留下的资源。这个脚本不替代发布流程。
+
 ## 提交
 
 提交信息的第一行写成 `类型(范围): 摘要`，摘要用中文。

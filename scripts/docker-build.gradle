@@ -1,0 +1,7 @@
+// Keep project-local state out of the shared Gradle user home and the source bind.
+gradle.settingsEvaluated { settings ->
+    settings.buildCache.local.directory = new File('/work/build-cache')
+}
+gradle.beforeProject { project ->
+    project.layout.buildDirectory.set(new File('/work/build' + project.path.replace(':', '/')))
+}
