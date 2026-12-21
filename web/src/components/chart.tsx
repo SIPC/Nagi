@@ -68,6 +68,7 @@ export function TimeChart({
   height = 112,
   axis = true,
   minMax = 0,
+  gap = step * 2.5,
   quiet,
   className,
 }: {
@@ -81,6 +82,7 @@ export function TimeChart({
   axis?: boolean;
   // minMax：纵轴上限至少是多少。数值很小时（例如空闲容器 0.01% 的 CPU），不让微小波动撑满整个图。
   minMax?: number;
+  gap?: number;
   // quiet：没有数据时也不写「暂无数据」（还没有容器时的占位）。
   quiet?: boolean;
   className?: string;
@@ -119,7 +121,7 @@ export function TimeChart({
     const segs: Pt[][] = [];
     for (const p of pts) {
       const last = segs[segs.length - 1];
-      if (last && p[0] - last[last.length - 1][0] <= step * 2.5) last.push(p);
+      if (last && p[0] - last[last.length - 1][0] <= gap) last.push(p);
       else segs.push([p]);
     }
     return (

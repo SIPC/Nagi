@@ -620,7 +620,8 @@ func (s *meshService) ReplicaPut(stream nagiv1.MeshService_ReplicaPutServer) (re
 			unlock()
 			return "", nil, nil, err
 		}
-		finish = s.a.receiveLog(observed, projectID, container)
+		caller, _ := mesh.Caller(stream.Context(), s.M)
+		finish = s.a.receiveLog(observed, projectID, container, hex.EncodeToString(caller[:]))
 		return files, guard, func() { done(); unlock() }, nil
 	})
 }
@@ -839,7 +840,8 @@ func (s *meshService) ReplicaCommit(ctx context.Context, req *nagiv1.ReplicaComm
 		if !authorized || s.a.cfg.Logs == nil {
 			return
 		}
-		data := map[string]any{"result": "committed", "duration_ms": time.Since(started).Milliseconds()}
+		caller, _ := mesh.Caller(ctx, s.M)
+		data := map[string]any{"source_peer": hex.EncodeToString(caller[:]), "result": "committed", "duration_ms": time.Since(started).Milliseconds()}
 		if retErr != nil {
 			data["result"], data["error"] = "failed", retErr.Error()
 		}
@@ -1056,9 +1058,18 @@ func (a *agent) syncTo(ctx context.Context, projectID, container string, target 
 		p = &syncProgress{}
 	}
 	p.begin(time.Now())
-	retry, finished := a.transferLog(ctx, projectID, container, target, p)
+	retry, finished, opened := a.transferLog(ctx, projectID, container, target, p)
 	defer func() { finished(sent, retErr) }()
-	return resumeSync(ctx, func() (int64, int64, error) { return a.syncOnce(ctx, projectID, container, target, p) }, func(attempt int, n int64, err error) {
+	attempt := 0
+	return resumeSync(ctx, func() (int64, int64, error) {
+		attempt++
+		var onTransport func(string, time.Duration)
+		if opened != nil {
+			number := attempt
+			onTransport = func(transport string, elapsed time.Duration) { opened(number, transport, elapsed) }
+		}
+		return a.syncOnce(ctx, projectID, container, target, p, onTransport)
+	}, func(attempt int, n int64, err error) {
 		p.retried(err)
 		retry(attempt, n, err)
 		a.changed()
@@ -1175,7 +1186,7 @@ func planSync(files []project.ReplicaFile, remote, partial map[string]int64) (ke
 }
 
 // syncOnce 同步一次：核对清单、传缺少的文件、提交。返回传了多少字节，和核对清单后要传多少字节（核对清单之前就失败时是 -1）。
-func (a *agent) syncOnce(ctx context.Context, projectID, container string, target *nagiv1.BackupTarget, p *syncProgress) (int64, int64, error) {
+func (a *agent) syncOnce(ctx context.Context, projectID, container string, target *nagiv1.BackupTarget, p *syncProgress, opened func(string, time.Duration)) (int64, int64, error) {
 	// 同步期间仓库的文件不能被立即清理删掉，否则备份节点会收到不完整的一套文件。
 	defer a.projects.ReadRepo(projectID, container)()
 	if a.mesh == nil {
@@ -1185,7 +1196,7 @@ func (a *agent) syncOnce(ctx context.Context, projectID, container string, targe
 	if err != nil {
 		return 0, -1, err
 	}
-	dial := func() (*grpc.ClientConn, error) { return mesh.Client(a.mesh.m, key) }
+	dial := func() (*grpc.ClientConn, error) { return mesh.ClientWithTransport(a.mesh.m, key, opened) }
 	n, need, err := transferReplica(ctx, dial, projectID, container, target.GetName(), func() ([]project.ReplicaFile, error) {
 		return a.projects.ReplicaFiles(ctx, projectID, container)
 	}, p)

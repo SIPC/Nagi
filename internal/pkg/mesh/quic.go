@@ -88,17 +88,22 @@ func (c *quicPacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	}
 	c.b.mu.Lock()
 	conn := c.b.sock(0)
+	var tx *routeTxCount
 	// 和 WireGuard 一样走这个对端的直连用的本地端口：别的端口可能落在不通的链路上。
 	if k, ok := c.b.byAddr[ap]; ok {
 		if peer := c.b.peers[k]; peer != nil {
 			peer.quicTx += uint64(len(p))
+			tx = &peer.routeTx[routeQUIC]
 			if peer.direct == ap {
 				conn = c.b.sock(peer.directConn)
 			}
 		}
 	}
 	c.b.mu.Unlock()
-	c.b.write(conn, p, ap)
+	ok = c.b.write(conn, p, ap)
+	if tx != nil {
+		tx.sent(Key{}, len(p), ok)
+	}
 	return len(p), nil
 }
 

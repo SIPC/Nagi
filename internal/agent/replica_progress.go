@@ -110,9 +110,9 @@ func (p *syncProgress) fill(st *nagiv1.BackupStatus) {
 
 // transferLog 不拿副本/状态锁写库；完成时先停止并等待进度采集，结束之后不会再出现进度。
 // 取消时仍独立保存结果；不采集文件清单/正文、仓库配置或目标公钥。
-func (a *agent) transferLog(ctx context.Context, projectID, container string, target *nagiv1.BackupTarget, p *syncProgress) (func(int, int64, error), func(int64, error)) {
+func (a *agent) transferLog(ctx context.Context, projectID, container string, target *nagiv1.BackupTarget, p *syncProgress) (func(int, int64, error), func(int64, error), func(int, string, time.Duration)) {
 	if a.cfg.Logs == nil {
-		return func(int, int64, error) {}, func(int64, error) {}
+		return func(int, int64, error) {}, func(int64, error) {}, nil
 	}
 	id, started := rand.Text(), time.Now()
 	record := func(phase string, attempt int, sent int64, err error) {
@@ -161,11 +161,18 @@ func (a *agent) transferLog(ctx context.Context, projectID, container string, ta
 			}
 		}
 	}()
-	return func(attempt int, sent int64, err error) { record("retry", attempt, sent, err) }, func(sent int64, err error) {
+	finish := func(sent int64, err error) {
 		close(stop)
 		<-done
 		record("finished", 0, sent, err)
 	}
+	opened := func(attempt int, transport string, elapsed time.Duration) {
+		a.cfg.Logs.Report(logstore.Event{Category: logstore.Task, Kind: "replica.transfer", Project: projectID, Object: container, Data: map[string]any{
+			"task_id": id, "phase": "transport_opened", "target_node": target.GetNodeId(), "target_name": target.GetName(),
+			"attempt": attempt, "connection_id": rand.Text(), "transport": transport, "dial_ms": elapsed.Milliseconds(),
+		}})
+	}
+	return func(attempt int, sent int64, err error) { record("retry", attempt, sent, err) }, finish, opened
 }
 
 // syncRun 是一个容器到一个备份节点正在进行（或排着队）的同步。ctx 是节点自己的上下文派生的，
@@ -232,13 +239,13 @@ func (s *replicaLogStream) SendAndClose(r *nagiv1.ReplicaPutResponse) error {
 }
 
 // receiveLog 只在来源鉴权和接收名额检查通过后启动，不保存路径或文件正文。
-func (a *agent) receiveLog(stream *replicaLogStream, projectID, container string) func(error) {
+func (a *agent) receiveLog(stream *replicaLogStream, projectID, container, sourcePeer string) func(error) {
 	if a.cfg.Logs == nil {
 		return func(error) {}
 	}
 	id, started := rand.Text(), time.Now()
 	record := func(phase string, err error) {
-		data := map[string]any{"task_id": id, "phase": phase, "received_bytes": stream.receivedBytes.Load()}
+		data := map[string]any{"task_id": id, "source_peer": sourcePeer, "phase": phase, "received_bytes": stream.receivedBytes.Load()}
 		if phase == "finished" {
 			data["result"], data["duration_ms"] = "files_received", time.Since(started).Milliseconds()
 			data["files"] = stream.files.Load()

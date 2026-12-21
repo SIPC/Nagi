@@ -8,8 +8,10 @@ import { t } from "@/i18n";
 import { ButtonLink, HelpTip, List, QueryError, Row, RowsSkeleton, Section, Status, Waves } from "@/components/ui";
 import { Legend as ChartLegend, TimeChart, type Pt as ChartPt } from "@/components/chart";
 import { RangePicker, fmtMs, metricRanges, useRangeSearch } from "@/components/metrics";
+import { useRole } from "@/components/role";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { pathLabel } from "@/pages/mesh";
+import { MeshHistory, type HistoryEndpoint } from "@/pages/mesh-history";
 import type { Node } from "@/gen/nagi/v1/api_pb";
 import type { Container, MeshPeerStatus, MeshStatus, Project } from "@/gen/nagi/v1/common_pb";
 
@@ -589,7 +591,7 @@ function NetworkMap({ nodes }: { nodes: Node[] }) {
         </Section>
       )}
 
-      <LatencyMatrix nodes={live} statuses={statuses} />
+      <LatencyMatrix nodes={nodes.filter((n) => !n.pending)} statuses={statuses} panel={panelMesh.data} />
     </div>
   );
 }
@@ -613,9 +615,11 @@ function heat(rtt: number) {
 
 // LatencyMatrix：节点两两之间的当前延迟，每格是行所在节点测到列所在节点的值（来自各节点的 mesh 状态）。
 // 点选一格，下面显示这两个节点之间两个方向的延迟历史（节点存的 m:<成员公钥>:rtt 序列，见 docs/monitoring.md）。
-function LatencyMatrix({ nodes, statuses }: { nodes: Node[]; statuses: Map<string, MeshStatus> }) {
+function LatencyMatrix({ nodes: enrolled, statuses, panel }: { nodes: Node[]; statuses: Map<string, MeshStatus>; panel?: MeshStatus }) {
   const k = t.nodes.latency;
   const [pick, setPick] = useState<[string, string] | null>(null);
+  const nodes: HistoryEndpoint[] = panel ? [{ id: PANEL, name: t.nodes.map.panel, online: true, panel: true }, ...enrolled] : enrolled;
+  if (panel) statuses = new Map(statuses).set(PANEL, panel);
   if (nodes.length < 2) return null;
   const byAddr = new Map<string, string>();
   for (const [id, s] of statuses) if (s.address) byAddr.set(s.address, id);
@@ -630,7 +634,7 @@ function LatencyMatrix({ nodes, statuses }: { nodes: Node[]; statuses: Map<strin
   const selected = pick && nodes.some((n) => n.id === pick[0]) && nodes.some((n) => n.id === pick[1]) ? pick : null;
   const isPicked = (a: string, b: string) => !!selected && ((selected[0] === a && selected[1] === b) || (selected[0] === b && selected[1] === a));
 
-  const cell = (from: Node, to: Node) => {
+  const cell = (from: HistoryEndpoint, to: HistoryEndpoint) => {
     if (from.id === to.id) return <td key={to.id} aria-hidden className="h-9" />;
     const c = cells.get(from.id + "|" + to.id);
     const on = isPicked(from.id, to.id);
@@ -695,46 +699,53 @@ function LatencyMatrix({ nodes, statuses }: { nodes: Node[]; statuses: Map<strin
 }
 
 // LatencyHistory：两个节点之间两个方向的延迟历史，各自从测量的那一端查。
-function LatencyHistory({ a, b, statuses }: { a: Node; b: Node; statuses: Map<string, MeshStatus> }) {
+function LatencyHistory({ a, b, statuses }: { a: HistoryEndpoint; b: HistoryEndpoint; statuses: Map<string, MeshStatus> }) {
   const k = t.nodes.latency;
+  const { isAdmin } = useRole();
   const [range, setRange] = useRangeSearch();
   const r = metricRanges.find((x) => x.value === range)!;
-  const keyA = statuses.get(a.id)?.publicKey;
-  const keyB = statuses.get(b.id)?.publicKey;
-  const q = useQuery({
-    queryKey: ["latency-history", a.id, b.id, range],
-    queryFn: async () => {
-      const from = timestampFromDate(new Date(Date.now() - r.seconds * 1000));
-      const one = async (node: Node, peer: Uint8Array): Promise<ChartPt[]> => {
-        const name = `m:${toHex(peer)}:rtt`;
-        const res = await nodeClient.queryNodeMetrics({ nodeId: node.id, prefix: name, from, step: BigInt(r.step) });
-        const s = res.series.find((x) => x.name === name);
-        return s ? s.values.map((v, i) => [Number(s.times[i]), v]) : [];
-      };
-      return Promise.all([one(a, keyB!), one(b, keyA!)]);
-    },
-    enabled: !!keyA && !!keyB,
-    refetchInterval: 10000,
-    placeholderData: (prev) => prev,
+  // Use the same minute boundary for both endpoints and every lane. Don't
+  // restart the log queries every time the live network map polls.
+  const to = Math.floor(Date.now() / 60_000) * 60;
+  const from = to - r.seconds;
+  const directions = [[a, b], [b, a]] as const;
+  const peers = directions.map(([, other]) => {
+    const key = statuses.get(other.id)?.publicKey;
+    return key?.length === 32 ? toHex(key) : "";
   });
-  const series = [
-    // 正常数据用灰，两个方向用深浅区分。
-    { label: k.direction(a.name, b.name), points: q.data?.[0] ?? [], className: "text-foreground" },
-    { label: k.direction(b.name, a.name), points: q.data?.[1] ?? [], className: "text-muted-foreground" },
-  ];
-  const now = Date.now() / 1000;
+  const queries = useQueries({ queries: directions.map(([node], i) => ({
+    queryKey: ["latency-history", node.id, node.online, peers[i], from, to, r.step],
+    enabled: !!peers[i] && !node.panel,
+    retry: false,
+    staleTime: 60_000,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ChartPt[]> => {
+      const name = `m:${peers[i]}:rtt`;
+      const res = await nodeClient.queryNodeMetrics({ nodeId: node.id, prefix: name, names: [name],
+        from: timestampFromDate(new Date(from * 1000)), to: timestampFromDate(new Date(to * 1000)), step: BigInt(r.step) }, { signal });
+      const s = res.series.find((x) => x.name === name);
+      return s ? s.values.map((v, i) => [Number(s.times[i]), v]) : [];
+    },
+  })) });
+  const series = directions.map(([node, other], i) => ({
+    label: k.directRtt(k.direction(node.name, other.name)), points: queries[i].data ?? [],
+    className: i === 0 ? "text-foreground" : "text-muted-foreground",
+  }));
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <ChartLegend series={series} />
         <RangePicker value={range} onChange={setRange} />
       </div>
-      {q.error ? (
-        <QueryError error={errorMessage(q.error)} onRetry={() => q.refetch()} />
-      ) : (
-        // 加载中不写「暂无数据」，图框留着，数据到了直接画上。
-        <TimeChart series={series} from={now - r.seconds} to={now} step={r.step} format={fmtMs} minMax={5} quiet={q.isLoading} />
-      )}
+      <TimeChart series={series} from={from} to={to} step={r.step} gap={r.step * 1.5} format={fmtMs} minMax={5} quiet={queries.some((q) => q.isLoading)} />
+      {directions.map(([node, other], i) => {
+        const q = queries[i];
+        return <div key={node.id} className="text-xs text-muted-foreground">
+          {q.error ? <QueryError error={`${series[i].label}: ${errorMessage(q.error)}`} onRetry={() => q.refetch()} /> :
+            <p>{series[i].label} · {node.panel ? k.panelNoRtt : !peers[i] ? k.unknownKey : q.data ? k.coverage(q.data.length, Math.ceil(to / r.step) - Math.floor(from / r.step)) : "—"}{!node.online && peers[i] && ` · ${k.recentCopy}`}</p>}
+          {isAdmin && <MeshHistory key={`${node.id}:${other.id}`} node={node} other={other} peer={peers[i]} from={from} to={to} />}
+        </div>;
+      })}
+      {isAdmin && <p className="text-xs text-muted-foreground">{k.historyHelp}</p>}
     </div>
   );
 }

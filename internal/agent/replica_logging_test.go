@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -22,7 +23,7 @@ func TestReplicaReceptionIsNotCommit(t *testing.T) {
 	defer cancel()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	newMesh := func() *mesh.Mesh {
-		m, err := mesh.New(mesh.Config{PrivateKey: randKey(), Logger: logger})
+		m, err := mesh.New(mesh.Config{PrivateKey: randKey(), Logger: logger, NoQUIC: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -54,7 +55,13 @@ func TestReplicaReceptionIsNotCommit(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- mesh.Serve(ctx, dst, svc) }()
 	defer func() { cancel(); <-done }()
-	cc, err := mesh.Client(src, dst.PublicKey())
+	opened := make(chan string, 1)
+	cc, err := mesh.ClientWithTransport(src, dst.PublicKey(), func(transport string, _ time.Duration) {
+		select {
+		case opened <- transport:
+		default:
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +77,14 @@ func TestReplicaReceptionIsNotCommit(t *testing.T) {
 	if r, err := put.CloseAndRecv(); err != nil || r.GetFiles() != 1 {
 		t.Fatalf("receive: %v %v", r, err)
 	}
+	select {
+	case transport := <-opened:
+		if transport != "wireguard" {
+			t.Fatalf("connection reported %q, want WireGuard", transport)
+		}
+	default:
+		t.Fatal("no transport evidence for the connection that sent the replica")
+	}
 	waitFor(t, "接收结果", func() bool {
 		rows, _ := logs.Query(ctx, logstore.Filter{Category: logstore.Task})
 		return len(rows) == 2
@@ -80,10 +95,11 @@ func TestReplicaReceptionIsNotCommit(t *testing.T) {
 	}
 	var data struct {
 		Phase, Result string
-		Received      int64 `json:"received_bytes"`
+		Received      int64  `json:"received_bytes"`
+		Source        string `json:"source_peer"`
 		Files         int
 	}
-	if err := json.Unmarshal(rows[1].Data.(json.RawMessage), &data); err != nil || rows[1].Kind != "replica.receive" || data.Result != "files_received" || data.Received != 19 || data.Files != 1 {
+	if err := json.Unmarshal(rows[1].Data.(json.RawMessage), &data); err != nil || rows[1].Kind != "replica.receive" || data.Result != "files_received" || data.Received != 19 || data.Files != 1 || data.Source != hex.EncodeToString(key[:]) {
 		t.Fatalf("收文件不是完成提交: %+v %v", rows, err)
 	}
 	_, _, root, err := a.replicas.load(lockTestPID, "web")
@@ -100,7 +116,8 @@ func TestReplicaReceptionIsNotCommit(t *testing.T) {
 	if err != nil || len(rows) != 3 || rows[2].Kind != "replica.commit" {
 		t.Fatalf("提交结果: %+v %v", rows, err)
 	}
-	if err := json.Unmarshal(rows[2].Data.(json.RawMessage), &data); err != nil || data.Result != "committed" {
+	data.Source = ""
+	if err := json.Unmarshal(rows[2].Data.(json.RawMessage), &data); err != nil || data.Result != "committed" || data.Source != hex.EncodeToString(key[:]) {
 		t.Fatalf("commit: %s %v", rows[2].Data, err)
 	}
 }

@@ -105,6 +105,7 @@ type peerState struct {
 	// perfVia：自动切路选定的性能中转（见 autoroute.go）。只在直连可用、它仍在中转池里时用，否则发包时回到直连。
 	perfVia Key
 	perfRTT time.Duration // 选它的那个窗口里经它的往返中位数，Status 显示
+	routeTx [routeTxKinds]routeTxCount
 	// relayHealth：经每个中转节点发给这个对端以后，有没有经它收到对端的包（见 pickNodeRelay）。
 	relayHealth map[Key]*relayHealth
 	// pendingInit 是没有路径时发不出去的握手发起包，路径一可用就补发。例如对端刚重启、直连还没确认：
@@ -175,6 +176,7 @@ type Bind struct {
 	observed   map[pingKey]time.Time     // 别人看到的我们的地址，按本地端口分开（local 是本地端口的下标）
 	recv       chan delivery
 	done       chan struct{}
+	routeSince time.Time // start of the bounded send-counter window, under mu
 	// relayBudget：节点替每个来源中转的字节数配额（令牌桶，见 relayAllowed）。
 	relayBudget map[Key]*relayBucket
 	// 路径观测与 NAT ping、业务中转健康完全分开；仅显式调用时发起。
@@ -509,17 +511,18 @@ func (b *Bind) receiveRelayed(ch chan delivery, done chan struct{}) conn.Receive
 
 // ---- 发送 ----
 
-func (b *Bind) write(c *net.UDPConn, pkt []byte, to netip.AddrPort) {
+func (b *Bind) write(c *net.UDPConn, pkt []byte, to netip.AddrPort) bool {
 	if c == nil {
-		return
+		return false
 	}
 	if tap := tapUDP.Load(); tap != nil && (*tap)(c, pkt, to) {
-		return
+		return false
 	}
 	if drop := dropUDP.Load(); drop != nil && (*drop)(uint16(c.LocalAddr().(*net.UDPAddr).Port), to) {
-		return
+		return false
 	}
-	_, _ = c.WriteToUDPAddrPort(pkt, to)
+	_, err := c.WriteToUDPAddrPort(pkt, to)
+	return err == nil
 }
 
 // sendTo 按 直连 → 直接的控制连接 → UDP 中转 → TLS 中转 的顺序选一条路径发送。
@@ -531,6 +534,20 @@ func (b *Bind) sendTo(dst Key, pkt []byte) {
 		b.mu.Unlock()
 		return
 	}
+	// Exclude WireGuard handshake and empty keepalive packets from traffic history.
+	dataPacket := len(pkt) > 32 && pkt[0] == 4
+	send := func(path int, via Key, c *net.UDPConn, data []byte, to netip.AddrPort) {
+		ok := b.write(c, data, to)
+		if dataPacket {
+			p.routeTx[path].sent(via, len(data), ok)
+		}
+	}
+	sendLink := func(path int, via Key, link *Link) {
+		err := (*link)(b.pub, dst, pkt)
+		if dataPacket {
+			p.routeTx[path].sent(via, len(pkt), err == nil)
+		}
+	}
 	if p.directAlive(now) {
 		p.activeRelay = Key{}
 		// 自动切路选了性能中转：WireGuard 的包经它走，同时照常从直连再发一份（双发）。对端公钥不变，隧道里的连接不断。
@@ -538,8 +555,10 @@ func (b *Bind) sendTo(dst Key, pkt []byte) {
 		// 不用等健康检查确认（见 docs/mesh.md#自动切路）。
 		var relayAddr netip.AddrPort
 		var relayConn *net.UDPConn
+		var via Key
 		if rp := b.perfHop(p, now); rp != nil {
 			relayAddr, relayConn = rp.direct, b.sock(rp.directConn)
+			via = rp.key
 		}
 		addr, c := p.direct, b.sock(p.directConn)
 		var enc *fecEncoder
@@ -548,14 +567,14 @@ func (b *Bind) sendTo(dst Key, pkt []byte) {
 		}
 		b.mu.Unlock()
 		if relayConn != nil {
-			b.write(relayConn, encodeRelay(typeRelaySend, dst, pkt), relayAddr)
+			send(routeDuplicate, via, relayConn, encodeRelay(typeRelaySend, dst, pkt), relayAddr)
 		}
 		if enc == nil {
-			b.write(c, pkt, addr)
+			send(routeDirect, Key{}, c, pkt, addr)
 			return
 		}
 		data, parity := enc.frame(pkt, now, func() { b.flushFEC(dst) })
-		b.write(c, data, addr)
+		send(routeDirect, Key{}, c, data, addr)
 		for _, x := range parity {
 			b.write(c, x, addr)
 		}
@@ -564,14 +583,14 @@ func (b *Bind) sendTo(dst Key, pkt []byte) {
 	if link := b.links[dst]; link != nil {
 		p.activeRelay = Key{}
 		b.mu.Unlock()
-		_ = (*link)(b.pub, dst, pkt)
+		sendLink(routeControlLink, Key{}, link)
 		return
 	}
 	// 经和两端都直连的节点中转（面板挑的，延迟低的在前），比绕到面板近。
-	if _, rp, ok := b.pickNodeRelay(p, now, true); ok {
+	if via, rp, ok := b.pickNodeRelay(p, now, true); ok {
 		addr, c := rp.direct, b.sock(rp.directConn)
 		b.mu.Unlock()
-		b.write(c, encodeRelay(typeRelaySend, dst, pkt), addr)
+		send(routeNodeRelay, via, c, encodeRelay(typeRelaySend, dst, pkt), addr)
 		return
 	}
 	p.activeRelay = Key{}
@@ -579,14 +598,14 @@ func (b *Bind) sendTo(dst Key, pkt []byte) {
 		if rp := b.peers[r]; rp != nil && rp.directAlive(now) {
 			addr, c := rp.direct, b.sock(rp.directConn)
 			b.mu.Unlock()
-			b.write(c, encodeRelay(typeRelaySend, dst, pkt), addr)
+			send(routePanelUDP, r, c, encodeRelay(typeRelaySend, dst, pkt), addr)
 			return
 		}
 	}
 	for _, r := range p.relays {
 		if link := b.links[r]; link != nil {
 			b.mu.Unlock()
-			_ = (*link)(b.pub, dst, pkt)
+			sendLink(routePanelTLS, r, link)
 			return
 		}
 	}
@@ -877,7 +896,9 @@ func (b *Bind) handleControl(c *net.UDPConn, local int, from netip.AddrPort, pkt
 		}
 		newQUIC := m.caps&capQUIC != 0 && !p.has(capQUIC, now)
 		p.caps, p.capsAt = m.caps, now
+		var cleared Key
 		if !b.perfEligible(p, now) {
+			cleared = p.perfVia
 			p.perfVia = Key{}
 		}
 		switch m.lossPPM {
@@ -890,6 +911,9 @@ func (b *Bind) handleControl(c *net.UDPConn, local int, from netip.AddrPort, pkt
 		}
 		onCaps := b.onCaps
 		b.mu.Unlock()
+		if cleared != (Key{}) {
+			logRouteChange(b.log, m.key, cleared, "capability_unavailable")
+		}
 		if newQUIC && onCaps != nil {
 			go onCaps(m.key)
 		}
@@ -962,8 +986,14 @@ func (b *Bind) handleControl(c *net.UDPConn, local int, from netip.AddrPort, pkt
 
 // setPeers 更新对端列表。
 func (b *Bind) setPeers(peers []Peer) {
+	var cleared []healthResult
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	defer func() {
+		b.mu.Unlock()
+		for _, r := range cleared {
+			logRouteChange(b.log, r.peer, r.via, "pool_or_permission_changed")
+		}
+	}()
 	keep := map[Key]bool{}
 	b.relayKeys = map[Key]bool{}
 	b.byMesh = map[netip.Addr]Key{}
@@ -1028,6 +1058,7 @@ func (b *Bind) setPeers(peers []Peer) {
 			p.quicVia = Key{} // 撤权或退出中转池优先于实验路径，恢复默认直连；不迁移旧协议连接。
 		}
 		if p.perfVia != (Key{}) && (!b.perfEligible(p, time.Now()) || !b.peers[p.perfVia].poolRelay()) {
+			cleared = append(cleared, healthResult{peer: p.key, via: p.perfVia})
 			p.perfVia = Key{} // 同上：退出中转池、撤权或移除时自动切路的路线立即回到直连。
 		}
 		p.nodeRelays = slices.DeleteFunc(p.nodeRelays, func(k Key) bool {
@@ -1069,7 +1100,19 @@ func (b *Bind) maintain(now time.Time) {
 		addr netip.AddrPort
 	}
 	var sends []out
+	var expiredDirect, expiredCaps []healthResult
 	b.mu.Lock()
+	var traffic []*peerState
+	var trafficFrom time.Time
+	if b.routeSince.IsZero() {
+		b.routeSince = now
+	} else if now.Sub(b.routeSince) >= time.Minute {
+		trafficFrom, b.routeSince = b.routeSince, now
+		traffic = make([]*peerState, 0, len(b.peers))
+		for _, p := range b.peers {
+			traffic = append(traffic, p)
+		}
+	}
 	for _, p := range b.peers {
 		for a, t := range p.learned {
 			if now.Sub(t) > forget {
@@ -1096,6 +1139,7 @@ func (b *Bind) maintain(now time.Time) {
 		}
 		if p.directAlive(now) {
 			if p.perfVia != (Key{}) && !b.perfEligible(p, now) {
+				expiredCaps = append(expiredCaps, healthResult{peer: p.key, via: p.perfVia})
 				p.perfVia = Key{}
 			}
 			c := b.sock(p.directConn)
@@ -1108,6 +1152,9 @@ func (b *Bind) maintain(now time.Time) {
 		}
 		if p.direct.IsValid() {
 			b.log.Debug("mesh 直连断开", "peer", p.key.Short(), "addr", p.direct)
+			if p.perfVia != (Key{}) {
+				expiredDirect = append(expiredDirect, healthResult{peer: p.key, via: p.perfVia})
+			}
 			p.perfVia = Key{} // 直连不通时交给原来的故障兜底，不再算性能路线。
 			delete(p.confirmed, p.direct)
 			if b.byAddr[p.direct] == p.key {
@@ -1143,6 +1190,15 @@ func (b *Bind) maintain(now time.Time) {
 	b.mu.Unlock()
 	for _, s := range sends {
 		b.write(s.c, s.pkt, s.addr)
+	}
+	for _, r := range expiredCaps {
+		logRouteChange(b.log, r.peer, r.via, "capability_unavailable")
+	}
+	for _, r := range expiredDirect {
+		logRouteChange(b.log, r.peer, r.via, "direct_expired")
+	}
+	if !trafficFrom.IsZero() {
+		logRouteTraffic(b.log, traffic, trafficFrom, now)
 	}
 }
 

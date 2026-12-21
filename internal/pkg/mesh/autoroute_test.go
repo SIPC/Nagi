@@ -1,7 +1,9 @@
 package mesh
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -208,6 +210,56 @@ func (s *panelRouteRPC) PushLogs(ctx context.Context, b *nagiv1.LogCopyBatch) (*
 	return &nagiv1.LogReceipt{After: b.GetThrough()}, s.authorize(ctx)
 }
 
+func TestRouteWindowDistinguishesTimeoutsFromMissingSamples(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	peer, relay := Key{1}, Key{2}
+	logRouteWindow(log, peer, Key{}, Key{}, "waiting_for_confirmation", time.Unix(200, 0), PathAdvice{
+		Sufficient: true, Via: relay, Paths: []PathReport{{Via: relay,
+			Small: PathStats{Measured: 40, Lost: 3, Skipped: 5, P50: 12 * time.Millisecond, P90: 33 * time.Millisecond},
+			Large: PathStats{Measured: 30, Lost: 30, Skipped: 7},
+		}},
+	})
+	var got struct {
+		Event     string              `json:"route_event"`
+		Peer      string              `json:"mesh_peer"`
+		Current   string              `json:"current_via"`
+		Suggested string              `json:"suggested_via"`
+		Probes    []routeProbeHistory `json:"probes"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil || got.Event != "waiting_for_confirmation" || got.Peer != peer.hex() || got.Current != "" || got.Suggested != relay.hex() || len(got.Probes) != 2 {
+		t.Fatalf("wrong observation record: %s (%v)", &buf, err)
+	}
+	small, large := got.Probes[0], got.Probes[1]
+	if small.Bytes != 256 || small.Measured != 40 || small.Failed != 3 || small.Skipped != 5 || small.P50MS == nil || *small.P50MS != 12 || small.P90MS == nil || *small.P90MS != 33 ||
+		large.Bytes != 1253 || large.Measured != 30 || large.Failed != 30 || large.Skipped != 7 || large.P50MS != nil || large.P90MS != nil {
+		t.Fatalf("wrong per-size evidence: %s", &buf)
+	}
+}
+
+func TestRouteTrafficDoesNotAttributeMixedRelaysToOneHop(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	p := &peerState{key: Key{1}}
+	tx := &p.routeTx[routeDuplicate]
+	tx.sent(Key{2}, 120, true)
+	tx.sent(Key{3}, 270, true)
+	tx.sent(Key{3}, 900, false)
+	start := time.Unix(200, 0)
+	logRouteTraffic(log, []*peerState{p}, start, start.Add(time.Minute))
+	var got struct {
+		TX []routeTraffic `json:"route_tx"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil || len(got.TX) != 1 || got.TX[0] != (routeTraffic{Path: "performance_copy", Mixed: true, Bytes: 390, Errors: 1}) {
+		t.Fatalf("wrong mixed relay accounting: %s (%v)", &buf, err)
+	}
+	buf.Reset()
+	logRouteTraffic(log, []*peerState{p}, start.Add(time.Minute), start.Add(2*time.Minute))
+	if buf.Len() != 0 {
+		t.Fatalf("quiet window replayed old bytes: %s", &buf)
+	}
+}
+
 // TestAutoRouteSwitchAndFallBack 用真实的三个节点：A、B 直连，R 在中转池里。比较结果换成可控的假建议，
 // 测执行层本身：连续两个窗口才切、切换时同一条 TCP 连接不断、新连接跟着走中转而不走 QUIC、
 // 已有的 QUIC 连接留在直连、R 中途断了经健康检查几秒内回到直连并暂停用它、关掉开关立即回到直连。
@@ -302,6 +354,36 @@ func TestAutoRouteSwitchAndFallBack(t *testing.T) {
 	}
 	roundTrip(fresh, "fresh")
 	_ = fresh.Close()
+	// An open old QUIC connection and a new tunnel really send in parallel.
+	// Reading the chosen path alone would incorrectly attribute all A's bytes to R.
+	readSends := func(n testNode, peer Key) map[string]routeTraffic {
+		t.Helper()
+		n.m.bind.mu.Lock()
+		p := n.m.bind.peers[peer]
+		n.m.bind.mu.Unlock()
+		var buf bytes.Buffer
+		now := time.Now()
+		logRouteTraffic(slog.New(slog.NewJSONHandler(&buf, nil)), []*peerState{p}, now.Add(-time.Minute), now)
+		var logged struct {
+			Peer string         `json:"mesh_peer"`
+			TX   []routeTraffic `json:"route_tx"`
+		}
+		if err := json.Unmarshal(buf.Bytes(), &logged); err != nil || logged.Peer != peer.hex() {
+			t.Fatalf("wrong route history: %s (%v)", &buf, err)
+		}
+		paths := make(map[string]routeTraffic)
+		for _, tx := range logged.TX {
+			paths[tx.Path] = tx
+		}
+		return paths
+	}
+	fromA, fromB := readSends(a, bk), readSends(b, ak)
+	if fromA["direct"].Bytes == 0 || fromA["quic"].Bytes == 0 || fromA["performance_copy"].Bytes == 0 || fromA["performance_copy"].Via != rk.hex() {
+		t.Fatalf("A should send direct QUIC and duplicate its tunnel traffic via R: %+v", fromA)
+	}
+	if fromB["direct"].Bytes == 0 || fromB["performance_copy"].Bytes != 0 {
+		t.Fatalf("B should reply directly, without a performance copy: %+v", fromB)
+	}
 
 	// 双发：直连 A → B 断了（R 还通），同一条连接照样马上收到回显，经 R 的那份送到了。
 	cutDirect := atomic.Bool{}

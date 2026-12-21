@@ -80,12 +80,19 @@ func (m *Mesh) setAutoRoute(on bool, a *autoRoute) {
 		b.mu.Lock()
 		b.autoRoute = false
 		b.caps &^= capPanelAutoRoute
+		var cleared []healthResult
 		for _, p := range b.peers {
+			if p.perfVia != (Key{}) {
+				cleared = append(cleared, healthResult{peer: p.key, via: p.perfVia})
+			}
 			p.perfVia = Key{}
 		}
 		b.mu.Unlock()
 		m.mu.Unlock()
 		b.announce()
+		for _, r := range cleared {
+			logRouteChange(m.log, r.peer, r.via, "disabled")
+		}
 		m.log.Info("mesh 自动切路已关闭，全部恢复直连")
 		return
 	}
@@ -150,8 +157,9 @@ func (a *autoRoute) run(ctx context.Context) {
 	health := time.NewTicker(a.health)
 	defer health.Stop()
 	type observed struct {
-		peer Key
-		adv  PathAdvice
+		peer    Key
+		started time.Time
+		adv     PathAdvice
 	}
 	results := make(chan observed, 1)
 	checked := make(chan []healthResult, 1)
@@ -163,7 +171,8 @@ func (a *autoRoute) run(ctx context.Context) {
 			if peer, relays, ok := a.pick(time.Now()); ok {
 				observing = true
 				go func() {
-					results <- observed{peer, a.observe(ctx, peer, relays)}
+					started := time.Now()
+					results <- observed{peer, started, a.observe(ctx, peer, relays)}
 				}()
 			} else {
 				next = time.Now().Add(a.gap)
@@ -178,7 +187,8 @@ func (a *autoRoute) run(ctx context.Context) {
 			observing = false
 			next = time.Now().Add(a.gap)
 			if ctx.Err() == nil {
-				a.apply(r.peer, r.adv, time.Now())
+				previous, current, reason := a.apply(r.peer, r.adv, time.Now())
+				logRouteWindow(a.m.log, r.peer, previous, current, reason, r.started, r.adv)
 			}
 		case <-health.C:
 			if !checking {
@@ -272,7 +282,7 @@ func (a *autoRoute) pick(now time.Time) (Key, []Key, bool) {
 
 // apply 按一个窗口的建议决定要不要切。证据不够时什么都不改；新建议要连续 autoStreak 个窗口一致、
 // 不在冷却期才切；刚切到中转（试用期）的下一个窗口不再建议它，就马上回到直连并暂停用它。
-func (a *autoRoute) apply(peer Key, adv PathAdvice, now time.Time) {
+func (a *autoRoute) apply(peer Key, adv PathAdvice, now time.Time) (previous, current Key, reason string) {
 	st := a.stateFor(peer)
 	b := a.m.bind
 	b.mu.Lock()
@@ -280,34 +290,38 @@ func (a *autoRoute) apply(peer Key, adv PathAdvice, now time.Time) {
 	p := b.peers[peer]
 	if p == nil {
 		delete(a.state, peer)
-		return
+		return Key{}, Key{}, "peer_removed"
 	}
 	if !b.perfEligible(p, now) {
 		delete(a.state, peer)
-		return
+		return Key{}, Key{}, "capability_unavailable"
 	}
 	cur := p.perfVia
 	if !adv.Sufficient {
 		st.streak = 0 // 证据断了要重新积累；现在的路线不动
-		return
+		return cur, cur, "insufficient"
 	}
 	want := adv.Via
 	if want != (Key{}) && (!b.peers[want].poolRelay() || now.Before(st.banned[want])) {
 		want = Key{}
 	}
 	if want == cur {
+		reason := "keep"
+		if st.trial {
+			reason = "trial_confirmed"
+		}
 		st.streak, st.trial = 0, false
 		if cur != (Key{}) {
 			p.perfRTT = adviceRTT(adv, cur)
 		}
-		return
+		return cur, cur, reason
 	}
 	if st.trial {
 		p.perfVia = Key{}
 		st.trial, st.streak, st.fails = false, 0, 0
 		st.banned[cur], st.quiet = now.Add(autoBan), now.Add(autoCooldown)
 		a.m.log.Info("mesh 自动切路试用没通过，回到直连", "peer", peer.Short(), "relay", cur.Short(), "reason", adv.Reason)
-		return
+		return cur, Key{}, "trial_failed"
 	}
 	if want == st.streakVia {
 		st.streak++
@@ -315,20 +329,24 @@ func (a *autoRoute) apply(peer Key, adv PathAdvice, now time.Time) {
 		st.streakVia, st.streak = want, 1
 	}
 	// 回直连只要连续两个窗口一致，不等冷却：直连是默认、最稳的路线；冷却只挡住再切到中转。
-	if st.streak < autoStreak || (want != (Key{}) && now.Before(st.quiet)) {
-		return
+	if st.streak < autoStreak {
+		return cur, cur, "waiting_for_confirmation"
+	}
+	if want != (Key{}) && now.Before(st.quiet) {
+		return cur, cur, "cooldown"
 	}
 	if want != (Key{}) && a.heavy[peer] {
 		a.m.log.Info("mesh 自动切路：流量超过中转限速的一半，不切到中转", "peer", peer.Short(), "relay", want.Short())
-		return
+		return cur, cur, "relay_rate_guard"
 	}
 	p.perfVia, p.perfRTT = want, adviceRTT(adv, want)
 	st.streak, st.fails, st.trial, st.quiet = 0, 0, want != (Key{}), now.Add(autoCooldown)
 	if want == (Key{}) {
 		a.m.log.Info("mesh 自动切路回到直连", "peer", peer.Short(), "relay", cur.Short(), "reason", adv.Reason)
-	} else {
-		a.m.log.Info("mesh 自动切路改经中转", "peer", peer.Short(), "relay", want.Short(), "reason", adv.Reason)
+		return cur, want, "returned_to_direct"
 	}
+	a.m.log.Info("mesh 自动切路改经中转", "peer", peer.Short(), "relay", want.Short(), "reason", adv.Reason)
+	return cur, want, "trial_started"
 }
 
 func adviceRTT(adv PathAdvice, via Key) time.Duration {
@@ -392,6 +410,7 @@ func (a *autoRoute) healthDone(rs []healthResult, now time.Time) {
 		p.perfVia = Key{}
 		st.fails, st.trial, st.streak = 0, false, 0
 		st.banned[r.via], st.quiet = now.Add(autoBan), now.Add(autoCooldown)
-		a.m.log.Warn("mesh 自动切路的中转连续探测不通，回到直连", "peer", r.peer.Short(), "relay", r.via.Short())
+		a.m.log.Warn("mesh 自动切路的中转连续探测不通，回到直连", "mesh_peer", r.peer.hex(), "previous_via", r.via.hex(),
+			"route_event", "health_failed", "consecutive_failures", autoFailLimit)
 	}
 }

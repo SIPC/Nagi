@@ -84,12 +84,30 @@ const (
 
 // Client 经 mesh 连接某个成员的 MeshService。每个 ClientConn 是一条 mesh 连接（QUIC 的一个流），要并行传输就建几个。
 func Client(m *Mesh, k Key) (*grpc.ClientConn, error) {
+	return ClientWithTransport(m, k, nil)
+}
+
+// ClientWithTransport reports the transport of each successfully opened
+// connection. A WireGuard TCP connection can change outer paths after dialing.
+func ClientWithTransport(m *Mesh, k Key, opened func(transport string, elapsed time.Duration)) (*grpc.ClientConn, error) {
 	return grpc.NewClient("passthrough:///"+Address(k).String(),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithInitialWindowSize(grpcWindow), grpc.WithInitialConnWindowSize(grpcWindow),
 		grpc.WithReadBufferSize(grpcBuffer), grpc.WithWriteBufferSize(grpcBuffer),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-			return m.Dial(ctx, k, ServicePort)
+			if opened == nil {
+				return m.Dial(ctx, k, ServicePort)
+			}
+			start := time.Now()
+			c, err := m.Dial(ctx, k, ServicePort)
+			if err == nil {
+				transport := "wireguard"
+				if _, ok := c.(*quicStream); ok {
+					transport = "quic"
+				}
+				opened(transport, time.Since(start))
+			}
+			return c, err
 		}))
 }
 
