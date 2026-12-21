@@ -579,13 +579,13 @@ export function Row({
 }) {
   const merged = (cols ?? []).filter((c) => !c.phone && c.content !== undefined && c.content !== null && c.content !== "");
   return (
-    <div className={cn("flex gap-4 rounded-md px-2 transition-colors hover:bg-accent max-md:gap-2 max-md:py-2.5", sub ? "min-h-13 py-1.5 max-md:min-h-[60px]" : merged.length > 0 ? "min-h-9 max-md:min-h-[60px]" : "min-h-9 max-md:min-h-11", center ? "items-center" : "items-start", !sub && !center && "py-2 max-md:py-3", !sub && center && "min-h-10 py-1", className)}>
+    <div className={cn("group/row flex gap-4 rounded-md px-2 transition-colors hover:bg-accent max-md:gap-2 max-md:py-2.5", sub ? "min-h-13 py-1.5 max-md:min-h-[60px]" : merged.length > 0 ? "min-h-9 max-md:min-h-[60px]" : "min-h-9 max-md:min-h-11", center ? "items-center" : "items-start", !sub && !center && "py-2 max-md:py-3", !sub && center && "min-h-10 py-1", className)}>
       {icon && <span className="mt-0.5 flex shrink-0 text-muted-foreground [&_svg]:size-4">{icon}</span>}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2 leading-5">{title}</div>
-        {sub && <div className="text-[13px] leading-5 text-muted-foreground max-md:hidden">{sub}</div>}
+        {sub && <div className="text-[13px] leading-5 text-muted-foreground group-hover/row:text-muted-foreground-strong max-md:hidden">{sub}</div>}
         {(sub || merged.length > 0) && (
-          <div className="text-[13px] leading-5 wrap-anywhere text-muted-foreground md:hidden">
+          <div className="text-[13px] leading-5 wrap-anywhere text-muted-foreground group-hover/row:text-muted-foreground-strong md:hidden">
             {sub}
             {merged.map((c, i) => (
               <span key={i}>
@@ -597,7 +597,7 @@ export function Row({
         )}
       </div>
       {(cols ?? []).map((c, i) => (
-        <span key={i} className={cn("shrink-0 leading-5 whitespace-nowrap text-muted-foreground", c.width ? cn(c.width, "truncate") : "w-24", c.num && "text-right", c.phone ? "max-md:w-auto" : "max-md:hidden")}>
+        <span key={i} className={cn("shrink-0 leading-5 whitespace-nowrap text-muted-foreground group-hover/row:text-muted-foreground-strong", c.width ? cn(c.width, "truncate") : "w-24", c.num && "text-right", c.phone ? "max-md:w-auto" : "max-md:hidden")}>
           {c.content}
         </span>
       ))}

@@ -44,21 +44,22 @@ fun SettingsGroup(title: String?, modifier: Modifier = Modifier, content: @Compo
 /** SettingsRow：一行设置，左边名称，右边当前值（灰色）和「›」，点了进下一级。 */
 @Composable
 fun SettingsRow(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, value: String? = null, selected: Boolean = false, selectionKey: Any? = null) {
+    val c = NagiTheme.colors
     Row(
-        modifier.fillMaxWidth().rowClickable(onClick, highlight = if (selected) NagiTheme.colors.muted else null, selectionKey = selectionKey).heightIn(min = Dimens.rowHeight),
+        modifier.fillMaxWidth().rowClickable(onClick, highlight = if (selected) c.muted else null, selectionKey = selectionKey).heightIn(min = Dimens.rowHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = NagiTheme.type.body, color = NagiTheme.colors.foreground, modifier = Modifier.weight(1f))
+        Text(title, style = NagiTheme.type.body, color = c.foreground, modifier = Modifier.weight(1f))
         if (value != null) {
             Spacer(Modifier.width(12.dp))
             Text(
-                value, style = NagiTheme.type.body, color = NagiTheme.colors.mutedForeground, maxLines = 1,
+                value, style = NagiTheme.type.body, color = if (selected) c.mutedForegroundStrong else c.mutedForeground, maxLines = 1,
                 // 值靠右，太长时截断，最多占这一行的一半左右。
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 180.dp),
             )
         }
         Spacer(Modifier.width(8.dp))
-        Icon(NagiIcons.ChevronRight, contentDescription = null, tint = NagiTheme.colors.mutedForeground, modifier = Modifier.size(16.dp))
+        Icon(NagiIcons.ChevronRight, contentDescription = null, tint = c.mutedForeground, modifier = Modifier.size(16.dp))
     }
 }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -68,6 +70,7 @@ fun NagiButton(
     size: ButtonSize = ButtonSize.Default,
     enabled: Boolean = true,
     loading: Boolean = false,
+    wrapText: Boolean = false,
 ) {
     val c = NagiTheme.colors
     val dark = LocalNagiDark.current
@@ -81,22 +84,24 @@ fun NagiButton(
         ButtonVariant.Destructive -> (if (dark) Color(0xFFDC2626) else c.destructive) to Color.White
     }
     val weight = if (variant == ButtonVariant.Primary || variant == ButtonVariant.Destructive) FontWeight.Medium else FontWeight.Normal
+    val height = if (size == ButtonSize.Small) Dimens.smallButtonHeight else Dimens.buttonHeight
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.5f)
-            .height(if (size == ButtonSize.Small) Dimens.smallButtonHeight else Dimens.buttonHeight)
+            .then(if (wrapText) Modifier.heightIn(min = height) else Modifier.height(height))
             .clip(shape)
             .background(bg, shape)
             .then(if (variant == ButtonVariant.Outline) Modifier.border(BorderStroke(1.dp, c.border), shape) else Modifier)
             .pressable(enabled && !loading, Role.Button, null, interaction, pressed, onClick)
-            .padding(horizontal = if (size == ButtonSize.Small) 12.dp else 14.dp),
+            .padding(horizontal = if (size == ButtonSize.Small) 12.dp else 14.dp, vertical = if (wrapText) 4.dp else 0.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             style = NagiTheme.type.body.copy(fontWeight = weight),
             color = fg,
-            maxLines = 1,
+            textAlign = if (wrapText) TextAlign.Center else null,
+            maxLines = if (wrapText) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.alpha(if (loading) 0f else 1f),
         )

@@ -13,7 +13,7 @@ export function SheetContent({ className, children, closeLabel, ...props }: Reac
       <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
       <SheetPrimitive.Content
         className={cn(
-          "fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[560px] flex-col overflow-y-auto overscroll-contain border-l bg-popover shadow-popover outline-none data-[state=open]:animate-slide-from-right data-[state=closed]:animate-fade-out max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:h-auto max-md:max-h-[calc(100dvh-3rem)] max-md:max-w-none max-md:rounded-t-lg max-md:border-t max-md:border-l-0 max-md:data-[state=open]:animate-sheet-in max-md:data-[state=closed]:animate-sheet-out",
+          "fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[560px] flex-col overflow-y-auto overscroll-contain bg-popover shadow-popover outline-none data-[state=open]:animate-slide-from-right data-[state=closed]:animate-fade-out max-md:inset-x-0 max-md:top-auto max-md:bottom-0 max-md:h-auto max-md:max-h-[calc(100dvh-3rem)] max-md:max-w-none max-md:rounded-t-lg max-md:data-[state=open]:animate-sheet-in max-md:data-[state=closed]:animate-sheet-out",
           className,
         )}
         {...props}

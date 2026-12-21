@@ -1,7 +1,6 @@
 package ink.sipc.nagi.pairing
 
 import ink.sipc.nagi.ui.rowClickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,13 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -38,6 +32,7 @@ import ink.sipc.nagi.security.AuthCancelledException
 import ink.sipc.nagi.security.Biometric
 import ink.sipc.nagi.ui.ButtonVariant
 import ink.sipc.nagi.ui.NagiButton
+import ink.sipc.nagi.ui.NagiConfirmationSheet
 import ink.sipc.nagi.ui.NagiTextField
 import ink.sipc.nagi.ui.NagiTheme
 import kotlinx.coroutines.delay
@@ -87,43 +82,35 @@ private fun ApprovalChooser(session: PanelSession, list: List<AppApproval>, onPi
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val fmt = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()) }
-    Dialog(
-        onDismissRequest = { if (!busy) onIgnore() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
-    ) {
-        val shape = RoundedCornerShape(12.dp)
+    NagiConfirmationSheet(onIgnore, busy = busy, dismissOnClickOutside = false) {
         val c = NagiTheme.colors
-        Column(
-            Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp).fillMaxWidth().shadow(16.dp, shape).background(c.card, shape).padding(20.dp),
-        ) {
-            Text(stringResource(R.string.approval_many_title, list.size), style = NagiTheme.type.section, color = c.foreground)
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.approval_many_text), style = NagiTheme.type.body, color = c.mutedForeground)
-            Spacer(Modifier.height(8.dp))
-            list.forEach { a ->
-                Column(Modifier.fillMaxWidth().rowClickable({ if (!busy) onPick(a) }).padding(vertical = 10.dp)) {
-                    Text(
-                        stringResource(if (a.kind == "login") R.string.approval_login_title else R.string.approval_elevate_title) + " · " +
-                            fmt.format(java.util.Date(a.createdAt.seconds * 1000)),
-                        style = NagiTheme.type.body, color = c.foreground,
-                    )
-                    Text(listOf(a.ip, a.agent).filter { it.isNotEmpty() }.joinToString(" · "), style = NagiTheme.type.mono, color = c.mutedForeground)
-                }
+        Text(stringResource(R.string.approval_many_title, list.size), style = NagiTheme.type.section, color = c.foreground)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.approval_many_text), style = NagiTheme.type.body, color = c.mutedForeground)
+        Spacer(Modifier.height(8.dp))
+        list.forEach { a ->
+            Column(Modifier.fillMaxWidth().rowClickable({ if (!busy) onPick(a) }).padding(vertical = 10.dp)) {
+                Text(
+                    stringResource(if (a.kind == "login") R.string.approval_login_title else R.string.approval_elevate_title) + " · " +
+                        fmt.format(java.util.Date(a.createdAt.seconds * 1000)),
+                    style = NagiTheme.type.body, color = c.foreground,
+                )
+                Text(listOf(a.ip, a.agent).filter { it.isNotEmpty() }.joinToString(" · "), style = NagiTheme.type.mono, color = c.mutedForeground)
             }
-            Spacer(Modifier.height(12.dp))
-            NagiButton(
-                stringResource(R.string.approval_deny_all),
-                {
-                    busy = true
-                    scope.launch {
-                        val done = list.filter { runCatching { session.denyApproval(it.id) }.isSuccess }.map { it.id }
-                        busy = false
-                        onDenied(done)
-                    }
-                },
-                Modifier.fillMaxWidth(), variant = ButtonVariant.Outline, loading = busy,
-            )
         }
+        Spacer(Modifier.height(12.dp))
+        NagiButton(
+            stringResource(R.string.approval_deny_all),
+            {
+                busy = true
+                scope.launch {
+                    val done = list.filter { runCatching { session.denyApproval(it.id) }.isSuccess }.map { it.id }
+                    busy = false
+                    onDenied(done)
+                }
+            },
+            Modifier.fillMaxWidth(), variant = ButtonVariant.Outline, loading = busy, wrapText = true,
+        )
     }
 }
 
@@ -155,55 +142,47 @@ private fun ApprovalDialog(session: PanelSession, a: AppApproval, onDone: () -> 
             }
         }
     }
-    Dialog(
-        onDismissRequest = { if (busy == null) onIgnore() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
-    ) {
-        val shape = RoundedCornerShape(12.dp)
+    NagiConfirmationSheet(onIgnore, busy = busy != null, dismissOnClickOutside = false) {
         val c = NagiTheme.colors
-        Column(
-            Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp).fillMaxWidth().shadow(16.dp, shape).background(c.card, shape).padding(20.dp),
-        ) {
-            Text(title, style = NagiTheme.type.section, color = c.foreground)
+        Text(title, style = NagiTheme.type.section, color = c.foreground)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(if (login) R.string.approval_login_text else R.string.approval_elevate_text, session.panel.title),
+            style = NagiTheme.type.body, color = c.mutedForeground,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(listOf(a.ip, a.agent).filter { it.isNotEmpty() }.joinToString(" · "), style = NagiTheme.type.mono, color = c.foreground)
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.approval_account, session.panel.displayName.ifEmpty { session.panel.username }), style = NagiTheme.type.secondary, color = c.mutedForeground)
+        Text(stringResource(R.string.approval_not_you), style = NagiTheme.type.secondary, color = c.mutedForeground)
+        Spacer(Modifier.height(16.dp))
+        NagiTextField(
+            code, { v -> code = v.filter { it.isDigit() }.take(2) }, label = stringResource(R.string.approval_code),
+            placeholder = stringResource(R.string.approval_code_hint), keyboardType = KeyboardType.Number, enabled = busy == null,
+        )
+        error?.let {
             Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(if (login) R.string.approval_login_text else R.string.approval_elevate_text, session.panel.title),
-                style = NagiTheme.type.body, color = c.mutedForeground,
+            Text(it, style = NagiTheme.type.body, color = c.destructive)
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NagiButton(
+                stringResource(R.string.approval_deny), { run("deny") { session.denyApproval(a.id) } }, Modifier.weight(1f),
+                variant = ButtonVariant.Outline, loading = busy == "deny", enabled = busy == null, wrapText = true,
             )
-            Spacer(Modifier.height(8.dp))
-            Text(listOf(a.ip, a.agent).filter { it.isNotEmpty() }.joinToString(" · "), style = NagiTheme.type.mono, color = c.foreground)
-            Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.approval_account, session.panel.displayName.ifEmpty { session.panel.username }), style = NagiTheme.type.secondary, color = c.mutedForeground)
-            Text(stringResource(R.string.approval_not_you), style = NagiTheme.type.secondary, color = c.mutedForeground)
-            Spacer(Modifier.height(16.dp))
-            NagiTextField(
-                code, { v -> code = v.filter { it.isDigit() }.take(2) }, label = stringResource(R.string.approval_code),
-                placeholder = stringResource(R.string.approval_code_hint), keyboardType = KeyboardType.Number, enabled = busy == null,
-            )
-            error?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, style = NagiTheme.type.body, color = c.destructive)
-            }
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NagiButton(
-                    stringResource(R.string.approval_deny), { run("deny") { session.denyApproval(a.id) } }, Modifier.weight(1f),
-                    variant = ButtonVariant.Outline, loading = busy == "deny", enabled = busy == null,
-                )
-                NagiButton(
-                    stringResource(R.string.approval_confirm),
-                    {
-                        run("approve") {
-                            session.approve(a, code) { msg ->
-                                val sig = Biometric.authenticate(activity, session.confirmSignature(), title, null, cancel)
-                                sig.update(msg)
-                                sig.sign()
-                            }
+            NagiButton(
+                stringResource(R.string.approval_confirm),
+                {
+                    run("approve") {
+                        session.approve(a, code) { msg ->
+                            val sig = Biometric.authenticate(activity, session.confirmSignature(), title, null, cancel)
+                            sig.update(msg)
+                            sig.sign()
                         }
-                    },
-                    Modifier.weight(1f), loading = busy == "approve", enabled = busy == null && code.length == 2,
-                )
-            }
+                    }
+                },
+                Modifier.weight(1f), loading = busy == "approve", enabled = busy == null && code.length == 2, wrapText = true,
+            )
         }
     }
 }

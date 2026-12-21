@@ -191,6 +191,7 @@ private fun NodeRow(
     modifier: Modifier = Modifier,
 ) {
     val c = NagiTheme.colors
+    val secondary = if (selected) c.mutedForegroundStrong else c.mutedForeground
     val usage = n.usageInfo()
     // 和首页的节点状态同一种写法：第一行名称，第二行状态、地址和容器数，右边是 CPU、内存、磁盘三个占用环。
     Row(
@@ -204,19 +205,19 @@ private fun NodeRow(
                 Text(n.name, style = NagiTheme.type.body, color = c.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (n.info.embedded) {
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.embedded), style = NagiTheme.type.secondary, color = c.mutedForeground, maxLines = 1)
+                    Text(stringResource(R.string.embedded), style = NagiTheme.type.secondary, color = secondary, maxLines = 1)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val status = nodeStatusText(n)
                 if (status.isNotEmpty()) {
-                    Roll(status, NagiTheme.type.secondary, if (n.pending) c.warningText else c.mutedForeground)
-                    Text(" · ", style = NagiTheme.type.secondary, color = c.mutedForeground)
+                    Roll(status, NagiTheme.type.secondary, if (n.pending) c.warningText else secondary)
+                    Text(" · ", style = NagiTheme.type.secondary, color = secondary)
                 }
-                Text(n.address.ifEmpty { n.id }, style = NagiTheme.type.mono, color = c.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(n.address.ifEmpty { n.id }, style = NagiTheme.type.mono, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (!n.pending) {
-                    Text(" · ", style = NagiTheme.type.secondary, color = c.mutedForeground)
-                    Roll(stringResource(R.string.containers_count, n.containers), NagiTheme.type.secondary, c.mutedForeground)
+                    Text(" · ", style = NagiTheme.type.secondary, color = secondary)
+                    Roll(stringResource(R.string.containers_count, n.containers), NagiTheme.type.secondary, secondary)
                 }
             }
         }

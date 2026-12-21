@@ -247,6 +247,7 @@ private fun LinkRow(
     modifier: Modifier = Modifier,
 ) {
     val c = NagiTheme.colors
+    val secondary = if (selected && onClick != null) c.mutedForegroundStrong else c.mutedForeground
     val rtt = l.observedRtt()
     val reason = relayReason(l, statuses)?.let { reasonText(it, names) }
     val path = edgePathLabel(l, names)
@@ -268,13 +269,13 @@ private fun LinkRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.mesh_pair, names[l.a], names[l.b]), style = NagiTheme.type.body, color = c.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = NagiTheme.type.secondary, color = c.mutedForeground, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = NagiTheme.type.secondary, color = secondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
         val color = when (l.kind) {
             MeshKind.NONE -> c.destructive
             MeshKind.RELAY -> c.warningText
-            MeshKind.DIRECT -> if (rtt > 0) c.foreground else c.mutedForeground
+            MeshKind.DIRECT -> if (rtt > 0) c.foreground else secondary
         }
         Roll(trailing, NagiTheme.type.secondary, color)
     }

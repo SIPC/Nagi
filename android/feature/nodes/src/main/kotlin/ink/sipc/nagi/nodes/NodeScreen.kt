@@ -451,12 +451,13 @@ private fun MetricTiles(m: NodeMetrics, n: Node, range: TrafficRange) {
 @Composable
 private fun MetricTile(label: String, value: String, suffix: String, color: Color, lines: List<ChartLine>, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = NagiTheme.colors
+    val secondary = if (selected) c.mutedForegroundStrong else c.mutedForeground
     Column(modifier.rowClickable(onClick, highlight = if (selected) c.muted else null).padding(vertical = 8.dp)) {
-        Text(label, style = NagiTheme.type.secondary, color = c.mutedForeground)
+        Text(label, style = NagiTheme.type.secondary, color = secondary)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Roll(value, NagiTheme.type.value, color)
-            if (suffix.isNotEmpty()) Roll(" $suffix", NagiTheme.type.secondary, c.mutedForeground, Modifier.padding(bottom = 3.dp))
+            if (suffix.isNotEmpty()) Roll(" $suffix", NagiTheme.type.secondary, secondary, Modifier.padding(bottom = 3.dp))
         }
         Spacer(Modifier.height(8.dp))
         LineChart(lines, Modifier.fillMaxWidth(), height = 28.dp)
