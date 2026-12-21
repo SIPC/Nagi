@@ -8,6 +8,29 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.1-pre.2
+
+This is a prerelease of v0.38.1, available only through the prerelease channel.
+
+### New features
+
+- View connection quality, routing decisions, and replica sends and receives in both directions from the node network view.
+
+### Improvements
+
+- Switch nodes from the desktop node details page without losing the current tab. On phones and tablets, switch from the menu. The node navigation shows CPU and memory usage.
+- Moved Handover Recovery to the More actions menu on the Nodes page, where it is available even when the node list is empty.
+- Made Web and Android styling more consistent, adjusted spacing in App settings on phones, and unified tab transitions on the Web.
+- Docker builds of the Web and Android apps can reuse caches across builds.
+
+### Fixes
+
+- Fixed network speeds in the node list staying unchanged when new readings arrive.
+
+### Behavior changes
+
+- To permanently delete an unused volume, enter its exact name.
+
 ## v0.38.1-pre.1
 
 This is a prerelease of v0.38.1, available only through the prerelease channel.
