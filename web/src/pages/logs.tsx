@@ -131,8 +131,9 @@ export function LogsPage() {
     <PageHeader title={t.logs.title} description={t.logs.description} />
     <CurrentAlerts />
     <AlertBaselines />
-    {isAdmin && <Tabs className="mb-6" value={tab} onChange={(v) => navigate({ search: { tab: v }, replace: true })} items={[{ value: "audit", label: t.logs.audit }, { value: "logs", label: t.logs.entries }]} />}
-    {tab === "audit" ? <AuditList /> : <LogEntries />}
+    <Tabs className="mb-6" hideList={!isAdmin} value={tab} onChange={(v) => navigate({ search: { tab: v }, replace: true })} items={[{ value: "audit", label: t.logs.audit }, { value: "logs", label: t.logs.entries }]}>
+      {tab === "audit" ? <AuditList /> : <LogEntries />}
+    </Tabs>
   </>;
 }
 

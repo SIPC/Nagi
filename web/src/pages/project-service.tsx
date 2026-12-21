@@ -14,7 +14,7 @@ import { Breadcrumb, PageHeader } from "@/pages/layout";
 import { containerLabel, ContainerSkeleton, displayImage, KvItem, Logs, uptime } from "@/pages/project-containers";
 import { ServiceRoutes } from "@/pages/project-network";
 import { HealthChecks } from "@/components/health-check";
-import { Button, ButtonLink, List, Menu, Notice, QueryError, Roll, Row, Section, Slide, Spinner, Status, Tabs, textLink } from "@/components/ui";
+import { Button, ButtonLink, List, Menu, Notice, QueryError, Roll, Row, Section, Spinner, Status, Tabs, textLink } from "@/components/ui";
 
 // 终端（xterm）只在打开终端标签时下载，不进首屏脚本。
 const TerminalView = lazy(() => import("@/components/terminal").then((m) => ({ default: m.TerminalView })));
@@ -159,8 +159,7 @@ function ServiceDetail({ project, container, service, list, view: viewProp, onVi
         value={view}
         onChange={onView}
         items={serviceTabs.filter((v) => allowed[v]).map((v) => ({ value: v, label: s.tabs[v] }))}
-      />
-      <Slide id={view} index={serviceTabs.indexOf(view)}>
+      >
         {hasOutput && <div className="mb-6">{output}</div>}
         {view === "overview" && <ServiceOverview project={project} container={container} service={service} list={list} offline={!nodeOnline} nodeName={node?.name ?? orOther(container.nodeId)} />}
         {view === "logs" && (
@@ -168,7 +167,7 @@ function ServiceDetail({ project, container, service, list, view: viewProp, onVi
         )}
         {view === "terminal" && <Suspense fallback={null}><TerminalView projectId={project.id} container={container.name} services={runningNames} /></Suspense>}
         {view === "metrics" && <ServiceMetrics project={project} container={container} service={service} />}
-      </Slide>
+      </Tabs>
     </>
   );
 }

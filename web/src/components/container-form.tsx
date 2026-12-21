@@ -440,14 +440,14 @@ function healthPreview(f: ImageFormInit): string[] {
 // first 表示项目里的第一个容器（没有别的容器可依赖，不显示"依赖"）。
 // top 和 moreTop 由调用方给：名称和节点、容器目录。
 // dir 时多一个类型「现有目录」（只给管理员），那时 body 为空，内容由调用方画。
-// switcher 是类型切换，body 是镜像表单或 compose 的字段；调用方把三种内容放进同一个 Slide，切换时才有横移。
+// switcher 是类型切换，body 是镜像表单或 compose 的字段；modeItems 也传给内容区，切换方向和控件一致。
 export function useContainerForm(
   first = false,
   top?: (mode: "compose" | "image") => ReactNode,
   moreTop?: ReactNode,
   dir = false,
   onName?: (name: string) => void,
-): { switcher: ReactNode; body: ReactNode; build: () => ContainerConfigInit; validate: () => boolean; mode: "compose" | "image" | "dir"; image: () => string } {
+) {
   const [mode, setMode] = useState<"compose" | "image" | "dir">("image");
   const [compose, setCompose] = useState(exampleCompose);
   const [dependsOn, setDependsOn] = useState("");
@@ -485,17 +485,14 @@ export function useContainerForm(
     return { dependsOn: list, form: imageForm.build() };
   };
 
+  const modeItems = [
+    { value: "image" as const, label: t.containerForm.typeImage },
+    { value: "compose" as const, label: t.containerForm.typeCompose },
+    ...(dir ? [{ value: "dir" as const, label: t.containerForm.typeDir }] : []),
+  ];
   const switcher = (
     <div className="flex items-center justify-between gap-2 max-md:flex-col max-md:items-stretch">
-      <Segmented
-        value={mode}
-        onChange={setMode}
-        items={[
-          { value: "image", label: t.containerForm.typeImage },
-          { value: "compose", label: t.containerForm.typeCompose },
-          ...(dir ? [{ value: "dir" as const, label: t.containerForm.typeDir }] : []),
-        ]}
-      />
+      <Segmented value={mode} onChange={setMode} items={modeItems} />
       {mode === "image" && (
         <DockerRunImport
           onFill={(r) => {
@@ -548,5 +545,5 @@ export function useContainerForm(
         {imageForm.fields}
       </>
     );
-  return { switcher, body, build, validate, mode, image: () => (mode === "image" ? imageForm.build().image ?? "" : "") };
+  return { switcher, body, build, validate, mode, modeItems, image: () => (mode === "image" ? imageForm.build().image ?? "" : "") };
 }

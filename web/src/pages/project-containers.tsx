@@ -52,7 +52,7 @@ import {
   SettingRows,
   Roll,
   Segmented,
-  Slide,
+  SwitchContent,
   Select,
   Skeleton,
   Spinner,
@@ -782,8 +782,7 @@ function ContainerDetail({
         value={view}
         onChange={onView}
         items={containerTabs.filter((v) => tabAllowed[v]).map((v) => ({ value: v, label: t.projectContainers.tabs[v] }))}
-      />
-      <Slide id={view} index={containerTabs.indexOf(view)}>
+      >
         {view !== "storage" && view !== "ha" && hasOutput && <div className="mb-6">{output}</div>}
         {view === "overview" && <Overview project={project} container={container} services={services} />}
         {view === "config" && (
@@ -833,7 +832,7 @@ function ContainerDetail({
         {view === "storage" && <ContainerStorage project={project} container={container} />}
         {view === "ha" && <ContainerHA project={project} container={container} />}
         {view === "alerts" && <ContainerAlerts key={`alerts-${container.revision}`} project={project} container={container} />}
-      </Slide>
+      </Tabs>
     </>
   );
 }
@@ -1349,6 +1348,11 @@ function ContainerConfig({ project, container, services, onDeploy, deploying }: 
   const dirty = useUnsaved(buildConfig());
   const [preview, setPreview] = useState(false);
   const showCompose = !isForm || preview;
+  const configView = showCompose ? "compose" : "form";
+  const configViews = [
+    { value: "form" as const, label: t.projectContainers.config.modeForm },
+    { value: "compose" as const, label: t.projectContainers.config.modeCompose },
+  ];
   const [envMode, setEnvMode] = useState<EnvMode>("rows");
 
   const save = () =>
@@ -1412,20 +1416,13 @@ function ContainerConfig({ project, container, services, onDeploy, deploying }: 
         actions={
           // 容器创建后不能在单个容器和容器组之间切换：容器组只有 Compose，不显示切换。
           isForm && (
-            <Segmented
-              value={showCompose ? "compose" : "form"}
-              onChange={(v) => setPreview(v === "compose")}
-              items={[
-                { value: "form", label: c.modeForm },
-                { value: "compose", label: c.modeCompose },
-              ]}
-            />
+            <Segmented value={configView} onChange={(v) => setPreview(v === "compose")} items={configViews} />
           )
         }
       >
         {isForm ? (
           // 单个容器的 Compose 是表单生成的只读预览。
-          <Slide id={showCompose ? "compose" : "form"} index={showCompose ? 1 : 0} inner="grid gap-4">
+          <SwitchContent value={configView} items={configViews} inner="grid gap-4">
             {showCompose ? (
               <Field label={t.containerForm.compose} help={c.composePreviewHelp}>
                 <pre className="m-0 overflow-auto rounded-lg bg-muted p-3 font-mono text-[13px] leading-5">{formToCompose(container.name, imageForm.build())}</pre>
@@ -1436,7 +1433,7 @@ function ContainerConfig({ project, container, services, onDeploy, deploying }: 
                 {imageForm.parts.command}
               </>
             )}
-          </Slide>
+          </SwitchContent>
         ) : (
           <>
             <Field label={t.containerForm.compose} htmlFor="edit-compose" help={c.composeHelp}>
@@ -1733,11 +1730,10 @@ function AddContainer({ project }: { project: Project }) {
     }
   };
 
-  // 类型切换在外面，下面三种内容（镜像表单、compose、现有目录）放进同一个 Slide，切换时横移。
   return (
     <FormBody>
       {form.switcher}
-      <Slide id={form.mode} index={["image", "compose", "dir"].indexOf(form.mode)} inner="grid gap-4">
+      <SwitchContent value={form.mode} items={form.modeItems} inner="grid gap-4">
         {form.mode === "dir" ? (
           <ImportDir project={project} />
         ) : (
@@ -1766,7 +1762,7 @@ function AddContainer({ project }: { project: Project }) {
             </FormActions>
           </form>
         )}
-      </Slide>
+      </SwitchContent>
     </FormBody>
   );
 }

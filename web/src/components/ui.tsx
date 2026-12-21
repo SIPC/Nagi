@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Fragment } from "react";
 import { Label } from "@/components/ui/label";
 import { Select as SelectRoot, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs as TabsRoot, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs as TabsRoot, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -1163,16 +1163,30 @@ export function SlideKeep({ active, index, current, className, children }: { act
   );
 }
 
+// 控件和内容分开放（例如 Section 的 actions）时，两处传同一组 items，不用另外计算方向。
+export function SwitchContent<T extends string>({ value, items, inner, children }: {
+  value: T;
+  items: readonly { value: T }[];
+  inner?: string;
+  children: React.ReactNode;
+}) {
+  return <Slide id={value} index={items.findIndex((item) => item.value === value)} inner={inner}>{children}</Slide>;
+}
+
 export function Tabs<T extends string>({
   value,
   onChange,
   items,
   className,
+  hideList,
+  children,
 }: {
   value: T;
   onChange: (v: T) => void;
   items: { value: T; label: React.ReactNode; count?: number }[];
   className?: string;
+  hideList?: boolean;
+  children?: React.ReactNode;
 }) {
   // 放不下时横向滑动，选中项滚到可见（手机上容器有 8 个标签）。
   const listRef = useRef<HTMLDivElement>(null);
@@ -1192,7 +1206,7 @@ export function Tabs<T extends string>({
   const box = useTabIndicator(value, listRef);
   return (
     <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} activationMode="manual">
-      <TabsList ref={listRef} className={cn("relative flex gap-6 overflow-x-auto border-b [scrollbar-width:none] max-md:-mx-4 max-md:px-4", className)}>
+      <TabsList ref={listRef} className={cn("relative flex gap-6 overflow-x-auto border-b [scrollbar-width:none] max-md:-mx-4 max-md:px-4", className, hideList && "hidden")}>
         {items.map((it) => (
           <TabsTrigger
             key={it.value}
@@ -1205,12 +1219,15 @@ export function Tabs<T extends string>({
         ))}
         {box && <span aria-hidden className={cn("pointer-events-none absolute bottom-0 h-0.5 bg-foreground", box.motion)} style={{ left: box.left, right: box.right }} />}
       </TabsList>
+      {hideList ? children : children != null && (
+        <SwitchContent value={value} items={items}><TabsContent value={value}>{children}</TabsContent></SwitchContent>
+      )}
     </TabsRoot>
   );
 }
 
 // SegmentedControl：两三个选项之间切换（例如"容器 / 容器组"）。
-export function Segmented<T extends string>({ value, onChange, items, label, disabled }: { value: T; onChange: (v: T) => void; items: { value: T; label: React.ReactNode }[]; label?: string; disabled?: boolean }) {
+export function Segmented<T extends string>({ value, onChange, items, label, disabled, children }: { value: T; onChange: (v: T) => void; items: { value: T; label: React.ReactNode }[]; label?: string; disabled?: boolean; children?: React.ReactNode }) {
   const listRef = useRef<HTMLDivElement>(null);
   const box = useTabIndicator(value, listRef);
   return (
@@ -1228,6 +1245,7 @@ export function Segmented<T extends string>({ value, onChange, items, label, dis
           </TabsTrigger>
         ))}
       </TabsList>
+      {children != null && <SwitchContent value={value} items={items}><TabsContent value={value}>{children}</TabsContent></SwitchContent>}
     </TabsRoot>
   );
 }
@@ -1382,5 +1400,4 @@ export function Menu({ items: all, label = t.common.actions.more, rowStyle, ghos
     </DropdownMenu>
   );
 }
-
 
