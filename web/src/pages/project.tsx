@@ -6,10 +6,10 @@ import { ArrowUpCircle, ChevronDown, ChevronLeft, Plus } from "lucide-react";
 import { errorMessage, orOther, knownNodes, nodeClient, projectClient, toDate } from "@/lib/api";
 import { cn, timeAgo } from "@/lib/utils";
 import { t } from "@/i18n";
-import { Breadcrumb, PageHeader } from "@/pages/layout";
+import { Breadcrumb, DetailSplit, PageHeader } from "@/pages/layout";
 import { offlineNodeNames, ProjectState, stateOf } from "@/components/status";
 import { containerUsage, projectMetricNodes, serviceUsage, UsageRings, useProjectMetrics } from "@/components/metrics";
-import { ActiveBox, Badge, Button, ButtonLink, Collapse, dotColor, HelpTip, Loading, QueryError, Roll, Slide, Tabs, useActiveBox } from "@/components/ui";
+import { ActiveBox, Badge, Button, ButtonLink, Collapse, dotColor, HelpTip, Loading, QueryError, Roll, Tabs, useActiveBox } from "@/components/ui";
 import { containerKind, containerLabel, ContainersTab, useProjectActions, type DetailView } from "@/pages/project-containers";
 import type { ServiceView } from "@/pages/project-service";
 import { NetworkTab } from "@/pages/project-network";
@@ -143,16 +143,13 @@ export function ProjectSplit({
   const containers = useQuery({ queryKey: ["project", projectId], queryFn: () => projectClient.getProject({ projectId }) }).data?.project?.containers ?? [];
   const position = adding ? 1 : container ? 2 + containers.findIndex((m) => m.name === container) : tab === "containers" ? 0 : tab === "network" ? 2 + containers.length : 3 + containers.length;
   return (
-    <>
-      <aside className="hidden motion-safe:animate-fade-in xl:sticky xl:top-0 xl:block xl:h-screen xl:w-70 xl:shrink-0 xl:overflow-y-auto xl:border-r xl:px-3 xl:pt-8 xl:pb-4">
-        <ProjectColumn projectId={projectId} tab={tab} container={container} service={service} view={view} serviceTab={serviceTab} adding={adding} />
-      </aside>
-      <div className="min-w-0 flex-1 xl:px-8 xl:pt-8 xl:pb-16">
-        <Slide id={adding ? "add" : container ? "c/" + container + (service ? "/s/" + service : "") : tab} index={position} variant="project" className="xl:mx-auto xl:max-w-[1120px]">
-          {children}
-        </Slide>
-      </div>
-    </>
+    <DetailSplit
+      column={<ProjectColumn projectId={projectId} tab={tab} container={container} service={service} view={view} serviceTab={serviceTab} adding={adding} />}
+      id={adding ? "add" : container ? "c/" + container + (service ? "/s/" + service : "") : tab}
+      index={position}
+    >
+      {children}
+    </DetailSplit>
   );
 }
 

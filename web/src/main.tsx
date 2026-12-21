@@ -313,7 +313,6 @@ const nodeRoute = createRoute({
     const navigate = nodeRoute.useNavigate();
     return (
       <NodePage
-        key={nodeId}
         nodeId={nodeId}
         tab={tab ?? "metrics"}
         path={path}

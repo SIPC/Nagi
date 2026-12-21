@@ -17,6 +17,7 @@ import { settingsTabsFor } from "@/pages/settings";
 import type { Node } from "@/gen/nagi/v1/api_pb";
 import { useRole } from "@/components/role";
 import { MobileProjectNav } from "@/pages/project";
+import { NodeNav } from "@/pages/nodes";
 import { nodeWritePerms, projectWritePerms, type Can, type Permission } from "@/components/role";
 import { isHostAddress } from "@/lib/offline";
 import { PanelDown } from "@/components/panel-down";
@@ -124,7 +125,7 @@ export function MobileBar({ back, left, title, right }: { back?: () => void; lef
 // 手机标题栏里的文字按钮：取消、保存。
 export const mobileBarText = "px-2 text-base";
 
-// MobileNav：☰ 打开的全屏导航。全局时是四个入口和用户菜单；项目里是这个项目的导航。
+// MobileNav：☰ 打开的全屏导航。详情页显示当前区域的导航，其他页面显示全局入口和用户菜单。
 function MobileNav({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(v) => !v && onClose()}>
@@ -145,6 +146,22 @@ function MobileNav({ open, onClose, title, children }: { open: boolean; onClose:
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+// 项目和节点详情共用的分栏。窄屏隐藏中栏，内容用同一套过渡。
+export function DetailSplit({ column, id, index, children }: { column: React.ReactNode; id: string; index: number; children: React.ReactNode }) {
+  return (
+    <>
+      <aside className="hidden motion-safe:animate-fade-in xl:sticky xl:top-0 xl:block xl:h-screen xl:w-70 xl:shrink-0 xl:overflow-y-auto xl:border-r xl:px-3 xl:pt-8 xl:pb-4">
+        {column}
+      </aside>
+      <div className="min-w-0 flex-1 xl:px-8 xl:pt-8 xl:pb-16">
+        <Slide id={id} index={index} variant="project" className="xl:mx-auto xl:max-w-[1120px]">
+          {children}
+        </Slide>
+      </div>
+    </>
   );
 }
 
@@ -189,8 +206,10 @@ export function AppLayout() {
   const readOnly =
     (standby?.isStandby ?? false) ||
     (!pathname.startsWith("/settings") && !pathname.startsWith("/logs") && (pathname.startsWith("/nodes") ? !nodeWrites : !projectWrites));
-  // 项目页（含容器页）宽屏取消内容区的宽度限制，由 ProjectSplit 分成项目栏和右边的内容。
-  const split = !!useMatch({ from: "/app/projects/$projectId", shouldThrow: false });
+  const projectDetail = useMatch({ from: "/app/projects/$projectId", shouldThrow: false });
+  const nodeDetail = useMatch({ from: "/app/nodes/$nodeId", shouldThrow: false });
+  // 只在详情页取消宽度限制，给中栏和详情让出空间。
+  const split = !!(projectDetail || nodeDetail);
   const navBox = useActiveBox();
 
   // 面板所在机器挂了时提示转到备用面板（见 docs/standby.md#面板不可用时）：记下备用面板的地址，注册离线页。
@@ -251,7 +270,7 @@ export function AppLayout() {
         <div className="mt-auto">{userMenu(false)}</div>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="group/bar material sticky top-0 z-20 h-14 border-b px-2 [--material-base:var(--background)] md:hidden">
+        <header className={cn("group/bar material sticky top-0 z-20 h-14 border-b px-2 [--material-base:var(--background)]", nodeDetail ? "xl:hidden" : "md:hidden")}>
           <div className="flex h-full items-center gap-2 group-has-data-mobile-bar/bar:hidden">
             <Button readOnlyOk variant="ghost" size="icon" aria-label={t.app.nav.open} aria-expanded={navOpen} onClick={() => setNavOpen(true)}>
               <MenuIcon />
@@ -261,10 +280,12 @@ export function AppLayout() {
           </div>
           <div ref={setBarSlot} className="contents" />
         </header>
-        {mobile && (
+        {(mobile || nodeDetail) && (
           <MobileNav open={navOpen} onClose={() => setNavOpen(false)} title={page.barTitle}>
             {page.inProject ? (
               <MobileProjectNav projectId={page.projectId} />
+            ) : nodeDetail ? (
+              <NodeNav nodes={nodes} nodeId={nodeDetail.params.nodeId} tab={nodeDetail.search.tab} narrow />
             ) : (
               <>
                 <nav className="grid gap-1">{nav(mobileNavLink)}</nav>
@@ -313,8 +334,8 @@ export function AppLayout() {
         >
           <ReadOnlyContext.Provider value={readOnly}>
             <ReadOnlyReasonContext.Provider value={standby?.isStandby ? "standby" : "role"}>
-              <MobileBarSlot.Provider value={barSlot}>
-                {/* 项目页由 ProjectSplit 分栏，这一层不占位，内容的动画也由它管。 */}
+              <MobileBarSlot.Provider value={mobile ? barSlot : null}>
+                {/* 分栏详情由 DetailSplit 负责内容过渡。 */}
                 <Slide id={split ? "split" : pathname} index={navItems.findIndex((it) => pathname.startsWith(it.to))} variant="page" className={split ? "contents" : undefined}>
                   <Outlet />
                 </Slide>

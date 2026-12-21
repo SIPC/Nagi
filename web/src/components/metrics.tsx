@@ -320,17 +320,22 @@ export function fmtBytesShort(v: number) {
 const fmtPct = (v: number) => `${Number(v.toFixed(1))}%`;
 
 
-// UsageRing：16px 的占用圆环。超过 75% 变黄、90% 变红。
-function UsageRing({ ratio }: { ratio: number }) {
+// UsageRing：16px 的占用圆环和数值。75% 起变黄、90% 起变红。
+function UsageRing({ ratio, value, title }: { ratio: number; value: string; title: string }) {
   const r = Math.min(Math.max(ratio, 0), 1);
   const color = r >= 0.9 ? "stroke-destructive" : r >= 0.75 ? "stroke-warning" : "stroke-primary";
   return (
-    <svg viewBox="0 0 100 100" className="size-4 shrink-0 -rotate-90" aria-hidden>
-      <circle cx="50" cy="50" r="42.5" fill="none" strokeWidth="15" className="stroke-primary/12" />
-      <circle cx="50" cy="50" r="42.5" fill="none" strokeWidth="15" strokeLinecap="round" pathLength={100} strokeDasharray={`${Math.max(r * 100, 3)} 100`} className={color} />
-    </svg>
+    <span className="inline-flex items-center gap-1" title={title}>
+      <svg viewBox="0 0 100 100" className="size-4 shrink-0 -rotate-90" aria-hidden>
+        <circle cx="50" cy="50" r="42.5" fill="none" strokeWidth="15" className="stroke-primary/12" />
+        <circle cx="50" cy="50" r="42.5" fill="none" strokeWidth="15" strokeLinecap="round" pathLength={100} strokeDasharray={`${Math.max(r * 100, 3)} 100`} className={color} />
+      </svg>
+      <Roll value={value} n={ratio} />
+    </span>
   );
 }
+
+const usageRingsClass = "flex items-center gap-3 text-xs text-muted-foreground";
 
 // UsageRings：项目栏里一个容器的 CPU 和内存：小圆环加数值，一行放下。超过 75% 变黄、90% 变红。
 export function UsageRings({ usage, memFallback, className }: { usage?: Usage; memFallback: number; className?: string }) {
@@ -338,17 +343,11 @@ export function UsageRings({ usage, memFallback, className }: { usage?: Usage; m
   const memMax = usage?.memLimit ?? memFallback;
   const cpu = usage ? usage.cpu / cpuMax : 0;
   const mem = usage && memMax > 0 ? usage.mem / memMax : 0;
-  const ring = (ratio: number, value: string, title: string) => (
-    <span className="inline-flex items-center gap-1" title={title}>
-      <UsageRing ratio={ratio} />
-      <Roll value={value} n={ratio} />
-    </span>
-  );
   return (
-    <span className={cn("flex items-center gap-3 text-xs text-muted-foreground", className)}>
+    <span className={cn(usageRingsClass, className)}>
       {/* 占用圆环旁用短格式（ui.md：6.2MB、0.3%），对得齐。 */}
-      {ring(cpu, usage ? fmtCpuShort(usage.cpu) : "—", usage ? `CPU ${fmtPct(usage.cpu)} / ${fmtPct(cpuMax)}` : "CPU —")}
-      {ring(mem, usage ? fmtBytesShort(usage.mem) : "—", m.memTitle(!usage ? "—" : usage.memLimit ? `${fmtBytes(usage.mem)} / ${fmtBytes(usage.memLimit)}` : fmtBytes(usage.mem)))}
+      <UsageRing ratio={cpu} value={usage ? fmtCpuShort(usage.cpu) : "—"} title={usage ? `CPU ${fmtPct(usage.cpu)} / ${fmtPct(cpuMax)}` : "CPU —"} />
+      <UsageRing ratio={mem} value={usage ? fmtBytesShort(usage.mem) : "—"} title={m.memTitle(!usage ? "—" : usage.memLimit ? `${fmtBytes(usage.mem)} / ${fmtBytes(usage.memLimit)}` : fmtBytes(usage.mem))} />
     </span>
   );
 }
@@ -383,6 +382,17 @@ ${m.cpuCores(cpus)}` }
     sized(m.memory, usage?.memory, memTotal),
     sized(m.disk, !usage ? undefined : diskSum > 0 ? (100 * diskUsed) / diskSum : usage.disk, diskTotal, diskSum > 0 ? diskUsed : undefined),
   ];
+}
+
+export function NodeUsageRings({ usage, info, className }: { usage?: NodeUsage; info?: NodeInfo; className?: string }) {
+  const [cpu, memory] = nodeUsage(usage, info);
+  const total = Number(info?.memoryBytes ?? 0);
+  return (
+    <span className={cn(usageRingsClass, className)}>
+      <UsageRing ratio={(cpu.percent ?? 0) / 100} value={cpu.value} title={cpu.title} />
+      <UsageRing ratio={(memory.percent ?? 0) / 100} value={usage && total > 0 ? fmtBytesShort((usage.memory / 100) * total) : memory.value} title={memory.title} />
+    </span>
+  );
 }
 
 // UsageCell：节点列表里的一项占用。上面是已用（深色）和上限（灰色），下面一根高 3 的占用条，整块在行里上下居中。

@@ -2,14 +2,14 @@ import { Children, useContext, useEffect, useState } from "react";
 import type * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { ChevronLeft, Plus } from "lucide-react";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { errorMessage, nodeClient, projectClient, settingsClient, toDate } from "@/lib/api";
 import { cn, timeAgo } from "@/lib/utils";
 import { t } from "@/i18n";
-import { Breadcrumb, PageHeader } from "@/pages/layout";
-import { DiskIOValue, RangePicker, UsageCell, fmtBytes, fmtCpuShort, fmtIops, fmtRate, metricRanges, nodeUsage, useRangeSearch } from "@/components/metrics";
+import { Breadcrumb, DetailSplit, PageHeader } from "@/pages/layout";
+import { DiskIOValue, NodeUsageRings, RangePicker, UsageCell, fmtBytes, fmtCpuShort, fmtIops, fmtRate, metricRanges, nodeUsage, useRangeSearch } from "@/components/metrics";
 import { diskIOCell, lacksDiskIO } from "@/lib/disk-io";
 import { TimeChart } from "@/components/chart";
 import { HandOver, NodePanels } from "@/pages/panels";
@@ -20,6 +20,7 @@ import { EditNodeGroup, EditNodeTags, ManageLabels, nodeGroupsOf, TagChip, TagFi
 import { GroupSection, ReorderBoard, ReorderList, useCollapsed, useNodeOrder, useReorderItem, type ProjectSort } from "@/pages/project-order";
 import type { Section as Lane } from "@/lib/reorder";
 import {
+  ActiveBox,
   Alert,
   Badge,
   Button,
@@ -55,6 +56,7 @@ import {
   Textarea,
   ReadOnlyContext,
   CodeBlock,
+  useActiveBox,
 } from "@/components/ui";
 import type { Mirrors } from "@/gen/nagi/v1/agent_pb";
 import { AlertRulesLink } from "@/pages/alert-rules";
@@ -762,9 +764,67 @@ function NodeRow({ n, columns, net, canUpgrade, upgrade, onApproved }: { n: Node
   );
 }
 
-// NodePage：节点详情页。
-export function NodePage({ nodeId, tab, path, onTab, onFilePath, onOpenTerminal }: { nodeId: string; tab: NodeTab; path?: string; onTab: (t: NodeTab) => void; onFilePath: (p: string) => void; onOpenTerminal: (p: string) => void }) {
+// 宽屏中栏和窄屏全屏导航共用入口。跨节点只保留标签，不带目录、监控范围或筛选。
+export function NodeNav({ nodes, nodeId, tab, narrow = false }: { nodes: ReturnType<typeof useNodeList>; nodeId: string; tab?: NodeTab; narrow?: boolean }) {
+  const { ref, box } = useActiveBox();
+  const item = cn("relative flex items-center gap-2 rounded-md px-2 text-sm transition-colors focus-ring", narrow ? "min-h-11" : "h-8");
+  return (
+    <nav ref={narrow ? undefined : ref} className="relative grid gap-1" aria-label={t.nodes.title}>
+      {!narrow && <ActiveBox box={box} />}
+      <Link to="/nodes" className={cn(item, "hover:bg-accent/50")}>
+        <ChevronLeft className="size-4 shrink-0" />
+        {t.nodes.viewAll}
+      </Link>
+      {nodes.isPending ? <RowsSkeleton count={3} /> : nodes.error ? (
+        <QueryError error={errorMessage(nodes.error)} onRetry={() => nodes.refetch()} />
+      ) : nodes.data.nodes.map((n) => {
+        const active = n.id === nodeId;
+        const tone = n.pending ? "warning" : n.online ? "success" : "neutral";
+        const status = n.pending ? t.common.status.pendingApproval : n.online ? t.common.status.online : t.common.status.offline;
+        return (
+          <Link
+            key={n.id}
+            to="/nodes/$nodeId"
+            params={{ nodeId: n.id }}
+            search={active ? true : { tab: tab === "metrics" ? undefined : tab }}
+            data-active={active || undefined}
+            className={cn(
+              narrow ? item : "relative grid gap-1 rounded-md p-2 text-sm transition-colors focus-ring",
+              active ? narrow && "bg-accent" : "hover:bg-accent/50",
+            )}
+            title={n.name}
+          >
+            <span className="flex min-w-0 items-center gap-2 leading-5">
+              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotColor[tone])} />
+              <span className="truncate">{n.name}</span>
+              <span className={cn(narrow || (n.online && !n.pending) ? "sr-only" : "shrink-0 text-[13px] text-muted-foreground")}>{status}</span>
+            </span>
+            {!narrow && n.online && !n.pending && <NodeUsageRings usage={n.usage} info={n.info} className="pl-3.5" />}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+type NodePageProps = { nodeId: string; tab: NodeTab; path?: string; onTab: (t: NodeTab) => void; onFilePath: (p: string) => void; onOpenTerminal: (p: string) => void };
+
+export function NodePage(props: NodePageProps) {
   const nodes = useNodeList();
+  const { nodeId, tab } = props;
+  return (
+    <DetailSplit
+      column={<NodeNav nodes={nodes} nodeId={nodeId} tab={tab} />}
+      id={nodeId}
+      index={nodes.data?.nodes.findIndex((n) => n.id === nodeId) ?? -1}
+    >
+      {/* 换节点时销毁旧详情，终端和操作表单不能跟到新节点。 */}
+      <NodeBody key={nodeId} {...props} nodes={nodes} />
+    </DetailSplit>
+  );
+}
+
+function NodeBody({ nodeId, tab, path, onTab, onFilePath, onOpenTerminal, nodes }: NodePageProps & { nodes: ReturnType<typeof useNodeList> }) {
   const readOnlyPanel = useContext(ReadOnlyContext);
   // 终端打开过以后留在页面上，切到别的标签再回来，shell 还在。
   const [shellOpened, setShellOpened] = useState(false);
@@ -774,7 +834,7 @@ export function NodePage({ nodeId, tab, path, onTab, onFilePath, onOpenTerminal 
   const { isAdmin: canSeeUpgrades, can } = useRole();
   const status = useUpdateStatus(canSeeUpgrades);
   const panelVersion = usePanelVersion();
-  const navigate = useNavigate();
+  const router = useRouter();
   const [renaming, setRenaming] = useState(false);
   const [editingTags, setEditingTags] = useState(false);
   const [editingGroup, setEditingGroup] = useState(false);
@@ -828,7 +888,9 @@ export function NodePage({ nodeId, tab, path, onTab, onFilePath, onOpenTerminal 
     if (!(await confirmAction(t.nodes.removeConfirm(n.name), { action: t.nodes.removeNode, danger: true }))) return;
     try {
       await nodeClient.removeNode({ nodeId: n.id });
-      navigate({ to: "/nodes" });
+      void nodes.refetch();
+      const current = router.matchRoute({ to: "/nodes/$nodeId", params: { nodeId: n.id } });
+      if (current) void router.navigate({ to: "/nodes" });
     } catch (err) {
       await notify(errorMessage(err));
     }
