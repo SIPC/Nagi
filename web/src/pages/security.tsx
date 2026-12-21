@@ -356,20 +356,22 @@ function AppSection() {
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const create = useMutation({ mutationFn: createPairing, onSuccess: setPairing });
   return (
-    <Section
-      title={a.label}
-      help={a.help}
-      description={a.description}
-      actions={
-        <Button variant="outline" onClick={() => create.mutate()} disabled={create.isPending}>
-          {create.isPending ? <Spinner /> : <Plus />}
-          {a.add}
-        </Button>
-      }
-    >
-      {create.error && <Alert>{errorMessage(create.error)}</Alert>}
+    <>
+      <Section
+        title={a.label}
+        help={a.help}
+        description={a.description}
+        actions={
+          <Button variant="outline" onClick={() => create.mutate()} disabled={create.isPending}>
+            {create.isPending ? <Spinner /> : <Plus />}
+            {a.add}
+          </Button>
+        }
+      >
+        {create.error && <Alert>{errorMessage(create.error)}</Alert>}
+      </Section>
       {pairing && <AddPhoneDialog initial={pairing} onClose={() => setPairing(null)} />}
-    </Section>
+    </>
   );
 }
 

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useContext } from "react";
 import { authClient, errorMessage, nodeClient } from "@/lib/api";
 import { t } from "@/i18n";
-import { Button, ReadOnlyReasonContext } from "@/components/ui";
+import { Button, ReadOnlyReasonContext, Roll } from "@/components/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { lacksLogService } from "@/pages/update";
 import type { Node } from "@/gen/nagi/v1/api_pb";
@@ -86,6 +86,8 @@ export function NetworkValue({ net, stacked }: { net?: NodeNetwork; stacked?: bo
   const tx = net?.tx === undefined ? "—" : fmtRate(net.tx);
   const rx = net?.rx === undefined ? "—" : fmtRate(net.rx);
   return <span className={stacked ? "grid min-w-0 leading-5 tabular-nums" : "whitespace-nowrap tabular-nums"} title={`${t.nodes.columns.upload} ${tx} · ${t.nodes.columns.download} ${rx}`}>
-    <span className="truncate">↑ {tx}</span>{!stacked && " "}<span className="truncate text-muted-foreground">↓ {rx}</span>
+    <span className="truncate">{net?.tx === undefined ? "↑ —" : <Roll value={`↑ ${tx}`} n={net.tx} />}</span>
+    {!stacked && " "}
+    <span className="truncate text-muted-foreground">{net?.rx === undefined ? "↓ —" : <Roll value={`↓ ${rx}`} n={net.rx} />}</span>
   </span>;
 }
