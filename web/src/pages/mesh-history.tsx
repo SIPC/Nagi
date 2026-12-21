@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { QueryError } from "@/components/ui";
+import { fmtTime, TimeChart, type ChartSeries } from "@/components/chart";
 import { fmtBytes, fmtMs, fmtRate } from "@/components/metrics";
 import { errorMessage, logClient, toDate } from "@/lib/api";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 import { t } from "@/i18n";
-import { pathLabel } from "@/pages/mesh";
+import { fmtLoss, pathLabel } from "@/pages/mesh";
 import type { Node } from "@/gen/nagi/v1/api_pb";
 import type { LogEntry } from "@/gen/nagi/v1/logs_pb";
 
@@ -28,9 +29,20 @@ function readEvent(e: LogEntry, kind: Kind, peer: string, target: string) {
   if (!data || typeof data !== "object") return;
   const path = str(data.path);
   let parts: string[];
+  let label = "";
+  let relay = false;
+  let sent = false;
+  let change = false;
+  let window: [number, number] | undefined;
   if (kind === "snapshot") {
     if (e.kind !== "mesh.peer" || e.object !== peer || !path) return;
-    parts = [pathLabel[path] ?? path, str(data.via), data.quic === true ? k.observedQuic : ""];
+    const tx = num(data.tx_loss_ppm), rx = num(data.rx_loss_ppm);
+    parts = [pathLabel[path] ?? path, str(data.via), data.quic === true ? k.observedQuic : "", k.snapshotLoss(
+      data.tx_loss_known === true && tx !== undefined ? fmtLoss(tx) : k.lossUnknown,
+      data.rx_loss_known === true && rx !== undefined ? fmtLoss(rx) : k.lossUnknown,
+    )];
+    label = parts[0];
+    relay = path !== "direct" && path !== "none";
   } else if (kind === "decision" || kind === "candidate" || kind === "traffic") {
     if (e.kind !== "program" || data.mesh_peer !== peer) return;
     const event = str(data.route_event);
@@ -40,6 +52,8 @@ function readEvent(e: LogEntry, kind: Kind, peer: string, target: string) {
       parts = [(k.routeEvent as Record<string, string>)[event] ?? event, str(data.reason),
         typeof data.previous_via === "string" ? `${via(data.previous_via)} → ${via(data.current_via)}` : "",
         data.sufficient === true ? k.suggested(via(data.suggested_via)) : ""];
+      change = typeof data.previous_via === "string" && str(data.previous_via) !== str(data.current_via);
+      label = parts[0];
     } else if (kind === "candidate") {
       if (!event || !Array.isArray(data.probes) || !data.probes.length) return;
       parts = data.probes.map((p: Record<string, unknown>) => {
@@ -50,8 +64,16 @@ function readEvent(e: LogEntry, kind: Kind, peer: string, target: string) {
       });
     } else {
       if (!Array.isArray(data.route_tx) || !data.route_tx.length) return;
-      parts = data.route_tx.map((p: Record<string, unknown>) => [
-        (k.txPath as Record<string, string>)[str(p.path)] ?? str(p.path), p.mixed_via ? k.mixedVia : str(p.via).slice(0, 12), fmtBytes(Number(p.bytes)),
+      const paths: Record<string, unknown>[] = data.route_tx;
+      const title = (p: Record<string, unknown>) => (k.txPath as Record<string, string>)[str(p.path)] ?? str(p.path);
+      const ok = paths.filter((p) => (num(p.bytes) ?? 0) > 0);
+      sent = ok.length > 0;
+      label = ok.map(title).join(" + ") || k.failedSend;
+      relay = ok.some((p) => p.path !== "direct" && p.path !== "quic");
+      const start = Date.parse(str(data.traffic_from)) / 1000, end = Date.parse(str(data.traffic_to)) / 1000;
+      if (Number.isFinite(start) && end > start) window = [start, end];
+      parts = paths.map((p) => [
+        title(p), p.mixed_via ? k.mixedVia : str(p.via).slice(0, 12), fmtBytes(Number(p.bytes)),
         Number(p.errors) > 0 ? k.sendErrors(Number(p.errors)) : "",
       ].filter(Boolean).join(" · "));
     }
@@ -74,11 +96,10 @@ function readEvent(e: LogEntry, kind: Kind, peer: string, target: string) {
       transport === "quic" ? "QUIC" : transport === "wireguard" ? "WireGuard" : "", dial !== undefined ? fmtMs(dial) : "",
       str(data.connection_id), k.pendingPathEvidence];
   }
-  return { time, id: `${kind}:${e.seq}`, text: parts.filter(Boolean).join(" · ") };
+  return { time, id: `${kind}:${e.seq}`, kind, label, relay, sent, change, window, text: parts.filter(Boolean).join(" · ") };
 }
 
-export function MeshHistory({ node, other, peer, from, to }: { node: HistoryEndpoint; other: HistoryEndpoint; peer: string; from: number; to: number }) {
-  const [picked, setPicked] = useState<string>();
+function useHistory(node: HistoryEndpoint, other: HistoryEndpoint, peer: string, from: number, to: number) {
   const recentCopy = !node.online;
   const available = (kind: typeof buckets[number]) => kind === "transfer" ? !node.panel && !other.panel
     : !!peer && (!node.panel || kind === "runtime") && (kind !== "receive" || !other.panel);
@@ -98,51 +119,102 @@ export function MeshHistory({ node, other, peer, from, to }: { node: HistoryEndp
     } }, { signal }),
   })) });
 
+  const events = lanes.flatMap((kind) => {
+    const bucket = kind === "decision" || kind === "candidate" || kind === "traffic" ? "runtime" : kind;
+    return (queries[buckets.indexOf(bucket)].data?.entries ?? []).flatMap((entry) => readEvent(entry, kind, peer, other.id) ?? []);
+  }).sort((a, b) => b.time.getTime() - a.time.getTime());
+  return { events, source: node.panel ? k.panelLocal : recentCopy ? k.recentCopy : k.original,
+    pending: queries.some((q) => q.fetchStatus === "fetching" && q.isPending),
+    errors: queries.flatMap((q, i) => q.error ? [{ bucket: buckets[i], error: q.error, retry: q.refetch }] : []),
+    partial: queries.some(({ data }) => data && (data.more || data.pruned.length || data.sourcePruned.length || data.writeErrors > 0n)) };
+}
+
+export function MeshHistory({ a, b, peers, from, to, step, series, quiet, coverage }: {
+  a: HistoryEndpoint; b: HistoryEndpoint; peers: string[]; from: number; to: number; step: number;
+  series: ChartSeries[]; quiet: boolean; coverage: ReactNode;
+}) {
+  const [picked, setPicked] = useState<number>();
+  const first = useHistory(a, b, peers[0], from, to);
+  const second = useHistory(b, a, peers[1], from, to);
+  const directions = [k.direction(a.name, b.name), k.direction(b.name, a.name)];
+  const history = [first, second];
+  const span = to - from;
+  const size = Math.max(60, step);
+  const last = Math.ceil(span / size) - 1;
+  const index = (time: number) => Math.min(last, Math.max(0, Math.floor((time - from) / size)));
+  const pct = (time: number) => `${Math.min(100, Math.max(0, (time - from) / span * 100))}%`;
+  const marker = (time: number) => `clamp(5px, ${pct(time)}, calc(100% - 5px))`;
+  const at = (event: ReturnType<typeof useHistory>["events"][number]) => event.time.getTime() / 1000;
+  const newest = Math.max(from, ...history.flatMap(({ events }) => events.map((e) => e.window ? Math.min(to, e.window[1]) - 0.001 : at(e))));
+  const selected = picked === undefined ? (newest > from ? index(newest) : last) : index(picked);
+  const start = from + selected * size, end = Math.min(to, start + size), cursor = (start + end) / 2;
+  const select = (time: number) => setPicked(from + index(time) * size);
+  const selectedTime = `${fmtTime(start, span > 86400)} – ${fmtTime(end, span > 86400)}`;
+  const contains = (time: number) => time >= start && (time < end || end === to && time === to);
+  const inWindow = history.map(({ events }) => events.filter((e) => e.window ? e.window[0] < end && e.window[1] > start : contains(at(e))));
+  const partial = history.some((h) => h.partial);
   return (
-    <div className="grid gap-2 border-t pt-3 text-sm">
-      <div className="flex flex-wrap items-baseline justify-between gap-1">
-        <strong>{k.direction(node.name, other.name)}</strong>
-        <span className="text-xs text-muted-foreground">{node.panel ? k.panelLocal : recentCopy ? k.recentCopy : k.original}</span>
-      </div>
-      {!peer && <p className="text-xs text-muted-foreground">{k.unknownKey}</p>}
-      {lanes.map((kind) => {
-        const bucket = kind === "decision" || kind === "candidate" || kind === "traffic" ? "runtime" : kind;
-        if (!available(bucket)) return null;
-        const q = queries[buckets.indexOf(bucket)];
-        const data = q.data;
-        const events = (data?.entries ?? []).flatMap((e) => readEvent(e, kind, peer, other.id) ?? []).sort((a, b) => a.time.getTime() - b.time.getTime());
-        // Colliding points share a marker; expanding it preserves every retry and decision.
-        const slots = new Map<number, typeof events>();
-        for (const event of events) {
-          const slot = Math.floor((event.time.getTime() / 1000 - from) / (to - from) * 100);
-          const group = slots.get(slot);
-          if (group) group.push(event); else slots.set(slot, [event]);
-        }
-        const detail = [...slots.values()].find((group) => group.at(-1)?.id === picked) ?? events.slice(-1);
-        const partial = data && (data.more || data.pruned.length > 0 || data.sourcePruned.length > 0 || data.writeErrors > 0n);
-        return (
-          <div key={kind} className="grid gap-1">
-            <span className="text-xs font-medium">{k[kind]}</span>
-            {q.error ? <QueryError error={errorMessage(q.error)} onRetry={() => q.refetch()} /> : (
-              <>
-                <div className="relative h-4 rounded bg-muted/40">
-                  {[...slots.values()].map((group) => {
-                    const event = group[group.length - 1];
-                    const label = group.length > 1 ? `${formatDateTime(event.time)} · ${k.grouped(group.length)}` : `${formatDateTime(event.time)} · ${event.text}`;
-                    return <button key={event.id} type="button" aria-label={label} aria-pressed={picked === event.id} title={label}
-                      className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground hover:bg-foreground focus-visible:bg-foreground aria-pressed:bg-foreground"
-                      style={{ left: `${(event.time.getTime() / 1000 - from) / (to - from) * 100}%` }} onClick={() => setPicked(event.id)} />;
-                  })}
-                </div>
-                {!q.isPending && <div className="max-h-36 overflow-auto break-words text-xs text-muted-foreground">
-                  {detail.length ? detail.map((event) => <p key={event.id}>{formatDateTime(event.time)} · {event.text}</p>) : k.noEvents}
-                </div>}
-                {partial && <p className="text-xs text-muted-foreground">{k.historyLimited}</p>}
-              </>
-            )}
+    <div className="grid min-w-0 gap-2">
+      <TimeChart series={series} from={from} to={to} step={step} gap={step * 1.5} format={fmtMs} minMax={5} quiet={quiet} cursor={{ time: cursor, select }} />
+      {history.map(({ events, pending, errors }, i) => {
+        const route = inWindow[i].find((e) => e.kind === "traffic" && e.sent)
+          ?? inWindow[i].find((e) => e.kind === "snapshot") ?? inWindow[i].find((e) => e.kind === "traffic");
+        const rtt = series[i].points.filter(([time]) => contains(time)).at(-1);
+        return <div key={i} className="grid gap-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs">
+            <span className="break-all font-medium">{directions[i]}</span>
+            <span className="text-muted-foreground tabular-nums">{rtt ? `${fmtMs(rtt[1])} · RTT` : `RTT · ${t.metrics.noData}`}</span>
           </div>
-        );
+          <div aria-hidden className="relative flex h-6 cursor-pointer items-center" onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            select(from + (e.clientX - rect.left) / rect.width * span);
+          }}>
+            <div className="relative h-3 w-full overflow-hidden rounded-sm bg-muted/50">
+              {events.filter((e) => e.kind === "snapshot" || e.kind === "traffic" && e.sent).map((e) => (
+                <span key={e.id} className={cn("absolute inset-y-0.5", e.relay ? "border-warning" : "border-muted-foreground",
+                  !e.window && "w-2 -translate-x-1/2", e.kind === "snapshot" ? "z-10 border border-dashed bg-background" : e.relay ? "min-w-0.5 rounded-sm bg-warning" : "min-w-0.5 rounded-sm bg-muted-foreground")}
+                  style={e.window ? { left: pct(e.window[0]), right: pct(from + to - e.window[1]) } : { left: marker(at(e)) }} />
+              ))}
+            </div>
+            {events.filter((e) => e.change || e.kind === "probe" || e.kind === "transfer" || e.kind === "receive" || e.kind === "traffic" && !e.sent)
+              .map((e) => <span key={e.id} className={cn("absolute top-0 -translate-x-1/2", e.change ? "size-1.5 rotate-45 bg-warning" : "size-1 rounded-full bg-muted-foreground")} style={{ left: marker(at(e)) }} />)}
+            <span className="pointer-events-none absolute inset-y-0 border-l border-dashed border-muted-foreground" style={{ left: pct(cursor) }} />
+          </div>
+          <p className="break-words text-xs text-muted-foreground">{route
+            ? [route.label, route.kind === "snapshot" ? k.snapshotOnly : route.sent ? k.sentHere : "", fmtTime(route.window?.[1] ?? at(route), span > 86400, true)].filter(Boolean).join(" · ")
+            : pending ? t.common.feedback.loading : errors.length ? k.historyUnavailable : k.noRoute}</p>
+        </div>;
       })}
+      <label className="grid gap-1 text-center text-xs tabular-nums">
+        <input type="range" className="h-9 w-full accent-foreground" min={0} max={last} value={selected}
+          onChange={(e) => select(from + Number(e.target.value) * size)} aria-label={k.timeCursor} aria-valuetext={selectedTime} />
+        <span>{selectedTime}</span>
+      </label>
+      <p className="text-xs text-muted-foreground">{k.trackKey}</p>
+      <details className="border-t pt-1 text-xs">
+        <summary className="cursor-pointer py-3 font-medium">{k.selectedEvidence}</summary>
+        <div className="grid gap-3 pb-2">
+          {inWindow.map((events, i) => events.length > 0 && <div key={i} className="grid gap-1 break-words">
+            <strong className="font-medium">{directions[i]} · {history[i].source}</strong>
+            {events.map((e) => <p key={e.id} className="text-muted-foreground">
+              {e.window ? `${fmtTime(e.window[0], span > 86400, true)} – ${fmtTime(e.window[1], span > 86400, true)}` : formatDateTime(e.time)} · {k[e.kind]} · {e.text}
+            </p>)}
+          </div>)}
+          {inWindow.every((events) => !events.length) && <p className="text-muted-foreground">{k.noEvents}</p>}
+          <p className="text-muted-foreground">{k.historyHelp}</p>
+        </div>
+      </details>
+      <details className="border-t pt-1 text-xs">
+        <summary className="cursor-pointer py-3 font-medium">{k.historyCoverage}{(partial || history.some((h) => h.errors.length)) && ` · ${k.incomplete}`}</summary>
+        <div className="grid gap-2 pb-2 text-muted-foreground">
+          {coverage}
+          {history.map((h, i) => <div key={i}>
+            {directions[i]} · {h.source}
+            {h.errors.map(({ bucket, error, retry }) => <QueryError key={bucket} error={errorMessage(error)} onRetry={() => retry()} />)}
+          </div>)}
+          {partial && <p>{k.historyLimited}</p>}
+        </div>
+      </details>
     </div>
   );
 }

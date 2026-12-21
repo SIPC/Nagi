@@ -73,7 +73,7 @@ function speedTip(p: MeshPeerStatus, r: SpeedRun, port: number): { text: string;
 
 
 // fmtLoss：丢包率（百万分之几）写成百分数，1% 以下保留两位小数。
-const fmtLoss = (ppm: number) => (ppm === 0 ? "0%" : `${(ppm / 10000).toFixed(ppm >= 10000 ? 1 : 2)}%`);
+export const fmtLoss = (ppm: number) => (ppm === 0 ? "0%" : `${(ppm / 10000).toFixed(ppm >= 10000 ? 1 : 2)}%`);
 
 // lossText：两个方向的丢包率，↑ 是发给对方的包，↓ 是对方发来的包；都没测到时为空。
 function lossText(p: MeshPeerStatus) {

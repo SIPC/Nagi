@@ -730,22 +730,24 @@ function LatencyHistory({ a, b, statuses }: { a: HistoryEndpoint; b: HistoryEndp
     label: k.directRtt(k.direction(node.name, other.name)), points: queries[i].data ?? [],
     className: i === 0 ? "text-foreground" : "text-muted-foreground",
   }));
+  const quiet = queries.some((q) => q.isLoading);
+  const coverage = directions.map(([node], i) => {
+    const q = queries[i];
+    return <div key={node.id} className="text-xs text-muted-foreground">
+      {q.error ? <QueryError error={`${series[i].label}: ${errorMessage(q.error)}`} onRetry={() => q.refetch()} /> :
+        <p>{series[i].label} · {node.panel ? k.panelNoRtt : !peers[i] ? k.unknownKey : q.data ? k.coverage(q.data.length, Math.ceil(to / r.step) - Math.floor(from / r.step)) : "—"}{!node.online && peers[i] && ` · ${k.recentCopy}`}</p>}
+    </div>;
+  });
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <ChartLegend series={series} />
         <RangePicker value={range} onChange={setRange} />
       </div>
-      <TimeChart series={series} from={from} to={to} step={r.step} gap={r.step * 1.5} format={fmtMs} minMax={5} quiet={queries.some((q) => q.isLoading)} />
-      {directions.map(([node, other], i) => {
-        const q = queries[i];
-        return <div key={node.id} className="text-xs text-muted-foreground">
-          {q.error ? <QueryError error={`${series[i].label}: ${errorMessage(q.error)}`} onRetry={() => q.refetch()} /> :
-            <p>{series[i].label} · {node.panel ? k.panelNoRtt : !peers[i] ? k.unknownKey : q.data ? k.coverage(q.data.length, Math.ceil(to / r.step) - Math.floor(from / r.step)) : "—"}{!node.online && peers[i] && ` · ${k.recentCopy}`}</p>}
-          {isAdmin && <MeshHistory key={`${node.id}:${other.id}`} node={node} other={other} peer={peers[i]} from={from} to={to} />}
-        </div>;
-      })}
-      {isAdmin && <p className="text-xs text-muted-foreground">{k.historyHelp}</p>}
+      {isAdmin ? <MeshHistory key={`${a.id}:${b.id}:${range}`} a={a} b={b} peers={peers} from={from} to={to} step={r.step} series={series} quiet={quiet} coverage={coverage} /> : <>
+        <TimeChart series={series} from={from} to={to} step={r.step} gap={r.step * 1.5} format={fmtMs} minMax={5} quiet={quiet} />
+        {coverage}
+      </>}
     </div>
   );
 }

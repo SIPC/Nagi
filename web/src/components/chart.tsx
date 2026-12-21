@@ -71,6 +71,7 @@ export function TimeChart({
   gap = step * 2.5,
   quiet,
   className,
+  cursor,
 }: {
   series: ChartSeries[];
   from: number;
@@ -86,6 +87,7 @@ export function TimeChart({
   // quiet：没有数据时也不写「暂无数据」（还没有容器时的占位）。
   quiet?: boolean;
   className?: string;
+  cursor?: { time: number; select: (time: number) => void };
 }) {
   const { ref, width } = useWidth();
   const [hover, setHover] = useState<number | null>(null);
@@ -157,6 +159,7 @@ export function TimeChart({
     });
 
   const tipLeft = hover !== null && x(hover) > width / 2;
+  const cursorTime = cursor?.time ?? hover;
   const ticks = Array.from({ length: 5 }, (_, i) => from + (span * i) / 4);
 
   return (
@@ -166,19 +169,20 @@ export function TimeChart({
         // 触屏上横向拖动查看数值，竖向滑动照常滚动页面。
         className="relative touch-pan-y"
         style={{ height }}
-        onPointerDown={(e) => setHover(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
-        onPointerMove={(e) => setHover(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
+        onClick={cursor && ((e) => cursor.select(from + ((e.clientX - e.currentTarget.getBoundingClientRect().left) / Math.max(width, 1)) * span))}
+        onPointerDown={(e) => !cursor && setHover(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
+        onPointerMove={(e) => !cursor && setHover(nearest(e.clientX - e.currentTarget.getBoundingClientRect().left))}
         onPointerLeave={() => setHover(null)}
         onPointerCancel={() => setHover(null)}
       >
         {width > 0 && (
           <svg width={width} height={height} className="absolute inset-0 block overflow-visible" role="img" aria-label={t.common.list(series.map((s) => s.label))}>
             {stacked ? bars() : series.map(lines)}
-            {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={0} y2={height} className="stroke-muted-foreground" strokeDasharray="3 3" />}
+            {cursorTime !== null && <line x1={x(cursorTime)} x2={x(cursorTime)} y1={0} y2={height} className="stroke-muted-foreground" strokeDasharray="3 3" />}
           </svg>
         )}
         {empty && !quiet && <span className="absolute inset-0 flex items-center justify-center text-xs leading-4 text-muted-foreground">{t.metrics.noData}</span>}
-        {hover !== null && (
+        {!cursor && hover !== null && (
           <div
             className={cn(
               "pointer-events-none absolute top-0 z-10 grid w-max min-w-28 gap-1.5 rounded-lg bg-popover shadow-popover px-2.5 py-1.5 text-xs leading-4 whitespace-nowrap",
