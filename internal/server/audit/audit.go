@@ -284,17 +284,23 @@ func normalize(e *Event) {
 	}
 }
 
-// TruncateParams 截断超过 4 KB 的参数，标记「已截断」。截断后不再是合法的 JSON，所以包成一个对象。
+// TruncateParams 把超过 4 KiB 的参数包成带截断标记的 JSON，整个对象不超过 4 KiB。
 func TruncateParams(p string) string {
 	if len(p) <= MaxParams {
 		return p
 	}
 	cut := p[:MaxParams-64]
-	for len(cut) > 0 && !utf8.ValidString(cut) {
-		cut = cut[:len(cut)-1]
+	for {
+		for len(cut) > 0 && !utf8.ValidString(cut) {
+			cut = cut[:len(cut)-1]
+		}
+		b, _ := json.Marshal(map[string]any{"truncated": true, "head": cut})
+		if len(b) <= MaxParams {
+			return string(b)
+		}
+		// JSON escaping can expand the preview; measure after encoding.
+		cut = cut[:len(cut)/2]
 	}
-	b, _ := json.Marshal(map[string]any{"truncated": true, "head": cut})
-	return string(b)
 }
 
 func clip(v string, n int) string {

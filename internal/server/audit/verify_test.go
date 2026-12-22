@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SIPC/nagi/internal/pkg/logstore"
 )
@@ -78,6 +79,35 @@ func openTestLog(t *testing.T) *Log {
 	}
 	t.Cleanup(func() { l.Close() })
 	return l
+}
+
+func TestRecordBoundsEscapedParams(t *testing.T) {
+	l := openTestLog(t)
+	ctx := t.Context()
+	const secret = "synthetic-password"
+	params := JSONParams([]byte(`{"password":"` + secret + `","preview":"` + strings.Repeat(`路线\"\\`, 900) + `"}`))
+	id := l.Record(ctx, Event{Category: Operation, Action: "Preview", Params: params})
+	saved, err := l.Get(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Params) > 4096 {
+		t.Fatalf("persisted params use %d bytes, want at most 4096", len(saved.Params))
+	}
+	var preview struct {
+		Truncated bool   `json:"truncated"`
+		Head      string `json:"head"`
+	}
+	if err := json.Unmarshal([]byte(saved.Params), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if !preview.Truncated || !strings.HasPrefix(preview.Head, `{"password":"`+Hidden+`","preview":"路线`) ||
+		!utf8.ValidString(preview.Head) || strings.ContainsRune(preview.Head, utf8.RuneError) || strings.Contains(preview.Head, secret) {
+		t.Fatal("persisted params lost their redacted preview or truncation marker")
+	}
+	if saved.Params != params {
+		t.Fatal("recording an already bounded preview changed it")
+	}
 }
 
 func TestVerifyWhileWriterBusy(t *testing.T) {
