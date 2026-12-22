@@ -67,6 +67,9 @@ export default {
     description: "仅用于显示，项目内网仍使用容器名。",
     label: "显示名称",
     hint: (name: string) => `容器名：${name}`,
+    checking: "保存结果未确认，正在读取面板上的显示名称…",
+    different: (name: string) => `保存结果未确认。面板目前显示「${name}」。`,
+    unconfirmed: "暂时无法确认是否已保存。请稍后刷新项目，核对显示名称后再试。",
   },
   detail: {
     uploading: (name: string, size: string) => `上传 ${name}（${size} MB）`,

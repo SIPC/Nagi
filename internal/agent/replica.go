@@ -1514,6 +1514,31 @@ func (s *agentService) AcceptReplica(ctx context.Context, req *nagiv1.AcceptRepl
 	return &nagiv1.AcceptReplicaResponse{}, nil
 }
 
+func (s *agentService) RefreshReplicaDisplayName(ctx context.Context, req *nagiv1.PutContainerRequest) (*nagiv1.PutContainerResponse, error) {
+	sp := req.GetSpec()
+	r := s.node.replicas
+	unlock, err := r.lockWithin(ctx, sp.GetProjectId(), sp.GetName(), replicaLockWait)
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	defer unlock()
+	m, current, _, err := r.load(sp.GetProjectId(), sp.GetName())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	if err := project.CheckDisplayNameRefresh(current, sp); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
+	if err := r.save(m, sp); err != nil {
+		return nil, toStatus(err)
+	}
+	s.node.notifyReport()
+	return &nagiv1.PutContainerResponse{}, nil
+}
+
 func (s *agentService) ListReplicas(context.Context, *nagiv1.ListReplicasRequest) (*nagiv1.ListReplicasResponse, error) {
 	r := s.node.replicas
 	out := &nagiv1.ListReplicasResponse{}

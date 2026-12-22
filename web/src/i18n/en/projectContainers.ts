@@ -69,6 +69,9 @@ export default {
     description: "For display only. The project network still uses the container name.",
     label: "Display name",
     hint: (name) => `Container name: ${name}`,
+    checking: "Save not confirmed. Checking the display name on the panel…",
+    different: (name) => `Save not confirmed. The panel currently shows “${name}”.`,
+    unconfirmed: "Couldn't confirm the save. Refresh the project and check the display name before trying again.",
   },
   detail: {
     uploading: (name, size) => `Uploading ${name} (${size} MB)`,

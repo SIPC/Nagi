@@ -19,88 +19,90 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_PutContainer_FullMethodName          = "/nagi.v1.AgentService/PutContainer"
-	AgentService_DeployContainer_FullMethodName       = "/nagi.v1.AgentService/DeployContainer"
-	AgentService_DeleteContainer_FullMethodName       = "/nagi.v1.AgentService/DeleteContainer"
-	AgentService_ControlContainer_FullMethodName      = "/nagi.v1.AgentService/ControlContainer"
-	AgentService_ControlService_FullMethodName        = "/nagi.v1.AgentService/ControlService"
-	AgentService_ListVolumes_FullMethodName           = "/nagi.v1.AgentService/ListVolumes"
-	AgentService_ListVolumeFiles_FullMethodName       = "/nagi.v1.AgentService/ListVolumeFiles"
-	AgentService_DeleteVolumeFile_FullMethodName      = "/nagi.v1.AgentService/DeleteVolumeFile"
-	AgentService_CreateVolumeDir_FullMethodName       = "/nagi.v1.AgentService/CreateVolumeDir"
-	AgentService_RestoreVolumeFile_FullMethodName     = "/nagi.v1.AgentService/RestoreVolumeFile"
-	AgentService_DeleteUnusedVolume_FullMethodName    = "/nagi.v1.AgentService/DeleteUnusedVolume"
-	AgentService_TransferVolumeFiles_FullMethodName   = "/nagi.v1.AgentService/TransferVolumeFiles"
-	AgentService_CompressVolumeFiles_FullMethodName   = "/nagi.v1.AgentService/CompressVolumeFiles"
-	AgentService_ExtractVolumeFile_FullMethodName     = "/nagi.v1.AgentService/ExtractVolumeFile"
-	AgentService_ListVolumeDirSizes_FullMethodName    = "/nagi.v1.AgentService/ListVolumeDirSizes"
-	AgentService_ListSnapshots_FullMethodName         = "/nagi.v1.AgentService/ListSnapshots"
-	AgentService_CreateSnapshot_FullMethodName        = "/nagi.v1.AgentService/CreateSnapshot"
-	AgentService_RestoreSnapshot_FullMethodName       = "/nagi.v1.AgentService/RestoreSnapshot"
-	AgentService_DeleteSnapshot_FullMethodName        = "/nagi.v1.AgentService/DeleteSnapshot"
-	AgentService_StreamLogs_FullMethodName            = "/nagi.v1.AgentService/StreamLogs"
-	AgentService_Exec_FullMethodName                  = "/nagi.v1.AgentService/Exec"
-	AgentService_NodeShell_FullMethodName             = "/nagi.v1.AgentService/NodeShell"
-	AgentService_NodeExec_FullMethodName              = "/nagi.v1.AgentService/NodeExec"
-	AgentService_ReclaimSnapshots_FullMethodName      = "/nagi.v1.AgentService/ReclaimSnapshots"
-	AgentService_InspectComposeDir_FullMethodName     = "/nagi.v1.AgentService/InspectComposeDir"
-	AgentService_ListNodeDir_FullMethodName           = "/nagi.v1.AgentService/ListNodeDir"
-	AgentService_ReadNodeFile_FullMethodName          = "/nagi.v1.AgentService/ReadNodeFile"
-	AgentService_WriteNodeFile_FullMethodName         = "/nagi.v1.AgentService/WriteNodeFile"
-	AgentService_DeleteNodeFile_FullMethodName        = "/nagi.v1.AgentService/DeleteNodeFile"
-	AgentService_CreateNodeDir_FullMethodName         = "/nagi.v1.AgentService/CreateNodeDir"
-	AgentService_ListNodeFileBackups_FullMethodName   = "/nagi.v1.AgentService/ListNodeFileBackups"
-	AgentService_RestoreNodeFileBackup_FullMethodName = "/nagi.v1.AgentService/RestoreNodeFileBackup"
-	AgentService_TransferNodeFiles_FullMethodName     = "/nagi.v1.AgentService/TransferNodeFiles"
-	AgentService_CompressNodeFiles_FullMethodName     = "/nagi.v1.AgentService/CompressNodeFiles"
-	AgentService_ExtractNodeFile_FullMethodName       = "/nagi.v1.AgentService/ExtractNodeFile"
-	AgentService_ListNodeDirSizes_FullMethodName      = "/nagi.v1.AgentService/ListNodeDirSizes"
-	AgentService_CheckImages_FullMethodName           = "/nagi.v1.AgentService/CheckImages"
-	AgentService_LoginRegistry_FullMethodName         = "/nagi.v1.AgentService/LoginRegistry"
-	AgentService_SyncBackup_FullMethodName            = "/nagi.v1.AgentService/SyncBackup"
-	AgentService_AcceptReplica_FullMethodName         = "/nagi.v1.AgentService/AcceptReplica"
-	AgentService_ListReplicas_FullMethodName          = "/nagi.v1.AgentService/ListReplicas"
-	AgentService_ListReplicaSnapshots_FullMethodName  = "/nagi.v1.AgentService/ListReplicaSnapshots"
-	AgentService_CheckContainer_FullMethodName        = "/nagi.v1.AgentService/CheckContainer"
-	AgentService_RestoreReplica_FullMethodName        = "/nagi.v1.AgentService/RestoreReplica"
-	AgentService_DeleteReplica_FullMethodName         = "/nagi.v1.AgentService/DeleteReplica"
-	AgentService_MigrateOut_FullMethodName            = "/nagi.v1.AgentService/MigrateOut"
-	AgentService_MigrateResume_FullMethodName         = "/nagi.v1.AgentService/MigrateResume"
-	AgentService_SetReplicaDir_FullMethodName         = "/nagi.v1.AgentService/SetReplicaDir"
-	AgentService_MoveReplica_FullMethodName           = "/nagi.v1.AgentService/MoveReplica"
-	AgentService_SetFailover_FullMethodName           = "/nagi.v1.AgentService/SetFailover"
-	AgentService_ConfirmTakeover_FullMethodName       = "/nagi.v1.AgentService/ConfirmTakeover"
-	AgentService_GetCache_FullMethodName              = "/nagi.v1.AgentService/GetCache"
-	AgentService_SetLinks_FullMethodName              = "/nagi.v1.AgentService/SetLinks"
-	AgentService_CheckPorts_FullMethodName            = "/nagi.v1.AgentService/CheckPorts"
-	AgentService_RetryCerts_FullMethodName            = "/nagi.v1.AgentService/RetryCerts"
-	AgentService_SetAlertConfig_FullMethodName        = "/nagi.v1.AgentService/SetAlertConfig"
-	AgentService_QueryMetrics_FullMethodName          = "/nagi.v1.AgentService/QueryMetrics"
-	AgentService_GetStorage_FullMethodName            = "/nagi.v1.AgentService/GetStorage"
-	AgentService_SetProjectsRoot_FullMethodName       = "/nagi.v1.AgentService/SetProjectsRoot"
-	AgentService_ListPanels_FullMethodName            = "/nagi.v1.AgentService/ListPanels"
-	AgentService_AddPanel_FullMethodName              = "/nagi.v1.AgentService/AddPanel"
-	AgentService_RemovePanel_FullMethodName           = "/nagi.v1.AgentService/RemovePanel"
-	AgentService_GetMeshStatus_FullMethodName         = "/nagi.v1.AgentService/GetMeshStatus"
-	AgentService_MeshPing_FullMethodName              = "/nagi.v1.AgentService/MeshPing"
-	AgentService_MeshSpeedTest_FullMethodName         = "/nagi.v1.AgentService/MeshSpeedTest"
-	AgentService_SetMeshOptions_FullMethodName        = "/nagi.v1.AgentService/SetMeshOptions"
-	AgentService_SetMesh_FullMethodName               = "/nagi.v1.AgentService/SetMesh"
-	AgentService_GetMirrors_FullMethodName            = "/nagi.v1.AgentService/GetMirrors"
-	AgentService_SetMirrors_FullMethodName            = "/nagi.v1.AgentService/SetMirrors"
-	AgentService_SetPanelDomain_FullMethodName        = "/nagi.v1.AgentService/SetPanelDomain"
-	AgentService_SetDirectDownload_FullMethodName     = "/nagi.v1.AgentService/SetDirectDownload"
-	AgentService_PrepareDirectHttp_FullMethodName     = "/nagi.v1.AgentService/PrepareDirectHttp"
-	AgentService_Upgrade_FullMethodName               = "/nagi.v1.AgentService/Upgrade"
-	AgentService_CancelUpgrade_FullMethodName         = "/nagi.v1.AgentService/CancelUpgrade"
-	AgentService_UpgradeProgress_FullMethodName       = "/nagi.v1.AgentService/UpgradeProgress"
-	AgentService_SetAuditSink_FullMethodName          = "/nagi.v1.AgentService/SetAuditSink"
-	AgentService_ReadAuditLog_FullMethodName          = "/nagi.v1.AgentService/ReadAuditLog"
-	AgentService_ListImages_FullMethodName            = "/nagi.v1.AgentService/ListImages"
-	AgentService_DeleteImages_FullMethodName          = "/nagi.v1.AgentService/DeleteImages"
-	AgentService_PruneImages_FullMethodName           = "/nagi.v1.AgentService/PruneImages"
-	AgentService_PullImage_FullMethodName             = "/nagi.v1.AgentService/PullImage"
-	AgentService_StreamConnections_FullMethodName     = "/nagi.v1.AgentService/StreamConnections"
+	AgentService_PutContainer_FullMethodName                = "/nagi.v1.AgentService/PutContainer"
+	AgentService_RefreshContainerDisplayName_FullMethodName = "/nagi.v1.AgentService/RefreshContainerDisplayName"
+	AgentService_RefreshReplicaDisplayName_FullMethodName   = "/nagi.v1.AgentService/RefreshReplicaDisplayName"
+	AgentService_DeployContainer_FullMethodName             = "/nagi.v1.AgentService/DeployContainer"
+	AgentService_DeleteContainer_FullMethodName             = "/nagi.v1.AgentService/DeleteContainer"
+	AgentService_ControlContainer_FullMethodName            = "/nagi.v1.AgentService/ControlContainer"
+	AgentService_ControlService_FullMethodName              = "/nagi.v1.AgentService/ControlService"
+	AgentService_ListVolumes_FullMethodName                 = "/nagi.v1.AgentService/ListVolumes"
+	AgentService_ListVolumeFiles_FullMethodName             = "/nagi.v1.AgentService/ListVolumeFiles"
+	AgentService_DeleteVolumeFile_FullMethodName            = "/nagi.v1.AgentService/DeleteVolumeFile"
+	AgentService_CreateVolumeDir_FullMethodName             = "/nagi.v1.AgentService/CreateVolumeDir"
+	AgentService_RestoreVolumeFile_FullMethodName           = "/nagi.v1.AgentService/RestoreVolumeFile"
+	AgentService_DeleteUnusedVolume_FullMethodName          = "/nagi.v1.AgentService/DeleteUnusedVolume"
+	AgentService_TransferVolumeFiles_FullMethodName         = "/nagi.v1.AgentService/TransferVolumeFiles"
+	AgentService_CompressVolumeFiles_FullMethodName         = "/nagi.v1.AgentService/CompressVolumeFiles"
+	AgentService_ExtractVolumeFile_FullMethodName           = "/nagi.v1.AgentService/ExtractVolumeFile"
+	AgentService_ListVolumeDirSizes_FullMethodName          = "/nagi.v1.AgentService/ListVolumeDirSizes"
+	AgentService_ListSnapshots_FullMethodName               = "/nagi.v1.AgentService/ListSnapshots"
+	AgentService_CreateSnapshot_FullMethodName              = "/nagi.v1.AgentService/CreateSnapshot"
+	AgentService_RestoreSnapshot_FullMethodName             = "/nagi.v1.AgentService/RestoreSnapshot"
+	AgentService_DeleteSnapshot_FullMethodName              = "/nagi.v1.AgentService/DeleteSnapshot"
+	AgentService_StreamLogs_FullMethodName                  = "/nagi.v1.AgentService/StreamLogs"
+	AgentService_Exec_FullMethodName                        = "/nagi.v1.AgentService/Exec"
+	AgentService_NodeShell_FullMethodName                   = "/nagi.v1.AgentService/NodeShell"
+	AgentService_NodeExec_FullMethodName                    = "/nagi.v1.AgentService/NodeExec"
+	AgentService_ReclaimSnapshots_FullMethodName            = "/nagi.v1.AgentService/ReclaimSnapshots"
+	AgentService_InspectComposeDir_FullMethodName           = "/nagi.v1.AgentService/InspectComposeDir"
+	AgentService_ListNodeDir_FullMethodName                 = "/nagi.v1.AgentService/ListNodeDir"
+	AgentService_ReadNodeFile_FullMethodName                = "/nagi.v1.AgentService/ReadNodeFile"
+	AgentService_WriteNodeFile_FullMethodName               = "/nagi.v1.AgentService/WriteNodeFile"
+	AgentService_DeleteNodeFile_FullMethodName              = "/nagi.v1.AgentService/DeleteNodeFile"
+	AgentService_CreateNodeDir_FullMethodName               = "/nagi.v1.AgentService/CreateNodeDir"
+	AgentService_ListNodeFileBackups_FullMethodName         = "/nagi.v1.AgentService/ListNodeFileBackups"
+	AgentService_RestoreNodeFileBackup_FullMethodName       = "/nagi.v1.AgentService/RestoreNodeFileBackup"
+	AgentService_TransferNodeFiles_FullMethodName           = "/nagi.v1.AgentService/TransferNodeFiles"
+	AgentService_CompressNodeFiles_FullMethodName           = "/nagi.v1.AgentService/CompressNodeFiles"
+	AgentService_ExtractNodeFile_FullMethodName             = "/nagi.v1.AgentService/ExtractNodeFile"
+	AgentService_ListNodeDirSizes_FullMethodName            = "/nagi.v1.AgentService/ListNodeDirSizes"
+	AgentService_CheckImages_FullMethodName                 = "/nagi.v1.AgentService/CheckImages"
+	AgentService_LoginRegistry_FullMethodName               = "/nagi.v1.AgentService/LoginRegistry"
+	AgentService_SyncBackup_FullMethodName                  = "/nagi.v1.AgentService/SyncBackup"
+	AgentService_AcceptReplica_FullMethodName               = "/nagi.v1.AgentService/AcceptReplica"
+	AgentService_ListReplicas_FullMethodName                = "/nagi.v1.AgentService/ListReplicas"
+	AgentService_ListReplicaSnapshots_FullMethodName        = "/nagi.v1.AgentService/ListReplicaSnapshots"
+	AgentService_CheckContainer_FullMethodName              = "/nagi.v1.AgentService/CheckContainer"
+	AgentService_RestoreReplica_FullMethodName              = "/nagi.v1.AgentService/RestoreReplica"
+	AgentService_DeleteReplica_FullMethodName               = "/nagi.v1.AgentService/DeleteReplica"
+	AgentService_MigrateOut_FullMethodName                  = "/nagi.v1.AgentService/MigrateOut"
+	AgentService_MigrateResume_FullMethodName               = "/nagi.v1.AgentService/MigrateResume"
+	AgentService_SetReplicaDir_FullMethodName               = "/nagi.v1.AgentService/SetReplicaDir"
+	AgentService_MoveReplica_FullMethodName                 = "/nagi.v1.AgentService/MoveReplica"
+	AgentService_SetFailover_FullMethodName                 = "/nagi.v1.AgentService/SetFailover"
+	AgentService_ConfirmTakeover_FullMethodName             = "/nagi.v1.AgentService/ConfirmTakeover"
+	AgentService_GetCache_FullMethodName                    = "/nagi.v1.AgentService/GetCache"
+	AgentService_SetLinks_FullMethodName                    = "/nagi.v1.AgentService/SetLinks"
+	AgentService_CheckPorts_FullMethodName                  = "/nagi.v1.AgentService/CheckPorts"
+	AgentService_RetryCerts_FullMethodName                  = "/nagi.v1.AgentService/RetryCerts"
+	AgentService_SetAlertConfig_FullMethodName              = "/nagi.v1.AgentService/SetAlertConfig"
+	AgentService_QueryMetrics_FullMethodName                = "/nagi.v1.AgentService/QueryMetrics"
+	AgentService_GetStorage_FullMethodName                  = "/nagi.v1.AgentService/GetStorage"
+	AgentService_SetProjectsRoot_FullMethodName             = "/nagi.v1.AgentService/SetProjectsRoot"
+	AgentService_ListPanels_FullMethodName                  = "/nagi.v1.AgentService/ListPanels"
+	AgentService_AddPanel_FullMethodName                    = "/nagi.v1.AgentService/AddPanel"
+	AgentService_RemovePanel_FullMethodName                 = "/nagi.v1.AgentService/RemovePanel"
+	AgentService_GetMeshStatus_FullMethodName               = "/nagi.v1.AgentService/GetMeshStatus"
+	AgentService_MeshPing_FullMethodName                    = "/nagi.v1.AgentService/MeshPing"
+	AgentService_MeshSpeedTest_FullMethodName               = "/nagi.v1.AgentService/MeshSpeedTest"
+	AgentService_SetMeshOptions_FullMethodName              = "/nagi.v1.AgentService/SetMeshOptions"
+	AgentService_SetMesh_FullMethodName                     = "/nagi.v1.AgentService/SetMesh"
+	AgentService_GetMirrors_FullMethodName                  = "/nagi.v1.AgentService/GetMirrors"
+	AgentService_SetMirrors_FullMethodName                  = "/nagi.v1.AgentService/SetMirrors"
+	AgentService_SetPanelDomain_FullMethodName              = "/nagi.v1.AgentService/SetPanelDomain"
+	AgentService_SetDirectDownload_FullMethodName           = "/nagi.v1.AgentService/SetDirectDownload"
+	AgentService_PrepareDirectHttp_FullMethodName           = "/nagi.v1.AgentService/PrepareDirectHttp"
+	AgentService_Upgrade_FullMethodName                     = "/nagi.v1.AgentService/Upgrade"
+	AgentService_CancelUpgrade_FullMethodName               = "/nagi.v1.AgentService/CancelUpgrade"
+	AgentService_UpgradeProgress_FullMethodName             = "/nagi.v1.AgentService/UpgradeProgress"
+	AgentService_SetAuditSink_FullMethodName                = "/nagi.v1.AgentService/SetAuditSink"
+	AgentService_ReadAuditLog_FullMethodName                = "/nagi.v1.AgentService/ReadAuditLog"
+	AgentService_ListImages_FullMethodName                  = "/nagi.v1.AgentService/ListImages"
+	AgentService_DeleteImages_FullMethodName                = "/nagi.v1.AgentService/DeleteImages"
+	AgentService_PruneImages_FullMethodName                 = "/nagi.v1.AgentService/PruneImages"
+	AgentService_PullImage_FullMethodName                   = "/nagi.v1.AgentService/PullImage"
+	AgentService_StreamConnections_FullMethodName           = "/nagi.v1.AgentService/StreamConnections"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -113,6 +115,9 @@ type AgentServiceClient interface {
 	// ---- 容器 ----
 	// 更新节点上缓存的容器配置（端口映射、快照间隔等改了立即生效），不部署。容器第一次放到本节点时检查目录。
 	PutContainer(ctx context.Context, in *PutContainerRequest, opts ...grpc.CallOption) (*PutContainerResponse, error)
+	// 只在配置的其余部分相同时补推显示名称。不创建缓存，不覆盖较新的修订。
+	RefreshContainerDisplayName(ctx context.Context, in *PutContainerRequest, opts ...grpc.CallOption) (*PutContainerResponse, error)
+	RefreshReplicaDisplayName(ctx context.Context, in *PutContainerRequest, opts ...grpc.CallOption) (*PutContainerResponse, error)
 	// 部署一个容器：写好容器目录里的文件、执行 compose、观察 10 秒，成功后缓存这份配置。
 	DeployContainer(ctx context.Context, in *DeployContainerRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DeployEvent], error)
 	// 删除容器：停止并删除它的容器，删除缓存；目录默认保留。
@@ -283,6 +288,26 @@ func (c *agentServiceClient) PutContainer(ctx context.Context, in *PutContainerR
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PutContainerResponse)
 	err := c.cc.Invoke(ctx, AgentService_PutContainer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) RefreshContainerDisplayName(ctx context.Context, in *PutContainerRequest, opts ...grpc.CallOption) (*PutContainerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PutContainerResponse)
+	err := c.cc.Invoke(ctx, AgentService_RefreshContainerDisplayName_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) RefreshReplicaDisplayName(ctx context.Context, in *PutContainerRequest, opts ...grpc.CallOption) (*PutContainerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PutContainerResponse)
+	err := c.cc.Invoke(ctx, AgentService_RefreshReplicaDisplayName_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1304,6 +1329,9 @@ type AgentServiceServer interface {
 	// ---- 容器 ----
 	// 更新节点上缓存的容器配置（端口映射、快照间隔等改了立即生效），不部署。容器第一次放到本节点时检查目录。
 	PutContainer(context.Context, *PutContainerRequest) (*PutContainerResponse, error)
+	// 只在配置的其余部分相同时补推显示名称。不创建缓存，不覆盖较新的修订。
+	RefreshContainerDisplayName(context.Context, *PutContainerRequest) (*PutContainerResponse, error)
+	RefreshReplicaDisplayName(context.Context, *PutContainerRequest) (*PutContainerResponse, error)
 	// 部署一个容器：写好容器目录里的文件、执行 compose、观察 10 秒，成功后缓存这份配置。
 	DeployContainer(*DeployContainerRequest, grpc.ServerStreamingServer[DeployEvent]) error
 	// 删除容器：停止并删除它的容器，删除缓存；目录默认保留。
@@ -1472,6 +1500,12 @@ type UnimplementedAgentServiceServer struct{}
 
 func (UnimplementedAgentServiceServer) PutContainer(context.Context, *PutContainerRequest) (*PutContainerResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PutContainer not implemented")
+}
+func (UnimplementedAgentServiceServer) RefreshContainerDisplayName(context.Context, *PutContainerRequest) (*PutContainerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RefreshContainerDisplayName not implemented")
+}
+func (UnimplementedAgentServiceServer) RefreshReplicaDisplayName(context.Context, *PutContainerRequest) (*PutContainerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RefreshReplicaDisplayName not implemented")
 }
 func (UnimplementedAgentServiceServer) DeployContainer(*DeployContainerRequest, grpc.ServerStreamingServer[DeployEvent]) error {
 	return status.Error(codes.Unimplemented, "method DeployContainer not implemented")
@@ -1751,6 +1785,42 @@ func _AgentService_PutContainer_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentServiceServer).PutContainer(ctx, req.(*PutContainerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_RefreshContainerDisplayName_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PutContainerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).RefreshContainerDisplayName(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_RefreshContainerDisplayName_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).RefreshContainerDisplayName(ctx, req.(*PutContainerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_RefreshReplicaDisplayName_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PutContainerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).RefreshReplicaDisplayName(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_RefreshReplicaDisplayName_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).RefreshReplicaDisplayName(ctx, req.(*PutContainerRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3054,6 +3124,14 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PutContainer",
 			Handler:    _AgentService_PutContainer_Handler,
+		},
+		{
+			MethodName: "RefreshContainerDisplayName",
+			Handler:    _AgentService_RefreshContainerDisplayName_Handler,
+		},
+		{
+			MethodName: "RefreshReplicaDisplayName",
+			Handler:    _AgentService_RefreshReplicaDisplayName_Handler,
 		},
 		{
 			MethodName: "DeleteContainer",

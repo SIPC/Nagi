@@ -22,9 +22,48 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 const testPID = "0123456789abcdef"
+
+func TestRefreshReplicaDisplayName(t *testing.T) {
+	ctx := context.Background()
+	r, _ := testReplicas(t)
+	root := addReplica(t, r, "relay")
+	s := &agentService{node: &agent{replicas: r}}
+	_, initial, _, err := r.load(testPID, "relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := proto.CloneOf(initial)
+	next.DisplayName, next.Revision = "la-relay", 2
+	update := func(sp *nagiv1.ContainerSpec) error {
+		_, err := s.RefreshReplicaDisplayName(ctx, &nagiv1.PutContainerRequest{Spec: sp})
+		return err
+	}
+	if err := update(next); err != nil {
+		t.Fatal(err)
+	}
+	if err := update(initial); status.Code(err) != codes.Aborted {
+		t.Fatalf("old update: %v", err)
+	}
+	changed := proto.CloneOf(next)
+	changed.Dir, changed.Revision = "/srv/other", 3
+	if err := update(changed); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("update also changes directory: %v", err)
+	}
+	missing := proto.CloneOf(next)
+	missing.Name = "missing"
+	if err := update(missing); status.Code(err) != codes.NotFound {
+		t.Fatalf("update to missing replica: %v", err)
+	}
+	_, saved, _, err := r.load(testPID, "relay")
+	if err != nil || !proto.Equal(saved, next) {
+		t.Fatalf("replica spec after refresh and rejected updates: %v, %v", saved, err)
+	}
+	checkReplicaFiles(t, root, "relay")
+}
 
 func TestReplicaExtraSourceCannotCommit(t *testing.T) {
 	r, _ := testReplicas(t)

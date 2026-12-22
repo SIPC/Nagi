@@ -123,6 +123,14 @@ func (s *agentService) PutContainer(ctx context.Context, req *nagiv1.PutContaine
 	return &nagiv1.PutContainerResponse{}, nil
 }
 
+func (s *agentService) RefreshContainerDisplayName(ctx context.Context, req *nagiv1.PutContainerRequest) (*nagiv1.PutContainerResponse, error) {
+	if err := s.projects.RefreshDisplayName(ctx, req.GetSpec()); err != nil {
+		return nil, toStatus(err)
+	}
+	s.node.notifyReport()
+	return &nagiv1.PutContainerResponse{}, nil
+}
+
 func (s *agentService) DeployContainer(req *nagiv1.DeployContainerRequest, stream nagiv1.AgentService_DeployContainerServer) error {
 	defer s.changed()
 	opts := project.DeployOptions{

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState, lazy, Suspense } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowUpCircle, Plus, X } from "lucide-react";
@@ -62,7 +63,7 @@ import {
   oneLineTextarea,
   textLink,
 } from "@/components/ui";
-import { type Container, type Project, type ServiceStatus } from "@/gen/nagi/v1/common_pb";
+import { type Container, type Project, type ProjectSummary, type ServiceStatus } from "@/gen/nagi/v1/common_pb";
 import { AlertRulesLink } from "@/pages/alert-rules";
 import { useUnsaved } from "@/components/unsaved";
 import { EnvEditor, type EnvMode } from "@/components/env-editor";
@@ -383,12 +384,12 @@ export function ContainerPage({
 }) {
   const project = useQuery({
     queryKey: ["project", projectId],
-    queryFn: () => projectClient.getProject({ projectId }),
+    queryFn: ({ signal }) => projectClient.getProject({ projectId }, { signal }),
     refetchInterval: 5000,
   });
   if (project.isPending) return <ContainerSkeleton />;
-  if (project.error) return <QueryError error={errorMessage(project.error)} onRetry={() => project.refetch()} />;
-  const p = project.data.project;
+  if (project.error && !project.data) return <QueryError error={errorMessage(project.error)} onRetry={() => project.refetch()} />;
+  const p = project.data?.project;
   if (!p) return null;
   const container = p.containers.find((c) => c.name === name);
   const crumbs = [
@@ -412,8 +413,8 @@ export function ContainerPage({
       </>
     );
   }
-  const services = (project.data.status?.services ?? []).filter((s) => s.container === name);
-  const imageUpdates = (project.data.status?.imageUpdates ?? []).filter((u) => u.container === name);
+  const services = (project.data?.status?.services ?? []).filter((s) => s.container === name);
+  const imageUpdates = (project.data?.status?.imageUpdates ?? []).filter((u) => u.container === name);
   return (
     <>
       <Breadcrumb items={[...crumbs, { label: containerLabel(container) }]} className="max-md:hidden xl:hidden" />
@@ -662,23 +663,25 @@ function ContainerDetail({
         className={cn("mb-4", browsing && "max-md:hidden")}
         actionsClassName="max-md:w-full max-md:flex-nowrap max-md:[&>button:not(:last-child)]:flex-1"
         title={
-          <>
-            {containerLabel(container)}
-            {container.displayName && <span className="font-mono text-[13px] font-normal text-muted-foreground">{container.name}</span>}
-            {/* 节点离线时容器的状态是未知，不是已停止。 */}
-            {node && !nodeOnline ? <Status>{t.common.status.nodesOffline([node.name])}</Status> : <ProjectState services={services} deployed={container.deployedVersion > 0n} />}
-            {container.stateful && <Badge>{t.projectContainers.badges.stateful}</Badge>}
-            {container.hasDraft && <Badge tone="warning">{t.projectContainers.badges.draft}</Badge>}
-            {hasImageUpdate &&
-              (!canDeploy || readOnly ? (
-                <Badge tone="info">{d.updatable}</Badge>
-              ) : (
-                // 弹窗关掉以后，点这里重新打开。
-                <button type="button" onClick={tip.reopen} className={cn(badgeVariants({ tone: "info" }), "cursor-pointer font-normal tracking-normal outline-none focus-ring")}>
-                  {d.updatable}
-                </button>
-              ))}
-          </>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 font-semibold wrap-anywhere tracking-tight">{containerLabel(container)}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm max-md:basis-full">
+              {container.displayName && <span className="min-w-0 font-mono text-[13px] leading-5 wrap-anywhere text-muted-foreground">{container.name}</span>}
+              {/* 节点离线时容器的状态是未知，不是已停止。 */}
+              {node && !nodeOnline ? <Status>{t.common.status.nodesOffline([node.name])}</Status> : <ProjectState services={services} deployed={container.deployedVersion > 0n} />}
+              {container.stateful && <Badge>{t.projectContainers.badges.stateful}</Badge>}
+              {container.hasDraft && <Badge tone="warning">{t.projectContainers.badges.draft}</Badge>}
+              {hasImageUpdate &&
+                (!canDeploy || readOnly ? (
+                  <Badge tone="info">{d.updatable}</Badge>
+                ) : (
+                  // 弹窗关掉以后，点这里重新打开。
+                  <button type="button" onClick={tip.reopen} className={cn(badgeVariants({ tone: "info" }), "cursor-pointer outline-none focus-ring")}>
+                    {d.updatable}
+                  </button>
+                ))}
+            </span>
+          </span>
         }
         actions={
           <>
@@ -856,17 +859,49 @@ function RenameContainer({ project, container, onDone }: { project: Project; con
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const r = t.projectContainers.rename;
+  const queryKey = ["project", project.id];
+  const confirmSaved = async (saved: Container) => {
+    // 停掉保存前发出的读取，避免旧回复盖掉刚确认的名字。项目的运行状态留给后台刷新。
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData<ProjectSummary>(queryKey, (current) => current?.project && ({
+      ...current,
+      project: {
+        ...current.project,
+        containers: current.project.containers.map((c) => c.name === saved.name && c.revision <= saved.revision ? saved : c),
+      },
+    }));
+    onDone();
+    void queryClient.invalidateQueries({ queryKey });
+  };
   const save = async () => {
+    if (busy) return;
     const trimmed = name.trim();
     if (trimmed === containerLabel(container)) return onDone();
+    const displayName = trimmed === container.name ? "" : trimmed;
     setBusy(true);
     setError("");
     try {
-      await projectClient.setContainerDisplayName({ projectId: project.id, container: container.name, displayName: trimmed });
-      await queryClient.invalidateQueries({ queryKey: ["project", project.id] });
-      onDone();
+      const saved = await projectClient.setContainerDisplayName({ projectId: project.id, container: container.name, displayName }, { timeoutMs: 8000 });
+      const updated = saved.containers.find((c) => c.name === container.name);
+      if (!updated) throw new ConnectError(r.checking, Code.Unknown);
+      await confirmSaved(updated);
     } catch (err) {
-      setError(errorMessage(err));
+      if (err instanceof ConnectError && ![Code.Canceled, Code.Unknown, Code.DeadlineExceeded, Code.Unavailable, Code.Internal, Code.DataLoss].includes(err.code)) {
+        setError(errorMessage(err));
+        return;
+      }
+      setError(r.checking);
+      try {
+        const result = await projectClient.getProject({ projectId: project.id }, { timeoutMs: 4000 });
+        const actual = result.project?.containers.find((c) => c.name === container.name);
+        if (actual?.displayName === displayName) {
+          await confirmSaved(actual);
+          return;
+        }
+        setError(actual ? r.different(containerLabel(actual)) : r.unconfirmed);
+      } catch {
+        setError(r.unconfirmed);
+      }
     } finally {
       setBusy(false);
     }
@@ -880,7 +915,7 @@ function RenameContainer({ project, container, onDone }: { project: Project; con
       }}
     >
       <Field label={r.label} htmlFor="container-display-name">
-        <Input id="container-display-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} placeholder={container.name} autoFocus />
+        <Input id="container-display-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} placeholder={container.name} readOnly={busy} autoFocus />
       </Field>
       {error && <Alert>{error}</Alert>}
       <DialogActions>

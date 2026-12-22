@@ -21,6 +21,13 @@ public interface AgentServiceClientInterface {
   public suspend fun putContainer(request: PutContainerRequest, headers: Headers = emptyMap()): ResponseMessage<PutContainerResponse>
 
   /**
+   *  只在配置的其余部分相同时补推显示名称。不创建缓存，不覆盖较新的修订。
+   */
+  public suspend fun refreshContainerDisplayName(request: PutContainerRequest, headers: Headers = emptyMap()): ResponseMessage<PutContainerResponse>
+
+  public suspend fun refreshReplicaDisplayName(request: PutContainerRequest, headers: Headers = emptyMap()): ResponseMessage<PutContainerResponse>
+
+  /**
    *  部署一个容器：写好容器目录里的文件、执行 compose、观察 10 秒，成功后缓存这份配置。
    */
   public suspend fun deployContainer(headers: Headers = emptyMap()): ServerOnlyStreamInterface<DeployContainerRequest, DeployEvent>

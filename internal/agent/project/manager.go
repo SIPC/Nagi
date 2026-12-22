@@ -26,6 +26,8 @@ import (
 	"github.com/SIPC/nagi/internal/pkg/spec"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -395,6 +397,39 @@ func (m *Manager) Put(ctx context.Context, s *nagiv1.ContainerSpec) error {
 		return err
 	}
 	if err := m.checkNewPorts(ctx, s); err != nil {
+		return err
+	}
+	return m.store(ctx, s)
+}
+
+// CheckDisplayNameRefresh 核对无项目锁的补推只能改已有缓存的显示名称和修订号。
+// 其他配置有变化必须走原来的完整更新；比缓存旧的请求不能触发回退。
+func CheckDisplayNameRefresh(old, next *nagiv1.ContainerSpec) error {
+	if next.GetRevision() < old.GetRevision() || next.GetProjectRevision() < old.GetProjectRevision() {
+		return status.Error(codes.Aborted, "容器缓存已有较新的修订")
+	}
+	check := proto.CloneOf(old)
+	check.DisplayName, check.Revision = next.GetDisplayName(), next.GetRevision()
+	if !proto.Equal(check, next) {
+		return status.Error(codes.FailedPrecondition, "显示名称以外的配置已改变，需要完整更新")
+	}
+	return nil
+}
+
+func (m *Manager) RefreshDisplayName(ctx context.Context, s *nagiv1.ContainerSpec) error {
+	if err := checkSpec(s); err != nil {
+		return err
+	}
+	l := m.lock(s.GetProjectId(), s.GetName())
+	if !l.TryLock() {
+		return status.Error(codes.Aborted, "容器正在操作，下次上报时再更新显示名称")
+	}
+	defer l.Unlock()
+	current, err := m.Get(ctx, s.GetProjectId(), s.GetName())
+	if err != nil {
+		return err
+	}
+	if err := CheckDisplayNameRefresh(current.Spec, s); err != nil {
 		return err
 	}
 	return m.store(ctx, s)

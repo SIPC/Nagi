@@ -16,6 +16,9 @@ service AgentService {
   // ---- 容器 ----
   // 更新节点上缓存的容器配置（端口映射、快照间隔等改了立即生效），不部署。容器第一次放到本节点时检查目录。
   rpc PutContainer(PutContainerRequest) returns (PutContainerResponse);
+  // 只在配置的其余部分相同时补推显示名称。不创建缓存，不覆盖较新的修订。
+  rpc RefreshContainerDisplayName(PutContainerRequest) returns (PutContainerResponse);
+  rpc RefreshReplicaDisplayName(PutContainerRequest) returns (PutContainerResponse);
   // 部署一个容器：写好容器目录里的文件、执行 compose、观察 10 秒，成功后缓存这份配置。
   rpc DeployContainer(DeployContainerRequest) returns (stream DeployEvent);
   // 删除容器：停止并删除它的容器，删除缓存；目录默认保留。

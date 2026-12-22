@@ -26,14 +26,16 @@ func detachUnary(ctx context.Context, req any, info *grpc.UnaryServerInfo, handl
 	return handler(ctx, req)
 }
 
-// cancelable 是跟着调用方取消的查询：只读、停在中途不留下半截状态，又可能做很久。
+// cancelable 跟着调用方取消：查询和只更新已有缓存的显示名称不会留下半截运行状态。
 // 目录大小的完整统计最多 2 分钟，并且全节点只有 2 个名额（见 fileops.DirSizeLimits），
 // 浏览器离开页面或换目录后要停下，把名额让出来。
 var cancelable = map[string]bool{
-	nagiv1.AgentService_GetStorage_FullMethodName:         true,
-	nagiv1.AgentService_ListSnapshots_FullMethodName:      true,
-	nagiv1.AgentService_ListVolumeDirSizes_FullMethodName: true,
-	nagiv1.AgentService_ListNodeDirSizes_FullMethodName:   true,
+	nagiv1.AgentService_GetStorage_FullMethodName:                  true,
+	nagiv1.AgentService_ListSnapshots_FullMethodName:               true,
+	nagiv1.AgentService_ListVolumeDirSizes_FullMethodName:          true,
+	nagiv1.AgentService_ListNodeDirSizes_FullMethodName:            true,
+	nagiv1.AgentService_RefreshContainerDisplayName_FullMethodName: true,
+	nagiv1.AgentService_RefreshReplicaDisplayName_FullMethodName:   true,
 }
 
 func detachStream(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {

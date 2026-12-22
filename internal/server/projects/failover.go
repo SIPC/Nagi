@@ -414,6 +414,9 @@ func (s *Service) syncFailovers(ctx context.Context, conn *nodes.Conn, report []
 		adopt := s.syncFailover(ctx, conn, st, pid, name)
 		l.Unlock()
 		if adopt != nil {
+			if st.GetRole() == "standby" && st.GetSpecRevision() > 0 {
+				s.syncReportedStandby(ctx, conn, st, pid, name)
+			}
 			s.adoptWitness(adopt.c, adopt.cfg)
 		}
 	}
@@ -473,9 +476,6 @@ func (s *Service) syncFailover(ctx context.Context, conn *nodes.Conn, st *nagiv1
 				go s.registerWhenConfirmed(pid, name, conn.NodeID, key, st.GetEpoch(), witnessRetry, witnessGiveUp)
 			}
 		}
-	case st.GetRole() == "standby" && c.NodeID != conn.NodeID && st.GetSpecRevision() > 0 &&
-		(st.GetSpecRevision() != c.Revision || st.GetSpecProjectRevision() != s.projectRevision(ctx, pid)):
-		s.refreshStandby(ctx, c, cur, conn)
 	}
 	return &witnessAdopt{c, cur}
 }
@@ -557,12 +557,41 @@ func (s *Service) registerWhenConfirmed(pid, name, nodeID string, key []byte, ep
 	}
 }
 
-func (s *Service) projectRevision(ctx context.Context, id string) int64 {
-	p, err := s.project(ctx, id)
-	if err != nil {
-		return 0
+func (s *Service) syncReportedStandby(ctx context.Context, conn *nodes.Conn, st *nagiv1.FailoverStatus, pid, name string) {
+	ctx, cancel := context.WithTimeout(ctx, reportPushTimeout)
+	defer cancel()
+	l := s.lock(pid)
+	if !l.TryLock() {
+		return
 	}
-	return p.Revision
+	c, err := s.container(ctx, pid, name)
+	cfg := failoverOf(c)
+	if err != nil || cfg == nil || standbyOf(cfg, c.NodeID).GetNodeId() != conn.NodeID {
+		l.Unlock()
+		return
+	}
+	p, err := s.project(ctx, pid)
+	if err != nil || (st.GetSpecRevision() == c.Revision && st.GetSpecProjectRevision() == p.Revision) {
+		l.Unlock()
+		return
+	}
+	sp, err := s.specFor(ctx, p, c, c.DeployedVersion)
+	l.Unlock()
+	if err != nil {
+		return
+	}
+	sp.Dir = standbyOf(cfg, c.NodeID).GetDir()
+	_, err = conn.Agent.RefreshReplicaDisplayName(ctx, &nagiv1.PutContainerRequest{Spec: sp})
+	if needsFullCachePush(err) && l.TryLock() {
+		defer l.Unlock()
+		c, err := s.container(ctx, pid, name)
+		cfg := failoverOf(c)
+		if err == nil && cfg != nil && standbyOf(cfg, c.NodeID).GetNodeId() == conn.NodeID {
+			s.refreshStandby(ctx, c, cfg, conn)
+		}
+	} else if err != nil {
+		s.Log.Warn("补推热备显示名称失败", "project", pid, "container", name, "node", conn.NodeID, "err", err)
+	}
 }
 
 // refreshStandby 把容器最新的配置推给热备（重新登记副本，只接受当前持有者的同步）。

@@ -36,6 +36,12 @@ const (
 	// AgentServicePutContainerProcedure is the fully-qualified name of the AgentService's PutContainer
 	// RPC.
 	AgentServicePutContainerProcedure = "/nagi.v1.AgentService/PutContainer"
+	// AgentServiceRefreshContainerDisplayNameProcedure is the fully-qualified name of the
+	// AgentService's RefreshContainerDisplayName RPC.
+	AgentServiceRefreshContainerDisplayNameProcedure = "/nagi.v1.AgentService/RefreshContainerDisplayName"
+	// AgentServiceRefreshReplicaDisplayNameProcedure is the fully-qualified name of the AgentService's
+	// RefreshReplicaDisplayName RPC.
+	AgentServiceRefreshReplicaDisplayNameProcedure = "/nagi.v1.AgentService/RefreshReplicaDisplayName"
 	// AgentServiceDeployContainerProcedure is the fully-qualified name of the AgentService's
 	// DeployContainer RPC.
 	AgentServiceDeployContainerProcedure = "/nagi.v1.AgentService/DeployContainer"
@@ -266,6 +272,9 @@ type AgentServiceClient interface {
 	// ---- 容器 ----
 	// 更新节点上缓存的容器配置（端口映射、快照间隔等改了立即生效），不部署。容器第一次放到本节点时检查目录。
 	PutContainer(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error)
+	// 只在配置的其余部分相同时补推显示名称。不创建缓存，不覆盖较新的修订。
+	RefreshContainerDisplayName(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error)
+	RefreshReplicaDisplayName(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error)
 	// 部署一个容器：写好容器目录里的文件、执行 compose、观察 10 秒，成功后缓存这份配置。
 	DeployContainer(context.Context, *connect.Request[v1.DeployContainerRequest]) (*connect.ServerStreamForClient[v1.DeployEvent], error)
 	// 删除容器：停止并删除它的容器，删除缓存；目录默认保留。
@@ -439,6 +448,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			httpClient,
 			baseURL+AgentServicePutContainerProcedure,
 			connect.WithSchema(agentServiceMethods.ByName("PutContainer")),
+			connect.WithClientOptions(opts...),
+		),
+		refreshContainerDisplayName: connect.NewClient[v1.PutContainerRequest, v1.PutContainerResponse](
+			httpClient,
+			baseURL+AgentServiceRefreshContainerDisplayNameProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("RefreshContainerDisplayName")),
+			connect.WithClientOptions(opts...),
+		),
+		refreshReplicaDisplayName: connect.NewClient[v1.PutContainerRequest, v1.PutContainerResponse](
+			httpClient,
+			baseURL+AgentServiceRefreshReplicaDisplayNameProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("RefreshReplicaDisplayName")),
 			connect.WithClientOptions(opts...),
 		),
 		deployContainer: connect.NewClient[v1.DeployContainerRequest, v1.DeployEvent](
@@ -932,93 +953,105 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // agentServiceClient implements AgentServiceClient.
 type agentServiceClient struct {
-	putContainer          *connect.Client[v1.PutContainerRequest, v1.PutContainerResponse]
-	deployContainer       *connect.Client[v1.DeployContainerRequest, v1.DeployEvent]
-	deleteContainer       *connect.Client[v1.DeleteContainerRequest, v1.DeleteContainerResponse]
-	controlContainer      *connect.Client[v1.ControlContainerRequest, v1.DeployEvent]
-	controlService        *connect.Client[v1.ControlServiceRequest, v1.DeployEvent]
-	listVolumes           *connect.Client[v1.ContainerRef, v1.ListVolumesResponse]
-	listVolumeFiles       *connect.Client[v1.VolumeFileRef, v1.ListVolumeFilesResponse]
-	deleteVolumeFile      *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
-	createVolumeDir       *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
-	restoreVolumeFile     *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
-	deleteUnusedVolume    *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
-	transferVolumeFiles   *connect.Client[v1.VolumeTransferRequest, v1.FileOpEvent]
-	compressVolumeFiles   *connect.Client[v1.VolumeCompressRequest, v1.FileOpEvent]
-	extractVolumeFile     *connect.Client[v1.VolumeExtractRequest, v1.FileOpEvent]
-	listVolumeDirSizes    *connect.Client[v1.VolumeDirSizesRequest, v1.DirSizesResponse]
-	listSnapshots         *connect.Client[v1.ContainerRef, v1.ListSnapshotsResponse]
-	createSnapshot        *connect.Client[v1.ContainerRef, v1.DeployEvent]
-	restoreSnapshot       *connect.Client[v1.RestoreSnapshotRequest, v1.DeployEvent]
-	deleteSnapshot        *connect.Client[v1.RestoreSnapshotRequest, v1.VolumeFileOpResponse]
-	streamLogs            *connect.Client[v1.StreamLogsRequest, v1.LogLine]
-	exec                  *connect.Client[v1.ExecInput, v1.ExecOutput]
-	nodeShell             *connect.Client[v1.NodeShellInput, v1.ExecOutput]
-	nodeExec              *connect.Client[v1.NodeExecRequest, v1.ExecOutput]
-	reclaimSnapshots      *connect.Client[v1.ReclaimSnapshotsRequest, v1.DeployEvent]
-	inspectComposeDir     *connect.Client[v1.InspectComposeDirRequest, v1.InspectComposeDirResponse]
-	listNodeDir           *connect.Client[v1.NodeFileRef, v1.ListNodeDirResponse]
-	readNodeFile          *connect.Client[v1.NodeFileRef, v1.ReadNodeFileResponse]
-	writeNodeFile         *connect.Client[v1.WriteNodeFileRequest, v1.WriteNodeFileResponse]
-	deleteNodeFile        *connect.Client[v1.DeleteNodeFileRequest, v1.NodeFileOpResponse]
-	createNodeDir         *connect.Client[v1.NodeFileRef, v1.NodeFileOpResponse]
-	listNodeFileBackups   *connect.Client[v1.NodeFileRef, v1.ListNodeFileBackupsResponse]
-	restoreNodeFileBackup *connect.Client[v1.RestoreNodeFileBackupRequest, v1.WriteNodeFileResponse]
-	transferNodeFiles     *connect.Client[v1.NodeTransferRequest, v1.FileOpEvent]
-	compressNodeFiles     *connect.Client[v1.NodeCompressRequest, v1.FileOpEvent]
-	extractNodeFile       *connect.Client[v1.NodeExtractRequest, v1.FileOpEvent]
-	listNodeDirSizes      *connect.Client[v1.NodeDirSizesRequest, v1.DirSizesResponse]
-	checkImages           *connect.Client[v1.ContainerRef, v1.CheckImagesResponse]
-	loginRegistry         *connect.Client[v1.LoginRegistryRequest, v1.LoginRegistryResponse]
-	syncBackup            *connect.Client[v1.SyncBackupRequest, v1.BackupStatus]
-	acceptReplica         *connect.Client[v1.AcceptReplicaRequest, v1.AcceptReplicaResponse]
-	listReplicas          *connect.Client[v1.ListReplicasRequest, v1.ListReplicasResponse]
-	listReplicaSnapshots  *connect.Client[v1.ContainerRef, v1.ListSnapshotsResponse]
-	checkContainer        *connect.Client[v1.PutContainerRequest, v1.CheckContainerResponse]
-	restoreReplica        *connect.Client[v1.RestoreReplicaRequest, v1.DeployEvent]
-	deleteReplica         *connect.Client[v1.ContainerRef, v1.DeleteReplicaResponse]
-	migrateOut            *connect.Client[v1.MigrateOutRequest, v1.DeployEvent]
-	migrateResume         *connect.Client[v1.ContainerRef, v1.DeployEvent]
-	setReplicaDir         *connect.Client[v1.SetReplicaDirRequest, v1.DeployEvent]
-	moveReplica           *connect.Client[v1.MoveReplicaRequest, v1.DeployEvent]
-	setFailover           *connect.Client[v1.SetFailoverRequest, v1.FailoverStatus]
-	confirmTakeover       *connect.Client[v1.ContainerRef, v1.FailoverStatus]
-	getCache              *connect.Client[v1.GetCacheRequest, v1.NodeCache]
-	setLinks              *connect.Client[v1.LinkPlan, v1.SetLinksResponse]
-	checkPorts            *connect.Client[v1.CheckPortsRequest, v1.CheckPortsResponse]
-	retryCerts            *connect.Client[v1.RetryCertsRequest, v1.RetryCertsResponse]
-	setAlertConfig        *connect.Client[v1.SetAlertConfigRequest, v1.SetAlertConfigResponse]
-	queryMetrics          *connect.Client[v1.QueryMetricsRequest, v1.QueryMetricsResponse]
-	getStorage            *connect.Client[v1.GetStorageRequest, v1.NodeStorage]
-	setProjectsRoot       *connect.Client[v1.SetProjectsRootRequest, v1.SetProjectsRootResponse]
-	listPanels            *connect.Client[v1.ListPanelsRequest, v1.ListPanelsResponse]
-	addPanel              *connect.Client[v1.AddPanelRequest, v1.AddPanelResponse]
-	removePanel           *connect.Client[v1.RemovePanelRequest, v1.RemovePanelResponse]
-	getMeshStatus         *connect.Client[v1.MeshStatusRequest, v1.MeshStatus]
-	meshPing              *connect.Client[v1.MeshPingRequest, v1.MeshPingResponse]
-	meshSpeedTest         *connect.Client[v1.MeshPingRequest, v1.MeshSpeedResponse]
-	setMeshOptions        *connect.Client[v1.MeshOptions, v1.MeshOptions]
-	setMesh               *connect.Client[v1.MeshConfig, v1.SetMeshResponse]
-	getMirrors            *connect.Client[v1.GetMirrorsRequest, v1.Mirrors]
-	setMirrors            *connect.Client[v1.Mirrors, v1.Mirrors]
-	setPanelDomain        *connect.Client[v1.SetPanelDomainRequest, v1.SetPanelDomainResponse]
-	setDirectDownload     *connect.Client[v1.SetDirectDownloadRequest, v1.SetDirectDownloadResponse]
-	prepareDirectHttp     *connect.Client[v1.PrepareDirectHttpRequest, v1.PrepareDirectHttpResponse]
-	upgrade               *connect.Client[v1.UpgradeRequest, v1.UpgradeResponse]
-	cancelUpgrade         *connect.Client[v1.CancelUpgradeRequest, v1.CancelUpgradeResponse]
-	upgradeProgress       *connect.Client[v1.UpgradeProgressRequest, v1.UpgradeProgressResponse]
-	setAuditSink          *connect.Client[v1.SetAuditSinkRequest, v1.SetAuditSinkResponse]
-	readAuditLog          *connect.Client[v1.ReadAuditLogRequest, v1.ReadAuditLogResponse]
-	listImages            *connect.Client[v1.ListImagesRequest, v1.NodeImages]
-	deleteImages          *connect.Client[v1.DeleteImagesRequest, v1.DeleteImagesResponse]
-	pruneImages           *connect.Client[v1.PruneImagesRequest, v1.PruneImagesResponse]
-	pullImage             *connect.Client[v1.PullImageRequest, v1.ImagePullEvent]
-	streamConnections     *connect.Client[v1.StreamConnectionsRequest, v1.ConnectionSnapshot]
+	putContainer                *connect.Client[v1.PutContainerRequest, v1.PutContainerResponse]
+	refreshContainerDisplayName *connect.Client[v1.PutContainerRequest, v1.PutContainerResponse]
+	refreshReplicaDisplayName   *connect.Client[v1.PutContainerRequest, v1.PutContainerResponse]
+	deployContainer             *connect.Client[v1.DeployContainerRequest, v1.DeployEvent]
+	deleteContainer             *connect.Client[v1.DeleteContainerRequest, v1.DeleteContainerResponse]
+	controlContainer            *connect.Client[v1.ControlContainerRequest, v1.DeployEvent]
+	controlService              *connect.Client[v1.ControlServiceRequest, v1.DeployEvent]
+	listVolumes                 *connect.Client[v1.ContainerRef, v1.ListVolumesResponse]
+	listVolumeFiles             *connect.Client[v1.VolumeFileRef, v1.ListVolumeFilesResponse]
+	deleteVolumeFile            *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
+	createVolumeDir             *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
+	restoreVolumeFile           *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
+	deleteUnusedVolume          *connect.Client[v1.VolumeFileRef, v1.VolumeFileOpResponse]
+	transferVolumeFiles         *connect.Client[v1.VolumeTransferRequest, v1.FileOpEvent]
+	compressVolumeFiles         *connect.Client[v1.VolumeCompressRequest, v1.FileOpEvent]
+	extractVolumeFile           *connect.Client[v1.VolumeExtractRequest, v1.FileOpEvent]
+	listVolumeDirSizes          *connect.Client[v1.VolumeDirSizesRequest, v1.DirSizesResponse]
+	listSnapshots               *connect.Client[v1.ContainerRef, v1.ListSnapshotsResponse]
+	createSnapshot              *connect.Client[v1.ContainerRef, v1.DeployEvent]
+	restoreSnapshot             *connect.Client[v1.RestoreSnapshotRequest, v1.DeployEvent]
+	deleteSnapshot              *connect.Client[v1.RestoreSnapshotRequest, v1.VolumeFileOpResponse]
+	streamLogs                  *connect.Client[v1.StreamLogsRequest, v1.LogLine]
+	exec                        *connect.Client[v1.ExecInput, v1.ExecOutput]
+	nodeShell                   *connect.Client[v1.NodeShellInput, v1.ExecOutput]
+	nodeExec                    *connect.Client[v1.NodeExecRequest, v1.ExecOutput]
+	reclaimSnapshots            *connect.Client[v1.ReclaimSnapshotsRequest, v1.DeployEvent]
+	inspectComposeDir           *connect.Client[v1.InspectComposeDirRequest, v1.InspectComposeDirResponse]
+	listNodeDir                 *connect.Client[v1.NodeFileRef, v1.ListNodeDirResponse]
+	readNodeFile                *connect.Client[v1.NodeFileRef, v1.ReadNodeFileResponse]
+	writeNodeFile               *connect.Client[v1.WriteNodeFileRequest, v1.WriteNodeFileResponse]
+	deleteNodeFile              *connect.Client[v1.DeleteNodeFileRequest, v1.NodeFileOpResponse]
+	createNodeDir               *connect.Client[v1.NodeFileRef, v1.NodeFileOpResponse]
+	listNodeFileBackups         *connect.Client[v1.NodeFileRef, v1.ListNodeFileBackupsResponse]
+	restoreNodeFileBackup       *connect.Client[v1.RestoreNodeFileBackupRequest, v1.WriteNodeFileResponse]
+	transferNodeFiles           *connect.Client[v1.NodeTransferRequest, v1.FileOpEvent]
+	compressNodeFiles           *connect.Client[v1.NodeCompressRequest, v1.FileOpEvent]
+	extractNodeFile             *connect.Client[v1.NodeExtractRequest, v1.FileOpEvent]
+	listNodeDirSizes            *connect.Client[v1.NodeDirSizesRequest, v1.DirSizesResponse]
+	checkImages                 *connect.Client[v1.ContainerRef, v1.CheckImagesResponse]
+	loginRegistry               *connect.Client[v1.LoginRegistryRequest, v1.LoginRegistryResponse]
+	syncBackup                  *connect.Client[v1.SyncBackupRequest, v1.BackupStatus]
+	acceptReplica               *connect.Client[v1.AcceptReplicaRequest, v1.AcceptReplicaResponse]
+	listReplicas                *connect.Client[v1.ListReplicasRequest, v1.ListReplicasResponse]
+	listReplicaSnapshots        *connect.Client[v1.ContainerRef, v1.ListSnapshotsResponse]
+	checkContainer              *connect.Client[v1.PutContainerRequest, v1.CheckContainerResponse]
+	restoreReplica              *connect.Client[v1.RestoreReplicaRequest, v1.DeployEvent]
+	deleteReplica               *connect.Client[v1.ContainerRef, v1.DeleteReplicaResponse]
+	migrateOut                  *connect.Client[v1.MigrateOutRequest, v1.DeployEvent]
+	migrateResume               *connect.Client[v1.ContainerRef, v1.DeployEvent]
+	setReplicaDir               *connect.Client[v1.SetReplicaDirRequest, v1.DeployEvent]
+	moveReplica                 *connect.Client[v1.MoveReplicaRequest, v1.DeployEvent]
+	setFailover                 *connect.Client[v1.SetFailoverRequest, v1.FailoverStatus]
+	confirmTakeover             *connect.Client[v1.ContainerRef, v1.FailoverStatus]
+	getCache                    *connect.Client[v1.GetCacheRequest, v1.NodeCache]
+	setLinks                    *connect.Client[v1.LinkPlan, v1.SetLinksResponse]
+	checkPorts                  *connect.Client[v1.CheckPortsRequest, v1.CheckPortsResponse]
+	retryCerts                  *connect.Client[v1.RetryCertsRequest, v1.RetryCertsResponse]
+	setAlertConfig              *connect.Client[v1.SetAlertConfigRequest, v1.SetAlertConfigResponse]
+	queryMetrics                *connect.Client[v1.QueryMetricsRequest, v1.QueryMetricsResponse]
+	getStorage                  *connect.Client[v1.GetStorageRequest, v1.NodeStorage]
+	setProjectsRoot             *connect.Client[v1.SetProjectsRootRequest, v1.SetProjectsRootResponse]
+	listPanels                  *connect.Client[v1.ListPanelsRequest, v1.ListPanelsResponse]
+	addPanel                    *connect.Client[v1.AddPanelRequest, v1.AddPanelResponse]
+	removePanel                 *connect.Client[v1.RemovePanelRequest, v1.RemovePanelResponse]
+	getMeshStatus               *connect.Client[v1.MeshStatusRequest, v1.MeshStatus]
+	meshPing                    *connect.Client[v1.MeshPingRequest, v1.MeshPingResponse]
+	meshSpeedTest               *connect.Client[v1.MeshPingRequest, v1.MeshSpeedResponse]
+	setMeshOptions              *connect.Client[v1.MeshOptions, v1.MeshOptions]
+	setMesh                     *connect.Client[v1.MeshConfig, v1.SetMeshResponse]
+	getMirrors                  *connect.Client[v1.GetMirrorsRequest, v1.Mirrors]
+	setMirrors                  *connect.Client[v1.Mirrors, v1.Mirrors]
+	setPanelDomain              *connect.Client[v1.SetPanelDomainRequest, v1.SetPanelDomainResponse]
+	setDirectDownload           *connect.Client[v1.SetDirectDownloadRequest, v1.SetDirectDownloadResponse]
+	prepareDirectHttp           *connect.Client[v1.PrepareDirectHttpRequest, v1.PrepareDirectHttpResponse]
+	upgrade                     *connect.Client[v1.UpgradeRequest, v1.UpgradeResponse]
+	cancelUpgrade               *connect.Client[v1.CancelUpgradeRequest, v1.CancelUpgradeResponse]
+	upgradeProgress             *connect.Client[v1.UpgradeProgressRequest, v1.UpgradeProgressResponse]
+	setAuditSink                *connect.Client[v1.SetAuditSinkRequest, v1.SetAuditSinkResponse]
+	readAuditLog                *connect.Client[v1.ReadAuditLogRequest, v1.ReadAuditLogResponse]
+	listImages                  *connect.Client[v1.ListImagesRequest, v1.NodeImages]
+	deleteImages                *connect.Client[v1.DeleteImagesRequest, v1.DeleteImagesResponse]
+	pruneImages                 *connect.Client[v1.PruneImagesRequest, v1.PruneImagesResponse]
+	pullImage                   *connect.Client[v1.PullImageRequest, v1.ImagePullEvent]
+	streamConnections           *connect.Client[v1.StreamConnectionsRequest, v1.ConnectionSnapshot]
 }
 
 // PutContainer calls nagi.v1.AgentService.PutContainer.
 func (c *agentServiceClient) PutContainer(ctx context.Context, req *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error) {
 	return c.putContainer.CallUnary(ctx, req)
+}
+
+// RefreshContainerDisplayName calls nagi.v1.AgentService.RefreshContainerDisplayName.
+func (c *agentServiceClient) RefreshContainerDisplayName(ctx context.Context, req *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error) {
+	return c.refreshContainerDisplayName.CallUnary(ctx, req)
+}
+
+// RefreshReplicaDisplayName calls nagi.v1.AgentService.RefreshReplicaDisplayName.
+func (c *agentServiceClient) RefreshReplicaDisplayName(ctx context.Context, req *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error) {
+	return c.refreshReplicaDisplayName.CallUnary(ctx, req)
 }
 
 // DeployContainer calls nagi.v1.AgentService.DeployContainer.
@@ -1431,6 +1464,9 @@ type AgentServiceHandler interface {
 	// ---- 容器 ----
 	// 更新节点上缓存的容器配置（端口映射、快照间隔等改了立即生效），不部署。容器第一次放到本节点时检查目录。
 	PutContainer(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error)
+	// 只在配置的其余部分相同时补推显示名称。不创建缓存，不覆盖较新的修订。
+	RefreshContainerDisplayName(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error)
+	RefreshReplicaDisplayName(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error)
 	// 部署一个容器：写好容器目录里的文件、执行 compose、观察 10 秒，成功后缓存这份配置。
 	DeployContainer(context.Context, *connect.Request[v1.DeployContainerRequest], *connect.ServerStream[v1.DeployEvent]) error
 	// 删除容器：停止并删除它的容器，删除缓存；目录默认保留。
@@ -1600,6 +1636,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		AgentServicePutContainerProcedure,
 		svc.PutContainer,
 		connect.WithSchema(agentServiceMethods.ByName("PutContainer")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceRefreshContainerDisplayNameHandler := connect.NewUnaryHandler(
+		AgentServiceRefreshContainerDisplayNameProcedure,
+		svc.RefreshContainerDisplayName,
+		connect.WithSchema(agentServiceMethods.ByName("RefreshContainerDisplayName")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceRefreshReplicaDisplayNameHandler := connect.NewUnaryHandler(
+		AgentServiceRefreshReplicaDisplayNameProcedure,
+		svc.RefreshReplicaDisplayName,
+		connect.WithSchema(agentServiceMethods.ByName("RefreshReplicaDisplayName")),
 		connect.WithHandlerOptions(opts...),
 	)
 	agentServiceDeployContainerHandler := connect.NewServerStreamHandler(
@@ -2092,6 +2140,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		switch r.URL.Path {
 		case AgentServicePutContainerProcedure:
 			agentServicePutContainerHandler.ServeHTTP(w, r)
+		case AgentServiceRefreshContainerDisplayNameProcedure:
+			agentServiceRefreshContainerDisplayNameHandler.ServeHTTP(w, r)
+		case AgentServiceRefreshReplicaDisplayNameProcedure:
+			agentServiceRefreshReplicaDisplayNameHandler.ServeHTTP(w, r)
 		case AgentServiceDeployContainerProcedure:
 			agentServiceDeployContainerHandler.ServeHTTP(w, r)
 		case AgentServiceDeleteContainerProcedure:
@@ -2265,6 +2317,14 @@ type UnimplementedAgentServiceHandler struct{}
 
 func (UnimplementedAgentServiceHandler) PutContainer(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AgentService.PutContainer is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) RefreshContainerDisplayName(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AgentService.RefreshContainerDisplayName is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) RefreshReplicaDisplayName(context.Context, *connect.Request[v1.PutContainerRequest]) (*connect.Response[v1.PutContainerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.AgentService.RefreshReplicaDisplayName is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) DeployContainer(context.Context, *connect.Request[v1.DeployContainerRequest], *connect.ServerStream[v1.DeployEvent]) error {

@@ -36,6 +36,33 @@ public class AgentServiceClient(
 
 
   /**
+   *  只在配置的其余部分相同时补推显示名称。不创建缓存，不覆盖较新的修订。
+   */
+  override suspend fun refreshContainerDisplayName(request: PutContainerRequest, headers: Headers): ResponseMessage<PutContainerResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.AgentService/RefreshContainerDisplayName",
+      ink.sipc.nagi.proto.v1.PutContainerRequest::class,
+      ink.sipc.nagi.proto.v1.PutContainerResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  override suspend fun refreshReplicaDisplayName(request: PutContainerRequest, headers: Headers): ResponseMessage<PutContainerResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.AgentService/RefreshReplicaDisplayName",
+      ink.sipc.nagi.proto.v1.PutContainerRequest::class,
+      ink.sipc.nagi.proto.v1.PutContainerResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
+  /**
    *  部署一个容器：写好容器目录里的文件、执行 compose、观察 10 秒，成功后缓存这份配置。
    */
   override suspend fun deployContainer(headers: Headers): ServerOnlyStreamInterface<DeployContainerRequest, DeployEvent> = client.serverStream(

@@ -14,6 +14,8 @@ import (
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/server/nodes"
 	"github.com/SIPC/nagi/internal/server/store"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -150,6 +152,52 @@ func (s *Service) pushProject(ctx context.Context, projectID string) {
 	}
 }
 
+const reportPushTimeout = 5 * time.Second
+
+// syncReportedContainer 先确定节点和最新配置，只在需要创建或完整更新缓存时才走原来的串行下发。
+func (s *Service) syncReportedContainer(ctx context.Context, conn *nodes.Conn, projectID, name string, sameCache bool) error {
+	ctx, cancel := context.WithTimeout(ctx, reportPushTimeout)
+	defer cancel()
+	l := s.lock(projectID)
+	if !l.TryLock() {
+		return nil
+	}
+	c, err := s.container(ctx, projectID, name)
+	if err != nil || c.NodeID != conn.NodeID {
+		l.Unlock()
+		return err
+	}
+	if !sameCache {
+		defer l.Unlock()
+		return s.push(ctx, projectID, name)
+	}
+	p, err := s.project(ctx, projectID)
+	if err != nil {
+		l.Unlock()
+		return err
+	}
+	sp, err := s.specFor(ctx, p, c, c.DeployedVersion)
+	l.Unlock()
+	if err != nil {
+		return err
+	}
+	_, err = conn.Agent.RefreshContainerDisplayName(ctx, &nagiv1.PutContainerRequest{Spec: sp})
+	if !needsFullCachePush(err) || !l.TryLock() {
+		return err
+	}
+	defer l.Unlock()
+	c, err = s.container(ctx, projectID, name)
+	if err != nil || c.NodeID != conn.NodeID {
+		return err
+	}
+	return s.push(ctx, projectID, name)
+}
+
+// 旧节点或其他配置也发生变化时，保留原来的完整下发规则。
+func needsFullCachePush(err error) bool {
+	return status.Code(err) == codes.Unimplemented || status.Code(err) == codes.FailedPrecondition
+}
+
 // PrepareHandover 刷新即将移交的容器缓存。升级前写入的缓存不一定带备份位置，
 // 必须在节点改换信任的面板之前写进去。
 func (s *Service) PrepareHandover(ctx context.Context, projectID string) error {
@@ -269,17 +317,9 @@ func (s *Service) Sync(c *nodes.Conn, req *nagiv1.ReportRequest) {
 		if cs == nil && len(r.Failover) > 0 {
 			continue
 		}
-		// 正在部署这个项目时跳过：部署完会推最新的配置。
-		l := s.lock(r.ProjectID)
-		if !l.TryLock() {
-			continue
-		}
-		err := s.push(ctx, r.ProjectID, r.Name)
-		l.Unlock()
+		err := s.syncReportedContainer(ctx, c, r.ProjectID, r.Name, cs != nil && ownCache)
 		if err != nil {
 			s.Log.Warn("补推容器配置失败", "project", r.ProjectID, "container", r.Name, "node", c.NodeID, "err", err)
-		} else {
-			s.Log.Info("已补推容器配置", "project", r.ProjectID, "container", r.Name, "node", c.NodeID)
 		}
 	}
 	s.pushAllLinks(ctx)

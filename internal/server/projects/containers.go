@@ -237,8 +237,7 @@ func checkDisplayName(name string) (string, error) {
 	return name, nil
 }
 
-// SetDisplayName 修改容器的显示名称。只用于界面显示，不影响容器名、目录和项目内网地址；
-// 推给节点缓存，换面板时据此拼回。节点不在线时等它上线后由 Sync 补推。
+// SetDisplayName 修改面板上的显示名称。修订号变化由节点上报触发 Sync 补推，保存不等节点。
 func (s *Service) SetDisplayName(ctx context.Context, projectID, name, display string) (*nagiv1.Project, error) {
 	display, err := checkDisplayName(display)
 	if err != nil {
@@ -260,7 +259,6 @@ func (s *Service) SetDisplayName(ctx context.Context, projectID, name, display s
 	if err := s.Q.SetContainerDisplayName(ctx, store.SetContainerDisplayNameParams{DisplayName: display, ProjectID: projectID, Name: name}); err != nil {
 		return nil, err
 	}
-	_ = s.push(context.WithoutCancel(ctx), projectID, name)
 	return s.reload(ctx, projectID)
 }
 
