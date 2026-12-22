@@ -8,6 +8,18 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.1-pre.3
+
+This is a prerelease of v0.38.1, available only through the prerelease channel.
+
+### Improvements
+
+- Compare routing history in both directions on a shared timeline. Expand a snapshot to see direct packet loss when a measurement is available.
+
+### Fixes
+
+- Fixed some long audit parameters exceeding the record size limit after truncation.
+
 ## v0.38.1-pre.2
 
 This is a prerelease of v0.38.1, available only through the prerelease channel.
