@@ -151,6 +151,11 @@ public interface SettingsServiceClientInterface {
    */
   public suspend fun createAccessToken(request: CreateAccessTokenRequest, headers: Headers = emptyMap()): ResponseMessage<CreateAccessTokenResponse>
 
+  /**
+   *  修改 MCP 调用限额。管理员也能改其他成员的；要先做高权限确认。
+   */
+  public suspend fun updateAccessTokenRate(request: UpdateAccessTokenRateRequest, headers: Headers = emptyMap()): ResponseMessage<UpdateAccessTokenRateResponse>
+
   public suspend fun revokeAccessToken(request: RevokeAccessTokenRequest, headers: Headers = emptyMap()): ResponseMessage<RevokeAccessTokenResponse>
 
   /**

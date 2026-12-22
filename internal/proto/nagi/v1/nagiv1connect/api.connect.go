@@ -396,6 +396,9 @@ const (
 	// SettingsServiceCreateAccessTokenProcedure is the fully-qualified name of the SettingsService's
 	// CreateAccessToken RPC.
 	SettingsServiceCreateAccessTokenProcedure = "/nagi.v1.SettingsService/CreateAccessToken"
+	// SettingsServiceUpdateAccessTokenRateProcedure is the fully-qualified name of the
+	// SettingsService's UpdateAccessTokenRate RPC.
+	SettingsServiceUpdateAccessTokenRateProcedure = "/nagi.v1.SettingsService/UpdateAccessTokenRate"
 	// SettingsServiceRevokeAccessTokenProcedure is the fully-qualified name of the SettingsService's
 	// RevokeAccessToken RPC.
 	SettingsServiceRevokeAccessTokenProcedure = "/nagi.v1.SettingsService/RevokeAccessToken"
@@ -3311,6 +3314,8 @@ type SettingsServiceClient interface {
 	ListAccessTokens(context.Context, *connect.Request[v1.ListAccessTokensRequest]) (*connect.Response[v1.ListAccessTokensResponse], error)
 	// 生成个人访问令牌，只能给自己生成，要先做高权限确认。
 	CreateAccessToken(context.Context, *connect.Request[v1.CreateAccessTokenRequest]) (*connect.Response[v1.CreateAccessTokenResponse], error)
+	// 修改 MCP 调用限额。管理员也能改其他成员的；要先做高权限确认。
+	UpdateAccessTokenRate(context.Context, *connect.Request[v1.UpdateAccessTokenRateRequest]) (*connect.Response[v1.UpdateAccessTokenRateResponse], error)
 	RevokeAccessToken(context.Context, *connect.Request[v1.RevokeAccessTokenRequest]) (*connect.Response[v1.RevokeAccessTokenResponse], error)
 	// 审计日志（见 docs/audit.md）。管理员看全部；操作员和只读成员只看访问范围内项目的记录，不含 IP 和浏览器。
 	ListAuditEvents(context.Context, *connect.Request[v1.ListAuditEventsRequest]) (*connect.Response[v1.ListAuditEventsResponse], error)
@@ -3560,6 +3565,12 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("CreateAccessToken")),
 			connect.WithClientOptions(opts...),
 		),
+		updateAccessTokenRate: connect.NewClient[v1.UpdateAccessTokenRateRequest, v1.UpdateAccessTokenRateResponse](
+			httpClient,
+			baseURL+SettingsServiceUpdateAccessTokenRateProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("UpdateAccessTokenRate")),
+			connect.WithClientOptions(opts...),
+		),
 		revokeAccessToken: connect.NewClient[v1.RevokeAccessTokenRequest, v1.RevokeAccessTokenResponse](
 			httpClient,
 			baseURL+SettingsServiceRevokeAccessTokenProcedure,
@@ -3719,6 +3730,7 @@ type settingsServiceClient struct {
 	revokeSession            *connect.Client[v1.RevokeSessionRequest, v1.RevokeSessionResponse]
 	listAccessTokens         *connect.Client[v1.ListAccessTokensRequest, v1.ListAccessTokensResponse]
 	createAccessToken        *connect.Client[v1.CreateAccessTokenRequest, v1.CreateAccessTokenResponse]
+	updateAccessTokenRate    *connect.Client[v1.UpdateAccessTokenRateRequest, v1.UpdateAccessTokenRateResponse]
 	revokeAccessToken        *connect.Client[v1.RevokeAccessTokenRequest, v1.RevokeAccessTokenResponse]
 	listAuditEvents          *connect.Client[v1.ListAuditEventsRequest, v1.ListAuditEventsResponse]
 	getAuditEvent            *connect.Client[v1.GetAuditEventRequest, v1.GetAuditEventResponse]
@@ -3911,6 +3923,11 @@ func (c *settingsServiceClient) CreateAccessToken(ctx context.Context, req *conn
 	return c.createAccessToken.CallUnary(ctx, req)
 }
 
+// UpdateAccessTokenRate calls nagi.v1.SettingsService.UpdateAccessTokenRate.
+func (c *settingsServiceClient) UpdateAccessTokenRate(ctx context.Context, req *connect.Request[v1.UpdateAccessTokenRateRequest]) (*connect.Response[v1.UpdateAccessTokenRateResponse], error) {
+	return c.updateAccessTokenRate.CallUnary(ctx, req)
+}
+
 // RevokeAccessToken calls nagi.v1.SettingsService.RevokeAccessToken.
 func (c *settingsServiceClient) RevokeAccessToken(ctx context.Context, req *connect.Request[v1.RevokeAccessTokenRequest]) (*connect.Response[v1.RevokeAccessTokenResponse], error) {
 	return c.revokeAccessToken.CallUnary(ctx, req)
@@ -4073,6 +4090,8 @@ type SettingsServiceHandler interface {
 	ListAccessTokens(context.Context, *connect.Request[v1.ListAccessTokensRequest]) (*connect.Response[v1.ListAccessTokensResponse], error)
 	// 生成个人访问令牌，只能给自己生成，要先做高权限确认。
 	CreateAccessToken(context.Context, *connect.Request[v1.CreateAccessTokenRequest]) (*connect.Response[v1.CreateAccessTokenResponse], error)
+	// 修改 MCP 调用限额。管理员也能改其他成员的；要先做高权限确认。
+	UpdateAccessTokenRate(context.Context, *connect.Request[v1.UpdateAccessTokenRateRequest]) (*connect.Response[v1.UpdateAccessTokenRateResponse], error)
 	RevokeAccessToken(context.Context, *connect.Request[v1.RevokeAccessTokenRequest]) (*connect.Response[v1.RevokeAccessTokenResponse], error)
 	// 审计日志（见 docs/audit.md）。管理员看全部；操作员和只读成员只看访问范围内项目的记录，不含 IP 和浏览器。
 	ListAuditEvents(context.Context, *connect.Request[v1.ListAuditEventsRequest]) (*connect.Response[v1.ListAuditEventsResponse], error)
@@ -4318,6 +4337,12 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("CreateAccessToken")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServiceUpdateAccessTokenRateHandler := connect.NewUnaryHandler(
+		SettingsServiceUpdateAccessTokenRateProcedure,
+		svc.UpdateAccessTokenRate,
+		connect.WithSchema(settingsServiceMethods.ByName("UpdateAccessTokenRate")),
+		connect.WithHandlerOptions(opts...),
+	)
 	settingsServiceRevokeAccessTokenHandler := connect.NewUnaryHandler(
 		SettingsServiceRevokeAccessTokenProcedure,
 		svc.RevokeAccessToken,
@@ -4508,6 +4533,8 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServiceListAccessTokensHandler.ServeHTTP(w, r)
 		case SettingsServiceCreateAccessTokenProcedure:
 			settingsServiceCreateAccessTokenHandler.ServeHTTP(w, r)
+		case SettingsServiceUpdateAccessTokenRateProcedure:
+			settingsServiceUpdateAccessTokenRateHandler.ServeHTTP(w, r)
 		case SettingsServiceRevokeAccessTokenProcedure:
 			settingsServiceRevokeAccessTokenHandler.ServeHTTP(w, r)
 		case SettingsServiceListAuditEventsProcedure:
@@ -4691,6 +4718,10 @@ func (UnimplementedSettingsServiceHandler) ListAccessTokens(context.Context, *co
 
 func (UnimplementedSettingsServiceHandler) CreateAccessToken(context.Context, *connect.Request[v1.CreateAccessTokenRequest]) (*connect.Response[v1.CreateAccessTokenResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.SettingsService.CreateAccessToken is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) UpdateAccessTokenRate(context.Context, *connect.Request[v1.UpdateAccessTokenRateRequest]) (*connect.Response[v1.UpdateAccessTokenRateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("nagi.v1.SettingsService.UpdateAccessTokenRate is not implemented"))
 }
 
 func (UnimplementedSettingsServiceHandler) RevokeAccessToken(context.Context, *connect.Request[v1.RevokeAccessTokenRequest]) (*connect.Response[v1.RevokeAccessTokenResponse], error) {

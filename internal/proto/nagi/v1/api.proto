@@ -114,6 +114,8 @@ message ApproveOAuthRequest {
   bool allow_node_exec = 6;
   // 管理面板（见 docs/mcp.md#管理面板）：面板设置、告警渠道、审计、面板更新等。只有管理员能勾。
   bool allow_panel = 7;
+  // 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+  uint32 mcp_calls_per_minute = 8;
 }
 
 message ApproveOAuthResponse {
@@ -751,6 +753,8 @@ service SettingsService {
   rpc ListAccessTokens(ListAccessTokensRequest) returns (ListAccessTokensResponse);
   // 生成个人访问令牌，只能给自己生成，要先做高权限确认。
   rpc CreateAccessToken(CreateAccessTokenRequest) returns (CreateAccessTokenResponse);
+  // 修改 MCP 调用限额。管理员也能改其他成员的；要先做高权限确认。
+  rpc UpdateAccessTokenRate(UpdateAccessTokenRateRequest) returns (UpdateAccessTokenRateResponse);
   rpc RevokeAccessToken(RevokeAccessTokenRequest) returns (RevokeAccessTokenResponse);
   // 审计日志（见 docs/audit.md）。管理员看全部；操作员和只读成员只看访问范围内项目的记录，不含 IP 和浏览器。
   rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
@@ -850,6 +854,8 @@ message AccessToken {
   string last_client = 12;
   // 管理面板（见 docs/mcp.md#管理面板），只有管理员的令牌能有。
   bool allow_panel = 13;
+  // 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+  uint32 mcp_calls_per_minute = 14;
 }
 
 message ListAccessTokensRequest {
@@ -872,6 +878,8 @@ message CreateAccessTokenRequest {
   repeated string networks = 6;
   // 管理面板（见 docs/mcp.md#管理面板）。只有管理员能勾选。
   bool allow_panel = 7;
+  // 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+  uint32 mcp_calls_per_minute = 8;
 }
 
 message CreateAccessTokenResponse {
@@ -2342,3 +2350,11 @@ message NodeColumns {
 }
 
 message SetNodeColumnsResponse {}
+
+message UpdateAccessTokenRateRequest {
+  int64 id = 1;
+  // 每滚动 60 秒的 MCP 工具调用上限。0 恢复默认值。
+  uint32 mcp_calls_per_minute = 2;
+}
+
+message UpdateAccessTokenRateResponse {}

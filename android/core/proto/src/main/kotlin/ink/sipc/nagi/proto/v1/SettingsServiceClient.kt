@@ -496,6 +496,21 @@ public class SettingsServiceClient(
   )
 
 
+  /**
+   *  修改 MCP 调用限额。管理员也能改其他成员的；要先做高权限确认。
+   */
+  override suspend fun updateAccessTokenRate(request: UpdateAccessTokenRateRequest, headers: Headers): ResponseMessage<UpdateAccessTokenRateResponse> = client.unary(
+    request,
+    headers,
+    MethodSpec(
+    "nagi.v1.SettingsService/UpdateAccessTokenRate",
+      ink.sipc.nagi.proto.v1.UpdateAccessTokenRateRequest::class,
+      ink.sipc.nagi.proto.v1.UpdateAccessTokenRateResponse::class,
+      StreamType.UNARY,
+    ),
+  )
+
+
   override suspend fun revokeAccessToken(request: RevokeAccessTokenRequest, headers: Headers): ResponseMessage<RevokeAccessTokenResponse> = client.unary(
     request,
     headers,

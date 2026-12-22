@@ -83,6 +83,7 @@ export default {
     MCPToolDenied: "MCP call denied",
     CreateAccessToken: "Generate access token",
     CreateAppPairing: "Generate phone pairing code",
+    UpdateAccessTokenRate: "Edit MCP call limit",
     RevokeAccessToken: "Revoke access token",
     ApproveOAuth: "OAuth authorization",
     SetBackupNode: "Set backup node",

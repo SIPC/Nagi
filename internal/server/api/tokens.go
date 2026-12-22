@@ -17,10 +17,19 @@ import (
 
 // 访问令牌和 OAuth 授权页（见 docs/mcp.md#登录）。
 
+func validateMCPRate(limit uint32) error {
+	const max = 600
+	if limit > max {
+		return connect.NewError(connect.CodeInvalidArgument, i18n.Errorf("MCP 调用限额须为每分钟 1 至 %d 次，或使用默认值", max))
+	}
+	return nil
+}
+
 func accessTokenInfo(t store.AccessToken) *nagiv1.AccessToken {
 	out := &nagiv1.AccessToken{
 		Id: t.ID, Name: t.Name, Source: t.Source, AllowWrite: t.AllowWrite, AllowExec: t.AllowExec, AllowNodeExec: t.AllowNodeExec, AllowPanel: t.AllowPanel,
 		CreatedAt: timestamppb.New(time.Unix(t.CreatedAt, 0)), LastIp: t.LastIP, LastClient: t.LastClient,
+		McpCallsPerMinute: t.MCPCallsPerMinute,
 	}
 	if t.Networks != "" {
 		out.Networks = strings.Split(t.Networks, "\n")
@@ -77,6 +86,9 @@ func (s *settingsService) CreateAccessToken(ctx context.Context, req *connect.Re
 	if m.GetDays() > 3650 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, i18n.New("有效期不能超过 10 年"))
 	}
+	if err := validateMCPRate(m.GetMcpCallsPerMinute()); err != nil {
+		return nil, err
+	}
 	if n, err := s.Q.CountAccessTokens(ctx, u.ID); err != nil {
 		return nil, err
 	} else if n >= oauth.MaxTokens {
@@ -88,6 +100,7 @@ func (s *settingsService) CreateAccessToken(ctx context.Context, req *connect.Re
 	t := store.AccessToken{
 		UserID: u.ID, Name: name, Source: auth.TokenSourcePersonal, TokenHash: auth.HashToken(secret),
 		AllowWrite: m.GetAllowWrite(), AllowExec: m.GetAllowExec() && u.Can(auth.PermTerminal), CreatedAt: now.Unix(),
+		MCPCallsPerMinute: m.GetMcpCallsPerMinute(),
 	}
 	// 节点终端等于节点的 root：要「节点终端和文件」权限（创建令牌本身已经要求确认过身份）。
 	if m.GetAllowNodeExec() {
@@ -121,6 +134,26 @@ func (s *settingsService) CreateAccessToken(ctx context.Context, req *connect.Re
 	}
 	t.ID = id
 	return connect.NewResponse(&nagiv1.CreateAccessTokenResponse{Token: accessTokenInfo(t), Secret: secret}), nil
+}
+
+func (s *settingsService) UpdateAccessTokenRate(ctx context.Context, req *connect.Request[nagiv1.UpdateAccessTokenRateRequest]) (*connect.Response[nagiv1.UpdateAccessTokenRateResponse], error) {
+	limit := req.Msg.GetMcpCallsPerMinute()
+	if err := validateMCPRate(limit); err != nil {
+		return nil, err
+	}
+	u := auth.CurrentUser(ctx)
+	owner := u.ID
+	if u.Role == auth.RoleAdmin {
+		owner = 0
+	}
+	n, err := s.Q.UpdateAccessTokenRate(ctx, req.Msg.GetId(), owner, limit)
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, connect.NewError(connect.CodeNotFound, i18n.New("令牌不存在"))
+	}
+	return connect.NewResponse(&nagiv1.UpdateAccessTokenRateResponse{}), nil
 }
 
 func (s *settingsService) RevokeAccessToken(ctx context.Context, req *connect.Request[nagiv1.RevokeAccessTokenRequest]) (*connect.Response[nagiv1.RevokeAccessTokenResponse], error) {
@@ -168,8 +201,13 @@ func (s *authService) ApproveOAuth(ctx context.Context, req *connect.Request[nag
 	if u := auth.CurrentUser(ctx); m.GetAllow() && !(u.Elevated() && u.ElevatedBy == auth.ElevatedByPassword) {
 		return nil, elevationError()
 	}
+	if m.GetAllow() {
+		if err := validateMCPRate(m.GetMcpCallsPerMinute()); err != nil {
+			return nil, err
+		}
+	}
 	redirect, err := s.OAuth.Approve(ctx, auth.CurrentUser(ctx), m.GetRequest(), s.Auth.IssuerOf(ctx), m.GetAllow(), m.GetDays(),
-		oauth.Grant{Write: m.GetAllowWrite(), Exec: m.GetAllowExec(), Node: m.GetAllowNodeExec(), Panel: m.GetAllowPanel()})
+		oauth.Grant{Write: m.GetAllowWrite(), Exec: m.GetAllowExec(), Node: m.GetAllowNodeExec(), Panel: m.GetAllowPanel(), MCPCallsPerMinute: m.GetMcpCallsPerMinute()})
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}

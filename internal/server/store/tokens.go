@@ -34,19 +34,21 @@ type AccessToken struct {
 	// SeenNetworks 是用过的网段，一行一个。
 	SeenNetworks string
 	// LastClient 是最近一次使用的客户端（User-Agent）。
-	LastClient string
+	LastClient        string
+	MCPCallsPerMinute uint32
+	MCPRateKey        string
 }
 
 const accessTokenColumns = `id, user_id, name, source, client_id, token_hash, refresh_hash, prev_refresh_hash,
 	allow_write, allow_exec, allow_node_exec, created_at, expires_at, refresh_expires_at, last_used_at, last_ip,
-	networks, seen_networks, last_client, allow_panel`
+	networks, seen_networks, last_client, allow_panel, mcp_calls_per_minute, mcp_rate_key`
 
 func scanAccessToken(row interface{ Scan(...any) error }) (AccessToken, error) {
 	var t AccessToken
 	var write, exec, nodeExec, panel int64
 	err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Source, &t.ClientID, &t.TokenHash, &t.RefreshHash, &t.PrevRefreshHash,
 		&write, &exec, &nodeExec, &t.CreatedAt, &t.ExpiresAt, &t.RefreshExpiresAt, &t.LastUsedAt, &t.LastIP,
-		&t.Networks, &t.SeenNetworks, &t.LastClient, &panel)
+		&t.Networks, &t.SeenNetworks, &t.LastClient, &panel, &t.MCPCallsPerMinute, &t.MCPRateKey)
 	t.AllowWrite, t.AllowExec, t.AllowNodeExec, t.AllowPanel = write != 0, exec != 0, nodeExec != 0, panel != 0
 	return t, err
 }
@@ -61,9 +63,10 @@ func flag(b bool) int64 {
 // InsertAccessToken 保存新令牌，返回 ID。
 func (q *Queries) InsertAccessToken(ctx context.Context, t AccessToken) (int64, error) {
 	res, err := q.db.ExecContext(ctx, `INSERT INTO api_tokens (user_id, name, source, client_id, token_hash, refresh_hash,
-		allow_write, allow_exec, allow_node_exec, allow_panel, created_at, expires_at, refresh_expires_at, networks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		allow_write, allow_exec, allow_node_exec, allow_panel, created_at, expires_at, refresh_expires_at, networks,
+		mcp_calls_per_minute, mcp_rate_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.UserID, t.Name, t.Source, t.ClientID, t.TokenHash, t.RefreshHash, flag(t.AllowWrite), flag(t.AllowExec), flag(t.AllowNodeExec), flag(t.AllowPanel),
-		t.CreatedAt, t.ExpiresAt, t.RefreshExpiresAt, t.Networks)
+		t.CreatedAt, t.ExpiresAt, t.RefreshExpiresAt, t.Networks, t.MCPCallsPerMinute, t.TokenHash)
 	if err != nil {
 		return 0, err
 	}
@@ -146,6 +149,16 @@ func (q *Queries) CountAccessTokens(ctx context.Context, userID int64) (int64, e
 	var n int64
 	err := q.db.QueryRowContext(ctx, "SELECT count(*) FROM api_tokens WHERE user_id = ?", userID).Scan(&n)
 	return n, err
+}
+
+// UpdateAccessTokenRate 只改指定成员的 MCP 凭据。owner 为 0 时可改任一成员的。
+func (q *Queries) UpdateAccessTokenRate(ctx context.Context, id, owner int64, limit uint32) (int64, error) {
+	res, err := q.db.ExecContext(ctx, `UPDATE api_tokens SET mcp_calls_per_minute = ?1
+		WHERE id = ?2 AND (?3 = 0 OR user_id = ?3) AND source IN ('personal', 'oauth')`, limit, id, owner)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // DeleteAccessToken 吊销一个令牌，返回删掉的条数。

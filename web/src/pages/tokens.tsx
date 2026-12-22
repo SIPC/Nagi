@@ -1,5 +1,5 @@
 // 访问令牌（MCP 接入，见 docs/mcp.md）：账号安全里的令牌列表、生成令牌，管理员查看成员的令牌，OAuth 授权页。
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { confirmAction } from "@/components/confirm";
@@ -15,6 +15,17 @@ import { CopyTextButton } from "@/pages/access";
 
 const expiryDays = [30, 90, 365, 0];
 
+function MCPRateField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const id = useId();
+  return (
+    <Field label={t.tokens.rate} htmlFor={id}>
+      <Input id={id} type="number" min={1} max={600} step={1} value={value} aria-describedby={`${id}-hint`}
+        placeholder={t.tokens.rateDefault} onChange={(e) => onChange(e.target.value)} />
+      <p id={`${id}-hint`} className="leading-5 text-muted-foreground">{t.tokens.rateHint}</p>
+    </Field>
+  );
+}
+
 // mcpUrl：MCP 的地址。开了安全入口时要带着入口（见 docs/mcp.md#入口），入口只有管理员知道。
 function useMcpUrl() {
   const sec = useQuery({ queryKey: ["security"], queryFn: () => settingsClient.getSecurity({}) });
@@ -29,6 +40,7 @@ function tokenSummary(tk: AccessToken) {
   const expires = toDate(tk.expiresAt);
   const parts = [
     tk.source === "oauth" ? k.sourceOAuth : k.sourcePersonal,
+    tk.mcpCallsPerMinute ? k.rateSummary(tk.mcpCallsPerMinute) : k.rateDefault,
     tk.allowWrite ? k.write : k.readOnly,
     ...(tk.allowExec ? [k.exec] : []),
     ...(tk.allowNodeExec ? [k.nodeExec] : []),
@@ -45,6 +57,7 @@ export function AccessTokenList({ userId = 0n, emptyAction }: { userId?: bigint;
   const key = ["access-tokens", String(userId)];
   const tokens = useQuery({ queryKey: key, queryFn: () => settingsClient.listAccessTokens({ userId }) });
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<AccessToken | null>(null);
   const revoke = async (tk: AccessToken) => {
     if (!(await confirmAction(t.tokens.revokeConfirm(tk.name), { action: t.tokens.revokeToken, danger: true }))) return;
     setError("");
@@ -77,17 +90,51 @@ export function AccessTokenList({ userId = 0n, emptyAction }: { userId?: bigint;
                     width: "w-36",
                   },
                 ]}
+                actionsWidth="w-36"
                 actions={
-                  <Button size="row" variant="ghost" onClick={() => revoke(tk)}>
-                    {t.tokens.revoke}
-                  </Button>
+                  <>
+                    <Button size="row" variant="ghost" onClick={() => setEditing(tk)}>{t.tokens.editRate}</Button>
+                    <Button size="row" variant="ghost" onClick={() => revoke(tk)}>{t.tokens.revoke}</Button>
+                  </>
                 }
               />
             );
           })}
         </List>
       )}
+      <Dialog open={!!editing} onClose={() => setEditing(null)} title={t.tokens.editRate} description={editing?.name}>
+        {editing && <EditTokenRate token={editing} onCancel={() => setEditing(null)} onDone={() => {
+          setEditing(null);
+          queryClient.invalidateQueries({ queryKey: ["access-tokens"] });
+        }} />}
+      </Dialog>
     </>
+  );
+}
+
+function EditTokenRate({ token, onCancel, onDone }: { token: AccessToken; onCancel: () => void; onDone: () => void }) {
+  const [rate, setRate] = useState(token.mcpCallsPerMinute ? String(token.mcpCallsPerMinute) : "");
+  const save = useMutation({
+    mutationFn: async () => {
+      const req = { id: token.id, mcpCallsPerMinute: Number(rate) };
+      try {
+        return await settingsClient.updateAccessTokenRate(req);
+      } catch (err) {
+        if (!isElevationRequired(err) || !(await requireElevation(t.tokens.rateElevate, { passwordOnly: true }))) throw err;
+        return settingsClient.updateAccessTokenRate(req);
+      }
+    },
+    onSuccess: onDone,
+  });
+  return (
+    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <MCPRateField value={rate} onChange={setRate} />
+      {save.error && <Alert>{errorMessage(save.error)}</Alert>}
+      <DialogActions>
+        <Button variant="outline" onClick={onCancel}>{t.common.actions.cancel}</Button>
+        <Button type="submit" disabled={save.isPending}>{save.isPending && <Spinner />}{t.common.actions.save}</Button>
+      </DialogActions>
+    </form>
   );
 }
 
@@ -101,11 +148,13 @@ function CreateToken({ onDone, onCancel }: { onDone: (res: CreateAccessTokenResp
   const [nodeExec, setNodeExec] = useState(false);
   const [panel, setPanel] = useState(false);
   const [networks, setNetworks] = useState("");
+  const [rate, setRate] = useState("");
   const create = useMutation({
     mutationFn: async () => {
       const req = {
         name,
         days,
+        mcpCallsPerMinute: Number(rate),
         allowWrite: write,
         allowExec: exec,
         allowNodeExec: opts.nodeExec && nodeExec,
@@ -183,6 +232,7 @@ function CreateToken({ onDone, onCancel }: { onDone: (res: CreateAccessTokenResp
         {/* 和管理员登录地址一样一行一个（逗号分隔也认）。 */}
         <Textarea id="token-networks" rows={Math.max(1, networks.split("\n").length)} value={networks} onChange={(e) => setNetworks(e.target.value)} placeholder="203.0.113.0/24" spellCheck={false} className={cn(oneLineTextarea, "font-mono text-[13px] max-md:text-base")} />
       </Field>
+      <MCPRateField value={rate} onChange={setRate} />
       {create.error && <Alert>{errorMessage(create.error)}</Alert>}
       <DialogActions>
         <Button variant="outline" onClick={onCancel}>
@@ -305,10 +355,11 @@ export function OAuthAuthorizePage() {
   const [exec, setExec] = useState(false);
   const [nodeExec, setNodeExec] = useState(false);
   const [panel, setPanel] = useState(false);
+  const [rate, setRate] = useState("");
   const [leaving, setLeaving] = useState(false);
   const approve = useMutation({
     mutationFn: async (allow: boolean) => {
-      const req = { request, allow, days, allowWrite: write, allowExec: exec, allowNodeExec: nodeExec, allowPanel: panel };
+      const req = { request, allow, days, allowWrite: write, allowExec: exec, allowNodeExec: nodeExec, allowPanel: panel, mcpCallsPerMinute: allow ? Number(rate) : 0 };
       try {
         return await authClient.approveOAuth(req);
       } catch (err) {
@@ -406,6 +457,7 @@ export function OAuthAuthorizePage() {
             </div>
           </Field>
         )}
+        <MCPRateField value={rate} onChange={setRate} />
         {approve.error && <Alert>{errorMessage(approve.error)}</Alert>}
         <div className="grid grid-cols-2 gap-2">
           {/* 转圈跟着被点的按钮：approve.variables 是这次提交的是允许还是拒绝。 */}

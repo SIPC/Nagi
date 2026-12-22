@@ -7,6 +7,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -49,10 +50,10 @@ type Options struct {
 	Log     *slog.Logger
 }
 
-// 每个令牌每分钟的调用上限（见 docs/mcp.md#安全）。
+// 每份凭据的默认总限额和「执行命令」类工具的固定子限额（见 docs/mcp.md#安全）。
 const (
-	callsPerMinute = 60
-	execPerMinute  = 10
+	defaultCallsPerMinute = 60
+	execPerMinute         = 10
 )
 
 type handler struct {
@@ -62,8 +63,14 @@ type handler struct {
 	http    http.Handler
 
 	mu      sync.Mutex
-	calls   map[int64][]callStamp
+	calls   map[string][]callStamp
+	swept   time.Time
 	uploads sync.Map // 一次性凭证的哈希 → pendingUpload
+}
+
+type credentialRate struct {
+	key   string
+	limit uint32
 }
 
 type callStamp struct {
@@ -84,7 +91,7 @@ type clients struct {
 
 // Mount 挂上 /mcp 和 OAuth 的地址。
 func Mount(mux *http.ServeMux, o Options) {
-	h := &handler{o: o, schemas: mcp.NewSchemaCache(), calls: map[int64][]callStamp{}}
+	h := &handler{o: o, schemas: mcp.NewSchemaCache(), calls: map[string][]callStamp{}}
 	hc := &http.Client{Transport: inProcess{o.Handler}}
 	const base = "http://nagi.internal"
 	h.clients = clients{
@@ -128,7 +135,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if err != nil {
 			return nil, err
 		}
-		info := &mcpauth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{userExtra: u, "tokenHash": t.TokenHash, "endpoint": oauth.ResourceURL(r)}}
+		info := &mcpauth.TokenInfo{UserID: strconv.FormatInt(u.ID, 10), Extra: map[string]any{
+			userExtra: u, "tokenHash": t.TokenHash, "endpoint": oauth.ResourceURL(r),
+			"rate": credentialRate{key: t.MCPRateKey, limit: t.MCPCallsPerMinute},
+		}}
 		if t.ExpiresAt > 0 {
 			info.Expiration = time.Unix(t.ExpiresAt, 0)
 		}
@@ -194,28 +204,43 @@ func userOf(req *mcp.CallToolRequest) (auth.User, bool) {
 	return u, ok
 }
 
-// allow 按令牌限制调用频率。
-func (h *handler) allow(u auth.User, exec bool) bool {
+// allow 按凭据限制调用频率。OAuth 刷新不会更换 key。
+func (h *handler) allow(rate credentialRate, exec bool) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := time.Now()
-	kept := h.calls[u.TokenID][:0]
-	n, nExec := 0, 0
-	for _, c := range h.calls[u.TokenID] {
+	if now.Sub(h.swept) >= time.Minute {
+		for key, calls := range h.calls {
+			if now.Sub(calls[len(calls)-1].at) >= time.Minute {
+				delete(h.calls, key)
+			}
+		}
+		h.swept = now
+	}
+	limit := int(rate.limit)
+	if limit == 0 {
+		limit = defaultCallsPerMinute
+	}
+	kept := h.calls[rate.key][:0]
+	nExec := 0
+	for _, c := range h.calls[rate.key] {
 		if now.Sub(c.at) < time.Minute {
 			kept = append(kept, c)
-			n++
 			if c.exec {
 				nExec++
 			}
 		}
 	}
-	if n >= callsPerMinute || exec && nExec >= execPerMinute {
-		h.calls[u.TokenID] = kept
-		return false
+	if len(kept) >= limit {
+		h.calls[rate.key] = kept
+		return fmt.Errorf("too many calls: this MCP credential's tool call limit is %d per rolling 60 seconds; try again in a minute", limit)
 	}
-	h.calls[u.TokenID] = append(kept, callStamp{at: now, exec: exec})
-	return true
+	if exec && nExec >= execPerMinute {
+		h.calls[rate.key] = kept
+		return fmt.Errorf("too many calls: tools requiring run-commands permission share a limit of %d calls per rolling 60 seconds for this MCP credential; try again in a minute", execPerMinute)
+	}
+	h.calls[rate.key] = append(kept, callStamp{at: now, exec: exec})
+	return nil
 }
 
 // ---- 进程内调用 ----

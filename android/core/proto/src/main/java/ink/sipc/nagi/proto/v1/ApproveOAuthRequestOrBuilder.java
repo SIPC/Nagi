@@ -68,4 +68,14 @@ public interface ApproveOAuthRequestOrBuilder extends
    * @return The allowPanel.
    */
   boolean getAllowPanel();
+
+  /**
+   * <pre>
+   * 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+   * </pre>
+   *
+   * <code>uint32 mcp_calls_per_minute = 8 [json_name = "mcpCallsPerMinute"];</code>
+   * @return The mcpCallsPerMinute.
+   */
+  int getMcpCallsPerMinute();
 }

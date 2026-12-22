@@ -219,11 +219,12 @@ var selfProcedures = map[string]bool{
 	"/nagi.v1.SettingsService/ListAuditEvents": true,
 	// 版本号所有人都能看；force（让面板联网检查）只给管理员，处理函数里检查。
 	"/nagi.v1.SettingsService/CheckPanelUpdate": true, "/nagi.v1.SettingsService/GetPanelReleaseNotes": true,
-	// 自己的两步验证、通行密钥、登录设备和访问令牌。看、吊销别人的令牌只给管理员（处理函数里检查）。
+	// 自己的两步验证、通行密钥、登录设备和访问令牌。看、修改限额、吊销别人的令牌只给管理员（处理函数里检查）。
 	"/nagi.v1.SettingsService/GetSecurity": true, "/nagi.v1.SettingsService/BeginTOTP": true,
 	"/nagi.v1.SettingsService/EnableTOTP": true, "/nagi.v1.SettingsService/DisableTOTP": true,
 	"/nagi.v1.SettingsService/ListSessions": true, "/nagi.v1.SettingsService/RevokeSession": true,
 	"/nagi.v1.SettingsService/ListAccessTokens": true, "/nagi.v1.SettingsService/CreateAccessToken": true,
+	"/nagi.v1.SettingsService/UpdateAccessTokenRate":    true,
 	"/nagi.v1.SettingsService/RevokeAccessToken":        true,
 	"/nagi.v1.SettingsService/BeginPasskeyRegistration": true, "/nagi.v1.SettingsService/AddPasskey": true,
 	"/nagi.v1.SettingsService/DeletePasskey": true,

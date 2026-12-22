@@ -24,6 +24,7 @@ var tokenElevationRules = map[string]string{
 	nagiv1connect.AlertServiceClearAlertsProcedure:                 "",
 	nagiv1connect.SettingsServiceTestAuditSinkProcedure:            "",
 	nagiv1connect.SettingsServiceCreateAccessTokenProcedure:        "",
+	nagiv1connect.SettingsServiceUpdateAccessTokenRateProcedure:    "",
 	nagiv1connect.SettingsServiceBeginTOTPProcedure:                "",
 	nagiv1connect.SettingsServiceBeginPasskeyRegistrationProcedure: "",
 	nagiv1connect.SettingsServiceSetAdminNetworksProcedure:         "",

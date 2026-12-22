@@ -195,9 +195,10 @@ func def[In any](t tool, fn func(c *call, in In) (any, error)) tool {
 				h.record(lookup, u, t, args, audit.ResultDenied, denied, 0, 0, nil)
 				return nil, nil, errors.New(denied)
 			}
-			if !h.allow(u, t.exec) {
-				h.record(lookup, u, t, args, audit.ResultDenied, "too many calls", 0, 0, nil)
-				return nil, nil, errors.New("too many calls, try again in a minute")
+			rate := req.Extra.TokenInfo.Extra["rate"].(credentialRate)
+			if err := h.allow(rate, t.exec); err != nil {
+				h.record(lookup, u, t, args, audit.ResultDenied, err.Error(), 0, 0, nil)
+				return nil, nil, err
 			}
 			// 管理面板的工具每次调用都发一条告警（和节点命令一样），令牌泄露时用户马上知道。
 			if t.panel && h.o.PanelAlert != nil {

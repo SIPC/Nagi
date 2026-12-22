@@ -103,9 +103,10 @@ func sameResource(got, want string) bool {
 	return strings.TrimSuffix(got, "/") == want
 }
 
-// Grant 是成员在授权页勾的权限（和个人访问令牌的选项一样，见 docs/mcp.md#权限）。
+// Grant 是成员在授权页设置的权限和调用限额（见 docs/mcp.md）。
 type Grant struct {
 	Write, Exec, Node, Panel bool
+	MCPCallsPerMinute        uint32
 }
 
 func scopesOf(g Grant) string {
@@ -545,6 +546,7 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request) {
 		UserID: g.userID, Name: g.client.Name, Source: auth.TokenSourceOAuth, ClientID: g.client.ID,
 		TokenHash: auth.HashToken(access), RefreshHash: auth.HashToken(refresh),
 		AllowWrite: g.perm.Write, AllowExec: g.perm.Exec, AllowNodeExec: g.perm.Node, AllowPanel: g.perm.Panel, CreatedAt: now.Unix(), ExpiresAt: now.Add(AccessTTL).Unix(),
+		MCPCallsPerMinute: g.perm.MCPCallsPerMinute,
 	}
 	if g.days > 0 {
 		t.RefreshExpiresAt = now.Add(time.Duration(g.days) * 24 * time.Hour).Unix()

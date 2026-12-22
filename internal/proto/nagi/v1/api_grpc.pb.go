@@ -3776,6 +3776,7 @@ const (
 	SettingsService_RevokeSession_FullMethodName            = "/nagi.v1.SettingsService/RevokeSession"
 	SettingsService_ListAccessTokens_FullMethodName         = "/nagi.v1.SettingsService/ListAccessTokens"
 	SettingsService_CreateAccessToken_FullMethodName        = "/nagi.v1.SettingsService/CreateAccessToken"
+	SettingsService_UpdateAccessTokenRate_FullMethodName    = "/nagi.v1.SettingsService/UpdateAccessTokenRate"
 	SettingsService_RevokeAccessToken_FullMethodName        = "/nagi.v1.SettingsService/RevokeAccessToken"
 	SettingsService_ListAuditEvents_FullMethodName          = "/nagi.v1.SettingsService/ListAuditEvents"
 	SettingsService_GetAuditEvent_FullMethodName            = "/nagi.v1.SettingsService/GetAuditEvent"
@@ -3862,6 +3863,8 @@ type SettingsServiceClient interface {
 	ListAccessTokens(ctx context.Context, in *ListAccessTokensRequest, opts ...grpc.CallOption) (*ListAccessTokensResponse, error)
 	// 生成个人访问令牌，只能给自己生成，要先做高权限确认。
 	CreateAccessToken(ctx context.Context, in *CreateAccessTokenRequest, opts ...grpc.CallOption) (*CreateAccessTokenResponse, error)
+	// 修改 MCP 调用限额。管理员也能改其他成员的；要先做高权限确认。
+	UpdateAccessTokenRate(ctx context.Context, in *UpdateAccessTokenRateRequest, opts ...grpc.CallOption) (*UpdateAccessTokenRateResponse, error)
 	RevokeAccessToken(ctx context.Context, in *RevokeAccessTokenRequest, opts ...grpc.CallOption) (*RevokeAccessTokenResponse, error)
 	// 审计日志（见 docs/audit.md）。管理员看全部；操作员和只读成员只看访问范围内项目的记录，不含 IP 和浏览器。
 	ListAuditEvents(ctx context.Context, in *ListAuditEventsRequest, opts ...grpc.CallOption) (*ListAuditEventsResponse, error)
@@ -4244,6 +4247,16 @@ func (c *settingsServiceClient) CreateAccessToken(ctx context.Context, in *Creat
 	return out, nil
 }
 
+func (c *settingsServiceClient) UpdateAccessTokenRate(ctx context.Context, in *UpdateAccessTokenRateRequest, opts ...grpc.CallOption) (*UpdateAccessTokenRateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateAccessTokenRateResponse)
+	err := c.cc.Invoke(ctx, SettingsService_UpdateAccessTokenRate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *settingsServiceClient) RevokeAccessToken(ctx context.Context, in *RevokeAccessTokenRequest, opts ...grpc.CallOption) (*RevokeAccessTokenResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RevokeAccessTokenResponse)
@@ -4526,6 +4539,8 @@ type SettingsServiceServer interface {
 	ListAccessTokens(context.Context, *ListAccessTokensRequest) (*ListAccessTokensResponse, error)
 	// 生成个人访问令牌，只能给自己生成，要先做高权限确认。
 	CreateAccessToken(context.Context, *CreateAccessTokenRequest) (*CreateAccessTokenResponse, error)
+	// 修改 MCP 调用限额。管理员也能改其他成员的；要先做高权限确认。
+	UpdateAccessTokenRate(context.Context, *UpdateAccessTokenRateRequest) (*UpdateAccessTokenRateResponse, error)
 	RevokeAccessToken(context.Context, *RevokeAccessTokenRequest) (*RevokeAccessTokenResponse, error)
 	// 审计日志（见 docs/audit.md）。管理员看全部；操作员和只读成员只看访问范围内项目的记录，不含 IP 和浏览器。
 	ListAuditEvents(context.Context, *ListAuditEventsRequest) (*ListAuditEventsResponse, error)
@@ -4669,6 +4684,9 @@ func (UnimplementedSettingsServiceServer) ListAccessTokens(context.Context, *Lis
 }
 func (UnimplementedSettingsServiceServer) CreateAccessToken(context.Context, *CreateAccessTokenRequest) (*CreateAccessTokenResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateAccessToken not implemented")
+}
+func (UnimplementedSettingsServiceServer) UpdateAccessTokenRate(context.Context, *UpdateAccessTokenRateRequest) (*UpdateAccessTokenRateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateAccessTokenRate not implemented")
 }
 func (UnimplementedSettingsServiceServer) RevokeAccessToken(context.Context, *RevokeAccessTokenRequest) (*RevokeAccessTokenResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RevokeAccessToken not implemented")
@@ -5363,6 +5381,24 @@ func _SettingsService_CreateAccessToken_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SettingsService_UpdateAccessTokenRate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateAccessTokenRateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SettingsServiceServer).UpdateAccessTokenRate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SettingsService_UpdateAccessTokenRate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SettingsServiceServer).UpdateAccessTokenRate(ctx, req.(*UpdateAccessTokenRateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SettingsService_RevokeAccessToken_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RevokeAccessTokenRequest)
 	if err := dec(in); err != nil {
@@ -5851,6 +5887,10 @@ var SettingsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateAccessToken",
 			Handler:    _SettingsService_CreateAccessToken_Handler,
+		},
+		{
+			MethodName: "UpdateAccessTokenRate",
+			Handler:    _SettingsService_UpdateAccessTokenRate_Handler,
 		},
 		{
 			MethodName: "RevokeAccessToken",

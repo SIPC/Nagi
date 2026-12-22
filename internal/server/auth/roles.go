@@ -73,6 +73,7 @@ var tokenElevated = map[string]tokenNeed{
 // （见 docs/android.md#高权限确认和重新验证）。这些接口也都在 api 的 elevationRequired 里。
 var passwordElevation = map[string]bool{
 	"/nagi.v1.SettingsService/CreateAccessToken":        true,
+	"/nagi.v1.SettingsService/UpdateAccessTokenRate":    true,
 	"/nagi.v1.SettingsService/BeginPasskeyRegistration": true,
 	"/nagi.v1.SettingsService/BeginTOTP":                true,
 	"/nagi.v1.AuthService/CreateAppPairing":             true,

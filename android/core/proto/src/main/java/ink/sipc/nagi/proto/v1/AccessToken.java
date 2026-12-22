@@ -734,6 +734,43 @@ public  final class AccessToken extends
     allowPanel_ = false;
   }
 
+  public static final int MCP_CALLS_PER_MINUTE_FIELD_NUMBER = 14;
+  private int mcpCallsPerMinute_;
+  /**
+   * <pre>
+   * 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+   * </pre>
+   *
+   * <code>uint32 mcp_calls_per_minute = 14 [json_name = "mcpCallsPerMinute"];</code>
+   * @return The mcpCallsPerMinute.
+   */
+  @java.lang.Override
+  public int getMcpCallsPerMinute() {
+    return mcpCallsPerMinute_;
+  }
+  /**
+   * <pre>
+   * 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+   * </pre>
+   *
+   * <code>uint32 mcp_calls_per_minute = 14 [json_name = "mcpCallsPerMinute"];</code>
+   * @param value The mcpCallsPerMinute to set.
+   */
+  private void setMcpCallsPerMinute(int value) {
+    mcpCallsPerMinute_ = value;
+  }
+  /**
+   * <pre>
+   * 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+   * </pre>
+   *
+   * <code>uint32 mcp_calls_per_minute = 14 [json_name = "mcpCallsPerMinute"];</code>
+   */
+  private void clearMcpCallsPerMinute() {
+
+    mcpCallsPerMinute_ = 0;
+  }
+
   public static ink.sipc.nagi.proto.v1.AccessToken parseFrom(
       java.nio.ByteBuffer data)
       throws com.google.protobuf.InvalidProtocolBufferException {
@@ -1568,6 +1605,46 @@ public  final class AccessToken extends
       return this;
     }
 
+    /**
+     * <pre>
+     * 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+     * </pre>
+     *
+     * <code>uint32 mcp_calls_per_minute = 14 [json_name = "mcpCallsPerMinute"];</code>
+     * @return The mcpCallsPerMinute.
+     */
+    @java.lang.Override
+    public int getMcpCallsPerMinute() {
+      return instance.getMcpCallsPerMinute();
+    }
+    /**
+     * <pre>
+     * 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+     * </pre>
+     *
+     * <code>uint32 mcp_calls_per_minute = 14 [json_name = "mcpCallsPerMinute"];</code>
+     * @param value The mcpCallsPerMinute to set.
+     * @return This builder for chaining.
+     */
+    public Builder setMcpCallsPerMinute(int value) {
+      copyOnWrite();
+      instance.setMcpCallsPerMinute(value);
+      return this;
+    }
+    /**
+     * <pre>
+     * 每滚动 60 秒的 MCP 工具调用上限。0 使用默认值。
+     * </pre>
+     *
+     * <code>uint32 mcp_calls_per_minute = 14 [json_name = "mcpCallsPerMinute"];</code>
+     * @return This builder for chaining.
+     */
+    public Builder clearMcpCallsPerMinute() {
+      copyOnWrite();
+      instance.clearMcpCallsPerMinute();
+      return this;
+    }
+
     // @@protoc_insertion_point(builder_scope:nagi.v1.AccessToken)
   }
   @java.lang.Override
@@ -1598,11 +1675,12 @@ public  final class AccessToken extends
             "networks_",
             "lastClient_",
             "allowPanel_",
+            "mcpCallsPerMinute_",
           };
           java.lang.String info =
-              "\u0000\r\u0000\u0001\u0001\r\r\u0000\u0001\u0000\u0001\u0002\u0002\u0208\u0003\u0208" +
-              "\u0004\u0007\u0005\u0007\u0006\u1009\u0000\u0007\u1009\u0001\b\u1009\u0002\t\u0208" +
-              "\n\u0007\u000b\u021a\f\u0208\r\u0007";
+              "\u0000\u000e\u0000\u0001\u0001\u000e\u000e\u0000\u0001\u0000\u0001\u0002\u0002\u0208" +
+              "\u0003\u0208\u0004\u0007\u0005\u0007\u0006\u1009\u0000\u0007\u1009\u0001\b\u1009" +
+              "\u0002\t\u0208\n\u0007\u000b\u021a\f\u0208\r\u0007\u000e\u000b";
           return newMessageInfo(DEFAULT_INSTANCE, info, objects);
       }
       case GET_DEFAULT_INSTANCE: {
@@ -1656,4 +1734,3 @@ public  final class AccessToken extends
     return DEFAULT_INSTANCE.getParserForType();
   }
 }
-

@@ -360,7 +360,7 @@ func TestTokenNeverReaches(t *testing.T) {
 	panelRead := []string{"GetSettings", "GetAlertConfig", "ListActivity", "ListAuditEvents", "GetAuditEvent", "ExportAuditEvents", "VerifyAudit",
 		"CheckPanelUpdate", "GetPanelReleaseNotes", "GetUpdateStatus", "GetStandbys", "ListUsers"}
 	panelWrite := []string{"UpdateSettings", "SetPanelDomain", "UpdateAlertConfig", "TestAlertChannel", "UpdatePanel"}
-	never := []string{"CreateAccessToken", "RevokeAccessToken", "ListAccessTokens", "BeginTOTP", "EnableTOTP", "DisableTOTP", "GetSecurity",
+	never := []string{"CreateAccessToken", "UpdateAccessTokenRate", "RevokeAccessToken", "ListAccessTokens", "BeginTOTP", "EnableTOTP", "DisableTOTP", "GetSecurity",
 		"BeginPasskeyRegistration", "AddPasskey", "DeletePasskey", "ListSessions", "RevokeSession", "SetEntrance", "CreateStandbyCode",
 		"RemoveStandby", "PromoteStandby", "CreateInvite", "ListInvites", "RevokeInvite", "CreateUser", "UpdateUser", "DeleteUser",
 		"GetSessionPolicy", "SetSessionPolicy", "GetAuditSettings", "SetAuditSettings", "TestAuditSink", "GetAdminNetworks", "SetAdminNetworks",
