@@ -8,6 +8,22 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.1-pre.4
+
+This is a prerelease of v0.38.1, available only through the prerelease channel.
+
+### New features
+
+- Set a separate tool call limit for each MCP access token and OAuth authorization. The default remains 60 calls per minute, and command tools still have a separate limit of 10 calls per minute.
+
+### Improvements
+
+- Aligned container group titles with their status indicators. On narrow screens, the status indicators sit together on the second line.
+
+### Fixes
+
+- Fixed container group renames getting stuck on Saving when a node was slow or offline. The new name appears as soon as the panel confirms the save, while the node syncs in the background.
+
 ## v0.38.1-pre.3
 
 This is a prerelease of v0.38.1, available only through the prerelease channel.
