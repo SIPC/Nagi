@@ -8,6 +8,36 @@ To upgrade: from v0.6.0, update the panel with one click in its settings; for ea
 curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
 ```
 
+## v0.38.1
+
+### New features
+
+- Use Handover Recovery to restore service routes and project connections in batches from the source manifest and check whether nodes have applied the configuration. Open it from the More actions menu on the Nodes page, even when the node list is empty.
+- Added automatic path selection for internal traffic between the panel and nodes. Both sides must participate before path selection takes effect.
+- Compare connection quality, routing decisions, and replica sends and receives in both directions on a shared timeline in the node network view. Expand a snapshot to see direct packet loss when a measurement is available.
+- Set a separate tool call limit for each MCP access token and OAuth authorization. The default remains 60 calls per minute, and command tools still have a separate limit of 10 calls per minute.
+
+### Improvements
+
+- Nodes with no dependencies on each other can upgrade in parallel. Dependent upgrades wait for the required nodes to return to a healthy state.
+- The node list can display multiple public egress IPv4 and IPv6 addresses.
+- Switch nodes from the desktop node details page without losing the current tab. On phones and tablets, switch from the menu. The node navigation shows CPU and memory usage.
+- The Logs page opens Audit & Recordings by default.
+- Made Web and Android styling more consistent, adjusted spacing in App settings on phones, and unified tab transitions on the Web.
+- Aligned container group titles with their status indicators. On narrow screens, the status indicators sit together on the second line.
+- Docker builds of the Web and Android apps can reuse caches across builds.
+
+### Fixes
+
+- Fixed handovers failing to reuse existing replica directories on backup nodes. Sync progress now shows preparation status and planned transfer size separately and offers a retry.
+- Fixed network speeds in the node list staying unchanged when new readings arrive.
+- Fixed some long audit parameters exceeding the record size limit after truncation.
+- Fixed container group renames getting stuck on Saving when a node was slow or offline. The new name appears as soon as the panel confirms the save, while the node syncs in the background.
+
+### Behavior changes
+
+- To permanently delete an unused volume, enter its exact name.
+
 ## v0.38.1-pre.4
 
 This is a prerelease of v0.38.1, available only through the prerelease channel.
