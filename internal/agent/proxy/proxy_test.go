@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/spec"
 
 	"github.com/caddyserver/caddy/v2"
@@ -75,6 +76,45 @@ func mustConfig(t *testing.T, data []byte) *caddy.Config {
 		t.Fatal(err)
 	}
 	return &cfg
+}
+
+// 给访客的提示按浏览器的语言显示，没有写明语言时是中文。
+func TestMessageFollowsVisitorLanguage(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	p := New(t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer p.Stop()
+	if err := p.Apply([]Route{{Project: "p1", Name: "web", Protocol: "http", Published: uint32(port)}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ header, want string }{
+		{"", "服务未运行"},
+		{"zh-TW,zh;q=0.9,en;q=0.8", "服务未运行"},
+		{"en-US,en;q=0.9,zh;q=0.8", "This service isn't running"},
+		{"ja,en;q=0.5", "This service isn't running"},
+		{"ja", "This service isn't running"},
+	} {
+		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+strconv.Itoa(port), nil)
+		if tc.header != "" {
+			req.Header.Set("Accept-Language", tc.header)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != http.StatusBadGateway || string(body) != tc.want {
+			t.Errorf("%q：%d %q，应为 502 %q", tc.header, res.StatusCode, body, tc.want)
+		}
+	}
+	if got := i18n.Text(i18n.En, notFound()["handle"].([]obj)[0]["text"].(string)); got != "No service found for this domain" {
+		t.Errorf("没有这个域名的提示 = %q", got)
+	}
 }
 
 // 经过 Caddy 的请求按规则统计请求数、各类状态码、响应字节和耗时样本。

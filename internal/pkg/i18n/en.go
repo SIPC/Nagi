@@ -1758,4 +1758,8 @@ var en = map[string]string{
 
 	// ---- 节点终端的提示 ----
 	"nagi: 目录名含控制字符，已留在主目录": "nagi: the directory name contains control characters, so the shell stays in the home directory",
+
+	// ---- 节点入口给访客的提示 ----
+	"服务未运行":        "This service isn't running",
+	"未找到这个域名对应的服务": "No service found for this domain",
 }

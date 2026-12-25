@@ -396,7 +396,7 @@ func withHeaders(h obj, headers map[string]string) obj {
 }
 
 func notFound() obj {
-	return obj{"handle": []obj{{"handler": "static_response", "status_code": 404, "body": "未找到这个域名对应的服务"}}}
+	return obj{"handle": []obj{{"handler": "nagi_message", "status": 404, "text": "未找到这个域名对应的服务"}}}
 }
 
 func reverseProxyTLS(upstreams []string, t *UpstreamTLS) obj {
@@ -414,9 +414,9 @@ func reverseProxyTLS(upstreams []string, t *UpstreamTLS) obj {
 func reverseProxy(upstreams []string) obj {
 	if len(upstreams) == 0 {
 		return obj{
-			"handler":     "static_response",
-			"status_code": 502,
-			"body":        "服务未运行",
+			"handler": "nagi_message",
+			"status":  502,
+			"text":    "服务未运行",
 		}
 	}
 	var ups []obj
