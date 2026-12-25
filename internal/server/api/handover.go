@@ -432,7 +432,7 @@ func (s *nodeService) diffHandoverNode(ctx context.Context, b *nagiv1.HandoverBa
 	default:
 		i.Status, i.Reason, i.Action = "pending", "目标已登记，待批准", "confirm"
 		if err := s.Projects.CheckHandoverApproval(ctx, id); err != nil {
-			i.Status, i.Action, i.Reason = "conflict", "open", errorText(i18n.FromContext(ctx), err)
+			i.Status, i.Action, i.Reason = "conflict", "open", errorText(i18n.Zh, err) // 发给浏览器时再翻译，Revision 不随语言变
 		}
 	}
 	return i, nil
