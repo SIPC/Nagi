@@ -1188,7 +1188,7 @@ export function Tabs<T extends string>({
   hideList?: boolean;
   children?: React.ReactNode;
 }) {
-  // 放不下时横向滑动，选中项滚到可见（手机上容器有 8 个标签）。
+  // 放不下时横向滑动，选中项滚到可见（手机上容器有 8 个标签，英文的标签在桌面也可能放不下）。
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = listRef.current;
@@ -1203,10 +1203,30 @@ export function Tabs<T extends string>({
     if (left - pad < list.scrollLeft) list.scrollTo({ left: left - pad });
     else if (right + pad > list.scrollLeft + list.clientWidth) list.scrollTo({ left: right + pad - list.clientWidth });
   }, [value]);
+  // 还有标签没露出来的一侧淡出，看得出可以滑动。
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => {
+      const left = list.scrollLeft > 1;
+      const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+      setMore((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    for (const child of list.children) observer.observe(child);
+    list.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", measure);
+    };
+  }, [items.length]);
+  const fade = more.left || more.right ? `linear-gradient(to right, ${more.left ? "transparent" : "#000"}, #000 40px calc(100% - 40px), ${more.right ? "transparent" : "#000"})` : undefined;
   const box = useTabIndicator(value, listRef);
   return (
     <TabsRoot value={value} onValueChange={(v) => onChange(v as T)} activationMode="manual">
-      <TabsList ref={listRef} className={cn("relative flex gap-6 overflow-x-auto border-b [scrollbar-width:none] max-md:-mx-4 max-md:px-4", className, hideList && "hidden")}>
+      <TabsList ref={listRef} style={{ maskImage: fade }} className={cn("relative flex gap-6 overflow-x-auto border-b [scrollbar-width:none] max-md:-mx-4 max-md:px-4", className, hideList && "hidden")}>
         {items.map((it) => (
           <TabsTrigger
             key={it.value}
