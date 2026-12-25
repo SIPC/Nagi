@@ -94,8 +94,8 @@ data class HomeOverview(
 /** 流量趋势：四个数组一一对应（字节/秒）。 */
 data class TrafficSeries(val times: List<Long>, val externalRx: List<Double>, val externalTx: List<Double>, val mesh: List<Double>)
 
-/** 问每个节点都超时了。 */
-class PanelTimeoutException : Exception("查询节点的监控超时")
+/** 问每个节点都超时了。界面按自己的语言写说明。 */
+class PanelTimeoutException : Exception()
 
 internal const val FLOW_EXTERNAL = "__external"
 internal const val FLOW_PANEL = "__panel"

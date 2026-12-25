@@ -35,6 +35,7 @@
     <string name="range_week">7 天</string>
     <string name="traffic_external">对外</string>
     <string name="traffic_mesh">节点之间</string>
+    <string name="traffic_timeout">查询节点的监控超时</string>
     <string name="now">现在</string>
     <string name="top_routes">流量最大的映射</string>
     <string name="retry">重试</string>

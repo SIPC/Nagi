@@ -15,6 +15,7 @@ import ink.sipc.nagi.proto.v1.PairRequest
 import ink.sipc.nagi.security.AppKeys
 import ink.sipc.nagi.security.GeneratedKey
 import ink.sipc.nagi.security.KeyKind
+import ink.sipc.nagi.security.byLanguage
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -26,7 +27,7 @@ class Pairing(private val keys: AppKeys, private val store: PanelStore, private 
         val client = PanelClient(uri.address, uri.fingerprint)
         val info = client.app.getPairing(GetPairingRequest.newBuilder().setCode(uri.code).build()).orThrow()
         // 连上就一定校验过证书；万一没有记下完整指纹，不能把前 128 位当长期指纹存下来。
-        info to (client.seenFingerprint ?: throw UnreachableException("没有取到面板证书的公钥指纹", null))
+        info to (client.seenFingerprint ?: throw UnreachableException(byLanguage("没有取到面板证书的公钥指纹", "Couldn't get the public key fingerprint of the panel's certificate"), null))
     } catch (e: Throwable) {
         throw e.toPanelException()
     }

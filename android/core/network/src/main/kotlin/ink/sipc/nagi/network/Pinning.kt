@@ -1,11 +1,12 @@
 package ink.sipc.nagi.network
 
 import android.util.Base64
+import ink.sipc.nagi.security.byLanguage
+import ink.sipc.nagi.security.isChinese
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
@@ -24,7 +25,9 @@ const val PIN_128 = "sha256-128//"
 
 /** 证书的公钥指纹不是预期的面板。 */
 class FingerprintMismatchException(val expected: String, val actual: String) :
-    CertificateException("公钥指纹不一致：应为 $expected，实际为 $actual")
+    CertificateException(
+        byLanguage("公钥指纹不一致：应为 $expected，实际为 $actual", "The public key fingerprint doesn't match: expected $expected, got $actual"),
+    )
 
 fun spkiFingerprint(cert: X509Certificate): String = PIN_FULL + Base64.encodeToString(spkiSha256(cert), Base64.NO_WRAP)
 
@@ -48,7 +51,7 @@ class PinnedTrustManager(private val fingerprint: String) : X509TrustManager {
     override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) = throw CertificateException()
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
-        val leaf = chain.firstOrNull() ?: throw CertificateException("面板没有提供证书")
+        val leaf = chain.firstOrNull() ?: throw CertificateException(byLanguage("面板没有提供证书", "The panel didn't present a certificate"))
         val sum = spkiSha256(leaf)
         val got = PIN_FULL + Base64.encodeToString(sum, Base64.NO_WRAP)
         if (!pinMatches(fingerprint, sum)) throw FingerprintMismatchException(fingerprint, got)
@@ -71,7 +74,7 @@ fun pinnedClient(fingerprint: String, tm: PinnedTrustManager = PinnedTrustManage
         .writeTimeout(0, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .addInterceptor { chain ->
-            val lang = if (Locale.getDefault().language == "zh") "zh-CN" else "en"
+            val lang = if (isChinese()) "zh-CN" else "en"
             chain.proceed(chain.request().newBuilder().header("Accept-Language", lang).build())
         }
         .build()

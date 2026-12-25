@@ -46,7 +46,7 @@ class AppKeys {
                 val spec = spec(alias, kind, challenge, strongBox)
                 KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, PROVIDER).apply { initialize(spec) }.generateKeyPair()
                 val chain = keyStore.getCertificateChain(alias)
-                    ?: throw KeyGenerationException("Keystore 没有返回证明证书", null)
+                    ?: throw KeyGenerationException(byLanguage("Keystore 没有返回证明证书", "Keystore returned no attestation certificate"), null)
                 return GeneratedKey(chain[0].publicKey.encoded, chain.map { it.encoded }, strongBox)
             } catch (e: StrongBoxUnavailableException) {
                 continue
@@ -57,7 +57,7 @@ class AppKeys {
                 throw KeyGenerationException(e.message ?: e.javaClass.simpleName, e)
             }
         }
-        throw KeyGenerationException("无法生成密钥", null)
+        throw KeyGenerationException(byLanguage("无法生成密钥", "Couldn't generate the keys"), null)
     }
 
     private fun spec(alias: String, kind: KeyKind, challenge: ByteArray, strongBox: Boolean): KeyGenParameterSpec {
@@ -92,7 +92,7 @@ class AppKeys {
     }
 
     private fun privateKey(panelId: String, kind: KeyKind): PrivateKey =
-        keyStore.getKey(alias(panelId, kind), null) as? PrivateKey ?: throw IllegalStateException("没有密钥 ${kind.id}")
+        keyStore.getKey(alias(panelId, kind), null) as? PrivateKey ?: throw IllegalStateException(byLanguage("没有密钥 ${kind.id}", "Key ${kind.id} is missing"))
 
     /** 用不需要验证身份的密钥签名（设备密钥、推送密钥）。签名是 DER 格式。 */
     fun sign(panelId: String, kind: KeyKind, data: ByteArray): ByteArray {

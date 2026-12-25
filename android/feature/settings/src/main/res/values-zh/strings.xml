@@ -112,4 +112,5 @@
     <string name="token_panel">管理面板</string>
     <string name="token_revoke_title">吊销访问令牌</string>
     <string name="token_revoke_confirm">吊销令牌 %1$s？用它连接的客户端会立即失效。</string>
+    <string name="list_separator">、</string>
 </resources>

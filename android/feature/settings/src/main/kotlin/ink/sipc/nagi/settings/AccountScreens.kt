@@ -186,7 +186,7 @@ fun SecurityScreen(session: PanelSession, onBack: () -> Unit, open: (String) -> 
                         if (t.allowExec) stringResource(R.string.token_exec) else null,
                         if (t.allowNodeExec) stringResource(R.string.token_node_exec) else null,
                         if (t.allowPanel) stringResource(R.string.token_panel) else null,
-                    ).joinToString("、")
+                    ).joinToString(stringResource(R.string.list_separator))
                     val used = if (t.hasLastUsedAt() && t.lastUsedAt.seconds > 0) stringResource(R.string.last_used, ago(t.lastUsedAt.seconds)) else stringResource(R.string.never_used)
                     ActionRow(t.name, description = "$perms · $used") {
                         NagiButton(stringResource(R.string.revoke), { revoking = t }, variant = ButtonVariant.Outline, size = ButtonSize.Small)

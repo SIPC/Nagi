@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -103,7 +104,6 @@ fun NagiBackTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    backDescription: String = "返回",
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -114,7 +114,7 @@ fun NagiBackTopBar(
             .padding(start = TopBarEnd, end = TopBarEnd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NagiIconButton(NagiIcons.ArrowLeft, backDescription, onBack)
+        NagiIconButton(NagiIcons.ArrowLeft, stringResource(R.string.nav_back), onBack)
         Row(
             modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(6.dp),

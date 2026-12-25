@@ -35,6 +35,7 @@
     <string name="range_week">7 days</string>
     <string name="traffic_external">External</string>
     <string name="traffic_mesh">Between nodes</string>
+    <string name="traffic_timeout">Timed out reading metrics from the nodes</string>
     <string name="now">Now</string>
     <string name="top_routes">Top port mappings</string>
     <string name="retry">Retry</string>

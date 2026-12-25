@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ink.sipc.nagi.data.OverviewState
 import ink.sipc.nagi.data.PanelSession
+import ink.sipc.nagi.data.PanelTimeoutException
 import ink.sipc.nagi.data.TrafficRange
 import ink.sipc.nagi.data.TrafficSeries
 import kotlinx.coroutines.Job
@@ -19,7 +20,8 @@ import kotlinx.coroutines.launch
 sealed interface TrafficState {
     data object Loading : TrafficState
     data class Ready(val history: TrafficSeries) : TrafficState
-    data class Failed(val message: String) : TrafficState
+    /** [message] 为 null 时是问节点都超时了，由界面写说明。 */
+    data class Failed(val message: String?) : TrafficState
 }
 
 class HomeViewModel(private val session: PanelSession) : ViewModel() {
@@ -61,7 +63,7 @@ class HomeViewModel(private val session: PanelSession) : ViewModel() {
             _traffic.value = try {
                 TrafficState.Ready(session.traffic(r))
             } catch (e: Exception) {
-                TrafficState.Failed(e.message.orEmpty())
+                TrafficState.Failed(if (e is PanelTimeoutException) null else e.message.orEmpty())
             }
         }
     }

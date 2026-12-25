@@ -42,7 +42,7 @@ fun MeshScreen(session: PanelSession, onBack: () -> Unit) {
     }
     SubPage(stringResource(R.string.mesh), onBack) {
         Loaded(mesh) { m ->
-            val summary = listOfNotNull(m.address.ifEmpty { null }, m.endpointsList.joinToString("、").ifEmpty { null }).joinToString(" · ")
+            val summary = listOfNotNull(m.address.ifEmpty { null }, m.endpointsList.joinToString(stringResource(R.string.list_separator)).ifEmpty { null }).joinToString(" · ")
             if (summary.isNotEmpty()) Note(stringResource(R.string.mesh_endpoints) + " " + summary)
             SettingsGroup(stringResource(R.string.mesh_peers)) {
                 if (m.peersCount == 0) Note(stringResource(R.string.mesh_no_peers))

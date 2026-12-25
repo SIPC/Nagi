@@ -135,7 +135,7 @@ fun PanelSecurityScreen(session: PanelSession, onBack: () -> Unit) {
             Loaded(nets, rows = 1) { n ->
                 ActionRow(
                     stringResource(R.string.admin_networks),
-                    description = (if (n.networksCount > 0) n.networksList.joinToString("、") else stringResource(R.string.admin_networks_off)) +
+                    description = (if (n.networksCount > 0) n.networksList.joinToString(stringResource(R.string.list_separator)) else stringResource(R.string.admin_networks_off)) +
                         " · " + stringResource(R.string.admin_networks_edit_on_web),
                 )
             }

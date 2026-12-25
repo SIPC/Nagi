@@ -450,7 +450,7 @@ private fun TrafficBody(state: TrafficState, range: TrafficRange, retry: () -> U
     val gray = NagiTheme.colors.mutedForeground
     when (state) {
         TrafficState.Loading -> Skeleton(Modifier.fillMaxWidth().height(112.dp))
-        is TrafficState.Failed -> InlineError(state.message, stringResource(R.string.retry), retry, height = 112.dp)
+        is TrafficState.Failed -> InlineError(state.message ?: stringResource(R.string.traffic_timeout), stringResource(R.string.retry), retry, height = 112.dp)
         is TrafficState.Ready -> {
             val h = state.history
             val ext = h.externalRx.zip(h.externalTx) { a, b -> (a + b).toFloat() }

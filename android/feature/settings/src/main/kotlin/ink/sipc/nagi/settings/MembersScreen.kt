@@ -110,10 +110,10 @@ private fun scopeText(u: PanelUser): String {
     if (u.admin) return stringResource(R.string.scope_everything)
     val s = u.scope
     val projects = if (s.allProjects) stringResource(R.string.scope_all_projects)
-    else (s.projectGroupsList.map { stringResource(R.string.scope_group, it) } + stringResource(R.string.scope_project_count, s.projectIdsCount)).joinToString("、")
+    else (s.projectGroupsList.map { stringResource(R.string.scope_group, it) } + stringResource(R.string.scope_project_count, s.projectIdsCount)).joinToString(stringResource(R.string.list_separator))
     val nodes = if (s.nodesFollow) stringResource(R.string.scope_nodes_follow)
     else if (s.allNodes) stringResource(R.string.scope_all_nodes)
-    else (s.nodeTagsList.map { stringResource(R.string.scope_tag, it) } + stringResource(R.string.scope_node_count, s.nodeIdsCount)).joinToString("、")
+    else (s.nodeTagsList.map { stringResource(R.string.scope_tag, it) } + stringResource(R.string.scope_node_count, s.nodeIdsCount)).joinToString(stringResource(R.string.list_separator))
     return "$projects · $nodes"
 }
 
@@ -285,7 +285,7 @@ fun MemberScreen(session: PanelSession, id: Long, onBack: () -> Unit) {
                 ) { ActionError(action) }
                 "passkeys" -> NagiDialog(
                     title = stringResource(R.string.member_clear_passkeys),
-                    text = stringResource(R.string.member_clear_passkeys_confirm, name, user.passkeysList.joinToString("、") { it.name }),
+                    text = stringResource(R.string.member_clear_passkeys_confirm, name, user.passkeysList.joinToString(stringResource(R.string.list_separator)) { it.name }),
                     confirm = stringResource(R.string.member_clear), cancel = stringResource(R.string.cancel), danger = true, busy = action.busy == "passkeys",
                     onDismiss = { dialog = null },
                     onConfirm = {
@@ -396,7 +396,7 @@ private fun ScopeFields(session: PanelSession, scope: UserScope, legacy: Boolean
     SettingsGroup(stringResource(R.string.scope_projects)) {
         UnderlineTabs(listOf(all, some), if (scope.allProjects) 0 else 1, { onChange(scope.toBuilder().setAllProjects(it == 0).build()) })
         if (!scope.allProjects) {
-            if (scope.projectGroupsCount > 0) Note(stringResource(R.string.scope_kept, scope.projectGroupsList.joinToString("、")))
+            if (scope.projectGroupsCount > 0) Note(stringResource(R.string.scope_kept, scope.projectGroupsList.joinToString(stringResource(R.string.list_separator))))
             Loaded(projects) { list ->
                 if (list.isEmpty()) Note(stringResource(R.string.scope_no_projects))
                 list.sortedBy { it.name }.forEach { p ->
@@ -424,12 +424,12 @@ private fun ScopeFields(session: PanelSession, scope: UserScope, legacy: Boolean
         if (scope.nodesFollow) {
             Note(stringResource(R.string.scope_follow_hint))
         } else if (!scope.allNodes) {
-            if (scope.nodeTagsCount > 0) Note(stringResource(R.string.scope_kept, scope.nodeTagsList.joinToString("、")))
+            if (scope.nodeTagsCount > 0) Note(stringResource(R.string.scope_kept, scope.nodeTagsList.joinToString(stringResource(R.string.list_separator))))
             Loaded(nodes) { list ->
                 if (list.isEmpty()) Note(stringResource(R.string.scope_no_nodes))
                 list.sortedBy { it.name }.forEach { n ->
                     val on = n.id in scope.nodeIdsList
-                    CheckRow(n.name, n.tagsList.joinToString("、").takeIf { it.isNotEmpty() }, on) {
+                    CheckRow(n.name, n.tagsList.joinToString(stringResource(R.string.list_separator)).takeIf { it.isNotEmpty() }, on) {
                         val ids = scope.nodeIdsList.toMutableList().apply { if (on) remove(n.id) else add(n.id) }
                         onChange(scope.toBuilder().clearNodeIds().addAllNodeIds(ids).build())
                     }

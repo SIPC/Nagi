@@ -112,4 +112,5 @@
     <string name="token_panel">Manage panel</string>
     <string name="token_revoke_title">Revoke access token</string>
     <string name="token_revoke_confirm">Revoke token %1$s? Clients using it stop working immediately.</string>
+    <string name="list_separator">, </string>
 </resources>
