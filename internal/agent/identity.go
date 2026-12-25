@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,6 +17,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/tlsutil"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/proto/nagi/v1/nagiv1connect"
@@ -87,7 +87,7 @@ func loadIdentity(dir string) (*identity, error) {
 	} else if err != nil {
 		return nil, err
 	} else if wg, err = base64.StdEncoding.DecodeString(string(wg)); err != nil {
-		return nil, fmt.Errorf("WireGuard 私钥文件损坏: %w", err)
+		return nil, i18n.Errorf("WireGuard 私钥文件损坏: %w", err)
 	}
 	id.wgKey = wg
 
@@ -138,7 +138,7 @@ func (id *identity) readPanels() ([]trustedPanel, error) {
 	}
 	var panels []trustedPanel
 	if err := json.Unmarshal(data, &panels); err != nil {
-		return nil, fmt.Errorf("信任列表文件损坏: %w", err)
+		return nil, i18n.Errorf("信任列表文件损坏: %w", err)
 	}
 	return panels, nil
 }
@@ -194,7 +194,7 @@ func (id *identity) addPanel(p trustedPanel) error {
 }
 
 // errLastPanel 表示要移除的是最后一个面板：移除后节点不再被任何面板管理。
-var errLastPanel = errors.New("这是节点信任的最后一个面板，移除后节点将不受任何面板管理")
+var errLastPanel = i18n.New("这是节点信任的最后一个面板，移除后节点将不受任何面板管理")
 
 // removePanel 从信任列表移除面板。which 是公钥指纹或地址。force 时允许移除最后一个面板。
 // guard 不为 nil 时先检查这个面板能不能移除。
@@ -217,7 +217,7 @@ func (id *identity) removePanel(which string, force bool, guard func(fingerprint
 				return append(panels[:i:i], panels[i+1:]...), nil
 			}
 		}
-		return nil, fmt.Errorf("信任列表里没有 %s", which)
+		return nil, i18n.Errorf("信任列表里没有 %s", which)
 	})
 	return removed, err
 }
@@ -244,7 +244,15 @@ func (id *identity) enroll(ctx context.Context, address, fingerprint, token, hos
 		Hostname:           hostname,
 	}))
 	if err != nil {
-		return fmt.Errorf("加入面板失败: %w", err)
+		// 只留说明：面板的错误（只有中文）去掉错误码前缀，指纹对不上时去掉外面 TLS 的包装，才能按语言显示。
+		var ie *i18n.Error
+		var ce *connect.Error
+		if errors.As(err, &ie) {
+			err = ie
+		} else if errors.As(err, &ce) {
+			err = errors.New(ce.Message())
+		}
+		return i18n.Errorf("加入面板失败: %w", err)
 	}
 	return id.addPanel(trustedPanel{
 		Address:     address,

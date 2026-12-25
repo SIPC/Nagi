@@ -69,7 +69,7 @@ func decodeCode(s string) (code, error) {
 	var c code
 	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(strings.TrimSpace(s), codePrefix))
 	if err != nil || !strings.HasPrefix(strings.TrimSpace(s), codePrefix) || json.Unmarshal(raw, &c) != nil || c.Address == "" || c.Fingerprint == "" || c.Token == "" {
-		return c, errors.New("配对码格式不对，应该是 nagi-standby:...")
+		return c, i18n.New("配对码格式不对，应该是 nagi-standby:...")
 	}
 	return c, nil
 }
@@ -345,7 +345,7 @@ func Pair(ctx context.Context, dataDir, codeText, name, address string) error {
 	pki := filepath.Join(dataDir, "pki")
 	for _, f := range []string{"ca.pem", "ca.key", "master.key"} {
 		if _, err := os.Stat(filepath.Join(pki, f)); err == nil {
-			return fmt.Errorf("数据目录 %s 已经有面板数据，备用面板要用一个空的数据目录", dataDir)
+			return i18n.Errorf("数据目录 %s 已经有面板数据，备用面板要用一个空的数据目录", dataDir)
 		}
 	}
 	if err := os.MkdirAll(pki, 0o700); err != nil {
@@ -369,12 +369,12 @@ func Pair(ctx context.Context, dataDir, codeText, name, address string) error {
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("连接主面板 %s: %w", c.Address, err)
+		return i18n.Errorf("连接主面板 %s: %w", c.Address, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return fmt.Errorf("主面板拒绝配对：%s", strings.TrimSpace(string(msg)))
+		return i18n.Errorf("主面板拒绝配对：%s", strings.TrimSpace(string(msg)))
 	}
 	var resp pairResponse
 	if err := json.NewDecoder(res.Body).Decode(&resp); err != nil {

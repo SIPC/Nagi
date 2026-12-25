@@ -2,12 +2,11 @@ package server
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/SIPC/nagi/internal/pkg/db"
+	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/server/auth"
 	"github.com/SIPC/nagi/internal/server/store"
 )
@@ -18,7 +17,7 @@ import (
 func openPanelDB(ctx context.Context, dataDir string) (*store.Queries, func(), error) {
 	path := filepath.Join(dataDir, "panel.db")
 	if _, err := os.Stat(path); err != nil {
-		return nil, nil, errors.New("找不到面板数据，请检查 --data-dir（默认 /var/lib/nagi，面板数据在它下面的 panel/）")
+		return nil, nil, i18n.New("找不到面板数据，请检查 --data-dir（默认 /var/lib/nagi，面板数据在它下面的 panel/）")
 	}
 	d, err := db.OpenMigrated(ctx, path, store.Migrations)
 	if err != nil {
@@ -45,7 +44,7 @@ func ResetPassword(ctx context.Context, dataDir, username string) (string, strin
 		}
 	}
 	if user == nil {
-		return "", "", fmt.Errorf("找不到用户 %q", username)
+		return "", "", i18n.Errorf("找不到用户 %q", username)
 	}
 	token, err := auth.RandomToken()
 	if err != nil {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -173,4 +175,33 @@ func TestDetail(t *testing.T) {
 	if Detail(New("x"), nil).Error() != "x" {
 		t.Error("没有原因时就是原来的错误")
 	}
+}
+
+// 命令行的语言：NAGI_LANG → 系统语言 → 安装时记下的 → 中文；中文以外的语言用英文。
+func TestFromEnv(t *testing.T) {
+	old := langFile
+	defer func() { langFile = old }()
+	langFile = filepath.Join(t.TempDir(), "lang")
+	for _, k := range []string{"NAGI_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
+		t.Setenv(k, "")
+	}
+	check := func(name string, want Lang) {
+		t.Helper()
+		if got := FromEnv(); got != want {
+			t.Errorf("%s：%s，应为 %s", name, got, want)
+		}
+	}
+	check("都没有", Zh)
+	t.Setenv("LANG", "C.UTF-8")
+	check("C.UTF-8", Zh)
+	if err := os.WriteFile(langFile, []byte("en\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check("安装时选了英文", En)
+	t.Setenv("LANG", "zh_CN.UTF-8")
+	check("系统语言优先于安装时记下的", Zh)
+	t.Setenv("LANG", "de_DE.UTF-8")
+	check("其他语言", En)
+	t.Setenv("NAGI_LANG", "zh-CN")
+	check("NAGI_LANG 优先", Zh)
 }

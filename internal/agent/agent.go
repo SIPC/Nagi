@@ -32,6 +32,7 @@ import (
 	"github.com/SIPC/nagi/internal/agent/store/nodestore"
 	"github.com/SIPC/nagi/internal/pkg/alert"
 	"github.com/SIPC/nagi/internal/pkg/db"
+	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/logstore"
 	"github.com/SIPC/nagi/internal/pkg/mesh"
 	"github.com/SIPC/nagi/internal/pkg/recording"
@@ -83,21 +84,21 @@ func Enrolled(dataDir, fingerprint string) bool {
 // 这样一次性令牌不会写进服务配置。
 func Enroll(ctx context.Context, cfg Config) error {
 	if cfg.Panel == "" || cfg.Fingerprint == "" || cfg.Token == "" {
-		return errors.New("需要 --server、--fingerprint 和 --token")
+		return i18n.New("需要 --server、--fingerprint 和 --token")
 	}
 	id, err := loadIdentity(filepath.Join(cfg.DataDir, "identity"))
 	if err != nil {
-		return fmt.Errorf("读取节点身份: %w", err)
+		return i18n.Errorf("读取节点身份: %w", err)
 	}
 	if id.trusts(cfg.Fingerprint) {
-		fmt.Println("节点已经信任这个面板，无需重复加入")
+		fmt.Println(i18n.Sprintf(i18n.FromEnv(), "节点已经信任这个面板，无需重复加入"))
 		return nil
 	}
 	hostname, _ := os.Hostname()
 	if err := id.enroll(ctx, cfg.Panel, cfg.Fingerprint, cfg.Token, hostname); err != nil {
 		return err
 	}
-	fmt.Println("已加入面板", cfg.Panel)
+	fmt.Println(i18n.Sprintf(i18n.FromEnv(), "已加入面板 %s", cfg.Panel))
 	return nil
 }
 
@@ -141,12 +142,12 @@ func Run(ctx context.Context, cfg Config) (runErr error) {
 	}()
 	id, err := loadIdentity(filepath.Join(cfg.DataDir, "identity"))
 	if err != nil {
-		return fmt.Errorf("读取节点身份: %w", err)
+		return i18n.Errorf("读取节点身份: %w", err)
 	}
 	hostname, _ := os.Hostname()
 	if cfg.Panel != "" && cfg.Fingerprint != "" && !id.trusts(cfg.Fingerprint) {
 		if cfg.Token == "" {
-			return errors.New("节点尚未加入这个面板，需要提供加入令牌")
+			return i18n.New("节点尚未加入这个面板，需要提供加入令牌")
 		}
 		if err := id.enroll(ctx, cfg.Panel, cfg.Fingerprint, cfg.Token, hostname); err != nil {
 			return err

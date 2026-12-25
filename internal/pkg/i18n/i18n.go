@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"regexp"
 	"sort"
@@ -67,6 +68,32 @@ func Parse(header string) Lang {
 		if l, ok := Match(c.tag); ok {
 			return l
 		}
+	}
+	return Zh
+}
+
+// langFile 是安装脚本记下的语言（见 scripts/install.sh 的 link_command）。
+var langFile = "/etc/nagi/lang"
+
+// FromEnv 返回命令行输出用的语言：环境变量 NAGI_LANG 优先，其次是系统语言（LC_ALL、LC_MESSAGES、LANG），
+// 系统没有设置语言（空、C、POSIX）时用安装时记下的，再没有就是中文。中文以外的语言用英文。
+// 安装和卸载脚本里的判断和这里一致。
+func FromEnv() Lang {
+	tag := ""
+	for _, k := range []string{"NAGI_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
+		if tag = os.Getenv(k); tag != "" {
+			break
+		}
+	}
+	if tag == "" || tag == "C" || tag == "POSIX" || strings.HasPrefix(tag, "C.") {
+		b, _ := os.ReadFile(langFile)
+		tag = strings.TrimSpace(string(b))
+	}
+	if l, ok := Match(tag); ok || tag != "" {
+		if l == Zh {
+			return Zh
+		}
+		return En
 	}
 	return Zh
 }

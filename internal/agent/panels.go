@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/SIPC/nagi/internal/pkg/i18n"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -106,7 +107,7 @@ type PanelInfo struct {
 func openIdentity(dataDir string) (*identity, error) {
 	dir := filepath.Join(dataDir, "identity")
 	if _, err := os.Stat(dir); err != nil {
-		return nil, errors.New("找不到节点数据，请检查 --data-dir（面板自带的节点在 <面板数据目录>/agent）")
+		return nil, i18n.New("找不到节点数据，请检查 --data-dir（面板自带的节点在 <面板数据目录>/agent）")
 	}
 	return loadIdentity(dir)
 }
@@ -153,7 +154,7 @@ func RemovePanel(dataDir, which string, force bool) (PanelInfo, []string, error)
 	}
 	p, err := id.removePanel(which, force, nil)
 	if errors.Is(err, errLastPanel) {
-		return PanelInfo{}, nil, errors.New(err.Error() + "（确实要移除请加 --force）")
+		return PanelInfo{}, nil, i18n.Errorf("%w（确实要移除请加 --force）", err)
 	}
 	return PanelInfo{Address: p.Address, Fingerprint: p.Fingerprint, NodeID: p.NodeID}, nil, err
 }

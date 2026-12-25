@@ -118,7 +118,7 @@ func (s *Server) openAudit(ctx context.Context, isStandby bool) error {
 	main := s.auditPath("audit.db")
 	l, err := audit.Open(ctx, main, alog)
 	if err != nil {
-		return fmt.Errorf("打开审计库: %w", err)
+		return i18n.Errorf("打开审计库: %w", err)
 	}
 	if !isStandby {
 		_ = l.SetMeta(ctx, "role", "primary")
@@ -150,14 +150,14 @@ func (s *Server) openAudit(ctx context.Context, isStandby bool) error {
 		}
 		s.log.Warn("本面板已降为备用面板，原来的审计库已归档", "path", archive)
 		if l, err = audit.Open(ctx, filepath.Join(dir, "audit.db"), alog); err != nil {
-			return fmt.Errorf("打开审计库: %w", err)
+			return i18n.Errorf("打开审计库: %w", err)
 		}
 	}
 	// 迁移活动记录只在主面板上做，备用面板的记录全部从主面板同步。
 	_ = l.SetMeta(ctx, "activity_migrated", "done")
 	s.auditReplica = l
 	if s.audit, err = audit.Open(ctx, s.auditPath("audit-standby.db"), alog); err != nil {
-		return fmt.Errorf("打开审计库: %w", err)
+		return i18n.Errorf("打开审计库: %w", err)
 	}
 	return nil
 }
@@ -198,7 +198,7 @@ func (s *Server) checkMasterKey(ctx context.Context, path string) error {
 		return err
 	}
 	if !s.cfg.NewMasterKey {
-		return fmt.Errorf("找不到面板主密钥 %s，但数据库里有用它加密的数据（两步验证、告警配置、项目数据）。"+
+		return i18n.Errorf("找不到面板主密钥 %s，但数据库里有用它加密的数据（两步验证、告警配置、项目数据）。"+
 			"请把备份的主密钥文件放回这个位置再启动。确实丢了的话，加 --new-master-key 启动：生成新的主密钥，"+
 			"关闭两步验证，清掉告警配置（要重新填写，在那之前节点继续按原来的配置发告警）和项目数据（从节点上缓存的配置恢复）", path)
 	}
@@ -228,7 +228,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	d, err := db.OpenMigrated(ctx, filepath.Join(cfg.DataDir, "panel.db"), store.Migrations)
 	if err != nil {
-		return nil, fmt.Errorf("打开面板数据库: %w", err)
+		return nil, i18n.Errorf("打开面板数据库: %w", err)
 	}
 	// 旧版本给 v0.1.0 的节点升级时缓存的 nagi（release/<版本>/），v0.28.0 起不再提供，删掉。
 	_ = os.RemoveAll(filepath.Join(cfg.DataDir, "release"))
@@ -262,7 +262,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		host, _ := os.Hostname()
 		if err := standby.Pair(ctx, cfg.DataDir, cfg.StandbyCode, host, net.JoinHostPort(s.publicAddress, strconv.Itoa(s.port))); err != nil {
 			d.Close()
-			return nil, fmt.Errorf("与主面板配对: %w", err)
+			return nil, i18n.Errorf("与主面板配对: %w", err)
 		}
 		if info, err = standby.Load(cfg.DataDir); err != nil {
 			d.Close()
@@ -272,7 +272,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	if err := s.loadPKI(); err != nil {
 		d.Close()
-		return nil, fmt.Errorf("准备证书: %w", err)
+		return nil, i18n.Errorf("准备证书: %w", err)
 	}
 	keyPath := filepath.Join(cfg.DataDir, "pki", "master.key")
 	if err := s.checkMasterKey(ctx, keyPath); err != nil {
@@ -282,7 +282,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	s.sealer, err = sealer.Load(keyPath)
 	if err != nil {
 		d.Close()
-		return nil, fmt.Errorf("读取面板主密钥: %w", err)
+		return nil, i18n.Errorf("读取面板主密钥: %w", err)
 	}
 	if err := s.openAudit(ctx, info != nil); err != nil {
 		d.Close()
@@ -290,7 +290,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	if s.auditHistoryHead, err = s.audit.HistoryHead(ctx); err != nil {
 		d.Close()
-		return nil, fmt.Errorf("读取面板旧审计迁移边界: %w", err)
+		return nil, i18n.Errorf("读取面板旧审计迁移边界: %w", err)
 	}
 	s.audit.Capture = func(e audit.Event) {
 		s.cfg.Logs.Report(audit.JournalEvent(e))
@@ -435,7 +435,7 @@ func (s *Server) startMesh() (*mesh.Mesh, error) {
 	default:
 		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
 		if err != nil || len(raw) != len(priv) {
-			return nil, errors.New("mesh 私钥文件损坏")
+			return nil, i18n.New("mesh 私钥文件损坏")
 		}
 		copy(priv[:], raw)
 	}
@@ -755,7 +755,7 @@ func (s *Server) listen(ctx context.Context) error {
 	if port != 0 {
 		ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
 		if err != nil {
-			return fmt.Errorf("监听面板端口 %d: %w", port, err)
+			return i18n.Errorf("监听面板端口 %d: %w", port, err)
 		}
 		s.port, s.listener = port, ln
 	} else {
@@ -776,7 +776,7 @@ func (s *Server) listen(ctx context.Context) error {
 			break
 		}
 		if s.listener == nil {
-			return errors.New("找不到可用的面板端口，请用 --port 指定")
+			return i18n.New("找不到可用的面板端口，请用 --port 指定")
 		}
 	}
 	return s.q.SetSetting(ctx, store.SetSettingParams{Key: settingPort, Value: strconv.Itoa(s.port)})
@@ -1065,7 +1065,7 @@ func (s *Server) printSetupLink(ctx context.Context) error {
 	}
 	link := s.URL() + "/setup?token=" + token
 	s.log.Info("面板尚未初始化，请打开初始化链接设置管理员账号", "url", link)
-	fmt.Fprintf(os.Stderr, "\n  面板尚未初始化。请在浏览器中打开下面的链接（24 小时内有效），设置管理员账号：\n\n    %s\n\n  面板使用自签证书，浏览器会提示不安全，确认公钥指纹后继续即可：\n    %s\n\n", link, s.fingerprint)
+	fmt.Fprint(os.Stderr, i18n.Sprintf(i18n.FromEnv(), "\n  面板尚未初始化。请在浏览器中打开下面的链接（24 小时内有效），设置管理员账号：\n\n    %s\n\n  面板使用自签证书，浏览器会提示不安全，确认公钥指纹后继续即可：\n    %s\n\n", link, s.fingerprint))
 	return nil
 }
 
