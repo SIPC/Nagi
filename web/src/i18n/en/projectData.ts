@@ -121,7 +121,7 @@ export default {
     packed: (size) => `Deduplicated content: ${size}`,
     shared: "Shared across types",
     exclusive: (size) => `Exclusive: ${size}`,
-    recent: (count, size) => `${count} pre-deploy snapshots remain from the last 7 days. Their individually exclusive content totals ${size}.`,
+    recent: (count, size) => count === 1 ? `1 pre-deploy snapshot remains from the last 7 days. Its exclusive content is ${size}.` : `${count} pre-deploy snapshots remain from the last 7 days. Their individually exclusive content totals ${size}.`,
     analysisHint: "Each type includes only its own content. Blocks shared within a type are excluded from individual estimates. Maintenance reclaims space later. Actual savings may differ.",
     rollbackLoss: "Rollback can no longer restore runtime data from this snapshot.",
     estimate: (size) => `An estimated ${size} of exclusive content will become reclaimable during maintenance.`,

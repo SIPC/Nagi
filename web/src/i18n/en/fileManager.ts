@@ -43,7 +43,7 @@ export default {
   cancel: "Cancel",
   skippedLinks: (n) => (n === 1 ? "Skipped 1 symbolic link or special file" : `Skipped ${n} symbolic links or special files`),
   skipped: (n) => (n === 1 ? "Skipped 1 item with the same name" : `Skipped ${n} items with the same name`),
-  deleteMany: (n) => `Delete ${n} items? The selected files and directories are deleted.`,
+  deleteMany: (n) => `Delete ${n === 1 ? "1 item" : `${n} items`}? The selected files and directories are deleted.`,
   deleteType: (n) => `Enter ${n} to confirm`,
   sizePending: "Calculating",
   computeSize: "Calculate",

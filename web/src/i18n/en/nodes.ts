@@ -103,7 +103,7 @@ export default {
     suggested: (via) => `Window recommendation: ${via}`,
     mixedVia: "Multiple relays in this window",
     probeCounts: (failed, measured, skipped) => `${failed}/${measured} counted as failed, ${skipped} skipped`,
-    sendErrors: (n) => `${n} local send failures`,
+    sendErrors: (n) => `${n} local send ${n === 1 ? "failure" : "failures"}`,
     txPath: { direct: "Direct tunnel", quic: "Direct QUIC", performance_copy: "Duplicate sent to performance relay", node_relay: "Fallback node relay", panel_udp: "Panel UDP relay", panel_tls: "Panel TLS relay", control_link: "Mesh over control link" },
     routeEvent: {
       keep: "Kept the route", trial_started: "Relay trial started", trial_confirmed: "Relay trial confirmed", trial_failed: "Relay trial failed; relay cleared",

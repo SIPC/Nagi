@@ -63,7 +63,7 @@ export default {
     system: "System",
     panel: "Panel",
   },
-  expand: (n) => `Show ${n} API calls`,
+  expand: (n) => (n === 1 ? "Show 1 API call" : `Show ${n} API calls`),
   collapse: "Hide",
   detail: {
     title: "Record details",
@@ -102,7 +102,7 @@ export default {
     search: "Find in output…",
     noMatch: "No matches",
     inputs: "Input",
-    hidden: (n: number) => `${n} characters not echoed`,
+    hidden: (n: number) => (n === 1 ? "1 character not echoed" : `${n} characters not echoed`),
   },
   events: {
     UpdateReportConfig: "Edit model report settings",

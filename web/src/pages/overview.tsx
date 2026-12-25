@@ -934,14 +934,14 @@ export function OverviewPage() {
           >
             {oldNotice}
             {flowError && <QueryError error={errorMessage(flowError)} onRetry={() => { live.refetch(); liveMesh.refetch(); }} />}
-            {meshMigrating.length > 0 && <Notice>{o.flow.meshMigrating(t.common.list(meshMigrating))}</Notice>}
+            {meshMigrating.length > 0 && <Notice>{o.flow.meshMigrating(meshMigrating.length, t.common.list(meshMigrating))}</Notice>}
             {meshFailed.length > 0 && (
               <Notice tone="warning" actions={<ButtonLink to="/logs" search={{ tab: "logs", node: noMesh.find((n) => n.name === meshFailed[0])?.id }} variant="outline" readOnlyOk>{o.flow.viewLogs}</ButtonLink>}>
-                {o.flow.meshFailed(t.common.list(meshFailed))}
+                {o.flow.meshFailed(meshFailed.length, t.common.list(meshFailed))}
               </Notice>
             )}
-            {meshWaiting.length > 0 && <Notice>{o.flow.meshWaiting(t.common.list(meshWaiting))}</Notice>}
-            {meshUnknown.length > 0 && <Notice>{o.flow.meshNone(t.common.list(meshUnknown))}</Notice>}
+            {meshWaiting.length > 0 && <Notice>{o.flow.meshWaiting(meshWaiting.length, t.common.list(meshWaiting))}</Notice>}
+            {meshUnknown.length > 0 && <Notice>{o.flow.meshNone(meshUnknown.length, t.common.list(meshUnknown))}</Notice>}
             {nodes.isPending ? (
               <RowsSkeleton />
             ) : allOffline ? (

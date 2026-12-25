@@ -41,7 +41,7 @@ export default {
   deleteImage: "Delete image",
   deleteTag: (tag) => `Delete tag ${tag}`,
   deleteConfirm: (name) => `Delete image ${name}? All of its tags will be deleted. You can pull it again when needed.`,
-  deleteManyConfirm: (n) => `Delete ${n} images? All tags of the selected images will be deleted. You can pull them again when needed.`,
+  deleteManyConfirm: (n) => `Delete ${n === 1 ? "1 image" : `${n} images`}? All tags of the selected images will be deleted. You can pull them again when needed.`,
   deleteTagConfirm: (tag) => `Delete tag ${tag}? The image and its other tags are kept.`,
   deleteTagAction: "Delete tag",
   deleted: (n) => (n === 1 ? "1 image deleted" : `${n} images deleted`),

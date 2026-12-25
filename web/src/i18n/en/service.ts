@@ -25,7 +25,7 @@ export default {
     cantRun: "Couldn't run",
     timedOut: "Timed out",
     notYet: "Not checked yet",
-    streak: (n, retries) => `${n} failures in a row (unhealthy after ${retries})`,
+    streak: (n, retries) => `${n} ${n === 1 ? "failure" : "failures"} in a row (unhealthy after ${retries})`,
     output: "Output",
     failures: {
       probe: { title: "The check can't run", body: "The check's program or /bin/sh doesn't exist in the image. This is a health check configuration problem, not an application failure. Switch to CMD with a program that exists in the image, inherit the image's check, or turn the check off." },

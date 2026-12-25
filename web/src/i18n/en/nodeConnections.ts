@@ -38,8 +38,8 @@ export default {
   omitted: (n: number) => `${n} more ${n === 1 ? "connection" : "connections"} not listed (idle, or in containers you can't view)`,
   slowed: (ms: number) => `Node is busy (${ms} ms per sample), refreshing less often`,
   nsErrors: (n: number) => `Couldn't read the network of ${n} ${n === 1 ? "container" : "containers"}`,
-  moreGroups: (n: number) => `${n} more groups not shown. Filter to narrow down`,
-  moreRows: (n: number) => `${n} more connections not shown. Filter to narrow down`,
+  moreGroups: (n: number) => `${n} more ${n === 1 ? "group" : "groups"} not shown. Filter to narrow down`,
+  moreRows: (n: number) => `${n} more ${n === 1 ? "connection" : "connections"} not shown. Filter to narrow down`,
   oldTitle: "Node is out of date. Upgrade the node",
   oldText: "Upgrade the node to view its connections.",
 } satisfies typeof zh;
