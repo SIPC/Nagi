@@ -36,6 +36,21 @@ Up to four independent nodes can upgrade at once. Nodes that share an entry poin
 
 To upgrade a single node, open the node's page, then click **Upgrade**.
 
+## Start, stop and restart
+
+Run these commands on the server as root:
+
+| Command | Description |
+| --- | --- |
+| `nagi status` | Shows whether the nagi services are running |
+| `nagi restart` | Restarts them |
+| `nagi stop` | Stops them |
+| `nagi start` | Starts them |
+
+If the panel and a node are installed separately on the same server, the commands apply to both. To act on only one, add `server` (the panel) or `agent` (the node), for example `nagi restart agent`.
+
+Project containers keep running after a stop, but domains and port mappings on that node are unavailable. If a container with failover is running on the node, `nagi stop` refuses to run so that two nodes don't run the same container at once. Switch the container to the other node in the panel first.
+
 ## Uninstall
 
 Panels and nodes use the same uninstall script. Before you uninstall a node, move or delete its containers in the panel.

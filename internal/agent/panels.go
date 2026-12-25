@@ -1,11 +1,13 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/SIPC/nagi/internal/pkg/i18n"
@@ -157,4 +159,25 @@ func RemovePanel(dataDir, which string, force bool) (PanelInfo, []string, error)
 		return PanelInfo{}, nil, i18n.Errorf("%w（确实要移除请加 --force）", err)
 	}
 	return PanelInfo{Address: p.Address, Fingerprint: p.Fingerprint, NodeID: p.NodeID}, nil, err
+}
+
+// HeldContainers 返回设置了顶替、现在由本节点持有租约的容器（"项目 / 容器"）。
+// 节点进程停止后不停容器，另一个节点在租约到期后会再启动一份，所以停止节点前要先看这里（见 nagi stop）。
+func HeldContainers(dataDir string) ([]string, error) {
+	id, err := openIdentity(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	self, err := id.wgPublicKey()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, st := range newFailovers(dataDir).m {
+		if bytes.Equal(st.holder, self) {
+			out = append(out, st.cfg.GetProjectName()+" / "+st.cfg.GetContainer())
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }

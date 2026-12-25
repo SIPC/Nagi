@@ -83,6 +83,7 @@ var cobraErrors = []struct {
 	{regexp.MustCompile(`^unknown shorthand flag: '(.*)' in (.*)$`), "未知选项 -$1（$2）"},
 	{regexp.MustCompile(`^flag needs an argument: ('.' in )?(-.*)$`), "选项 $2 需要一个值"},
 	{regexp.MustCompile(`^invalid argument (".*") for "(.*)" flag: .*$`), "选项 $2 的值不正确：$1"},
+	{regexp.MustCompile(`(?s)^invalid argument (".*?") for "(.*?)".*$`), "参数不正确：$1（$2 --help 查看用法）"},
 	{regexp.MustCompile(`^bad flag syntax: (.*)$`), "选项的写法不正确：$1"},
 	{regexp.MustCompile(`^accepts (\d+) arg\(s\), received (\d+)$`), "需要 $1 个参数，实际有 $2 个"},
 	{regexp.MustCompile(`^accepts at most (\d+) arg\(s\), received (\d+)$`), "最多 $1 个参数，实际有 $2 个"},

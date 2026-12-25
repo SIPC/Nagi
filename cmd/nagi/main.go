@@ -34,6 +34,7 @@ func main() {
 		SilenceErrors: true,
 	}
 	root.AddCommand(serverCmd(), agentCmd(), enrollCmd(), panelCmd(), nodeCmd(), resetCmd(), auditCmd(), versionCmd(), linkProxyCmd())
+	root.AddCommand(serviceCmds()...)
 	localizeCobra(root)
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, tr("错误：%s", errText(err)))

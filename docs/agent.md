@@ -2,6 +2,13 @@
 
 项目和容器的配置以面板为准（见 [panel.md](panel.md#项目数据)），节点按面板下发的配置运行容器，并保存容器的运行文件、数据和快照。节点由 `nagi agent` 启动（或作为 `nagi server` 的内嵌 agent），只支持 Linux（amd64 / arm64），以 systemd 服务运行。
 
+## 启动和停止
+
+`nagi start`、`nagi stop`、`nagi restart`、`nagi status` 操作本机装好的 systemd 服务（`cmd/nagi/service.go`）：面板是 `nagi-server`，节点是 `nagi-agent`，两个都装了时一起操作，后面写 `server` 或 `agent` 时只操作那一个。`status` 以外的要 root。没有 systemd 时报错，要用运行 nagi 的方式启停。启动和重启后等 3 秒再确认服务还在运行，没有的提示看日志。
+
+- **停止节点不停容器**：停止期间 Caddy 也停了，经这个节点的域名和端口映射无法访问，监控、告警、定时快照暂停。机器重启后服务照常自动启动。
+- **持有顶替容器的租约时拒绝停止**（`agent.HeldContainers`，看 `failover/` 里记着的持有者）：没有人续约，也没有人在租约到期时停掉容器，另一个节点会再启动一份，两边同时写入。先把容器切换到另一个节点，或者用 `restart`（租约到期前就回来）；`--force` 跳过这项检查。直接用 `systemctl stop` 没有这项检查。
+
 ## 节点的职责
 
 - 按面板下发的配置部署、更新、删除分配给本节点的容器，调用 `docker compose` 执行
