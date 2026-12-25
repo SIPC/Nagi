@@ -1755,4 +1755,7 @@ var en = map[string]string{
 	"面板 %1s":           "Panel %s",
 	"节点 %s：%s":         "Node %s: %s",
 	"容器 %1s → %s":      "Container %s → %s",
+
+	// ---- 节点终端的提示 ----
+	"nagi: 目录名含控制字符，已留在主目录": "nagi: the directory name contains control characters, so the shell stays in the home directory",
 }

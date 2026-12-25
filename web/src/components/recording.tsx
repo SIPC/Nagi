@@ -41,7 +41,19 @@ function searchCast(cast: string, q: string): Hit[] {
 // 下面的查找结果和输入列表按压缩后的时间跳转，和进度条对得上。
 const idleLimit = 2;
 
-function compressIdle(cast: string): string {
+// localizeMarks：面板和节点写进录制的标记（退出码、超时、截断、终端留在主目录）存的是中文，回放时按界面语言显示。
+// 连同颜色一起匹配，不改动命令自己输出的文字。
+function localizeMarks(out: string): string {
+  const m = t.audit.replay;
+  return out
+    .replace(/\x1b\[2m\[退出码 (-?\d+)\]\x1b\[0m/g, (_, code: string) => `\x1b[2m${m.exitCode(code)}\x1b[0m`) // i18n-ignore
+    .replace("\x1b[2m[超时，已停止]\x1b[0m", `\x1b[2m${m.timedOut}\x1b[0m`) // i18n-ignore
+    .replace("\x1b[33m[录制已截断：中间的输出超出上限，已丢弃]\x1b[0m", `\x1b[33m${m.truncated}\x1b[0m`) // i18n-ignore
+    .replace(/^nagi: 目录名含控制字符，已留在主目录\r\n/, `${m.stayedHome}\r\n`); // i18n-ignore
+}
+
+// prepareCast 压缩停顿，并把录制里的标记换成界面语言。
+function prepareCast(cast: string): string {
   let last = 0;
   let shifted = 0;
   return cast
@@ -54,6 +66,7 @@ function compressIdle(cast: string): string {
         last = ev[0];
         shifted += Math.min(Math.max(gap, 0), idleLimit);
         ev[0] = Math.round(shifted * 1e6) / 1e6;
+        if (ev[1] === "o") ev[2] = localizeMarks(ev[2]);
         return JSON.stringify(ev);
       } catch {
         return line;
@@ -135,7 +148,7 @@ export function RecordingDialog({ id, open, onClose }: { id: string; open: boole
         const parts: string[] = [];
         const dec = new TextDecoder();
         for await (const c of settingsClient.getRecording({ id })) parts.push(dec.decode(c.data, { stream: true }));
-        if (!cancelled) setCast(compressIdle(parts.join("")));
+        if (!cancelled) setCast(prepareCast(parts.join("")));
       } catch (err) {
         if (!cancelled) setError(err);
       }

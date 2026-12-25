@@ -289,6 +289,9 @@ func (c *activityClock) touch() { c.at.Store(time.Now().UnixNano()) }
 
 func (c *activityClock) since() time.Duration { return time.Since(time.Unix(0, c.at.Load())) }
 
+// shellNotice 是节点自己的提示，开头单独发来一段（见 internal/agent/nodeshell_linux.go 的 notice）。
+const shellNotice = "nagi: 目录名含控制字符，已留在主目录"
+
 // bridgeTerminal 把 WebSocket 和节点上的终端接起来，直到一边结束。
 func bridgeTerminal(ctx context.Context, cancel context.CancelFunc, ws *websocket.Conn, lang i18n.Lang, active *activityClock, st terminalStream) {
 	fail := wsFail(ctx, ws)
@@ -338,7 +341,11 @@ func bridgeTerminal(ctx context.Context, cancel context.CancelFunc, ws *websocke
 		switch v := out.Output.(type) {
 		case *nagiv1.ExecOutput_Stdout:
 			st.rec.Output(v.Stdout)
-			if err := ws.Write(ctx, websocket.MessageBinary, v.Stdout); err != nil {
+			data := v.Stdout
+			if string(data) == shellNotice+"\r\n" { // 录制里留原文，回放时再翻译
+				data = []byte(i18n.Text(lang, shellNotice) + "\r\n")
+			}
+			if err := ws.Write(ctx, websocket.MessageBinary, data); err != nil {
 				return
 			}
 		case *nagiv1.ExecOutput_ExitCode:

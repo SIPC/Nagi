@@ -91,6 +91,10 @@ export default {
     id: "ID",
   },
   replay: {
+    exitCode: (code) => `[exit code ${code}]`,
+    timedOut: "[timed out, stopped]",
+    truncated: "[recording truncated: output in the middle exceeded the limit and was dropped]",
+    stayedHome: "nagi: the directory name contains control characters, so the shell stays in the home directory",
     button: "Replay",
     title: "Replay terminal recording",
     description: "Recordings contain output and input. Input that isn't echoed, such as passwords, is recorded only as a character count.",

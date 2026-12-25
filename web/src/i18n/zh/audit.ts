@@ -90,6 +90,11 @@ export default {
     id: "编号",
   },
   replay: {
+    // 面板和节点写进录制的标记（见 components/recording.tsx 的 localizeMarks）。
+    exitCode: (code: string) => `[退出码 ${code}]`,
+    timedOut: "[超时，已停止]",
+    truncated: "[录制已截断：中间的输出超出上限，已丢弃]",
+    stayedHome: "nagi: 目录名含控制字符，已留在主目录",
     button: "回放",
     title: "回放终端录制",
     description: "录制包含输出和输入，没有回显的输入（例如密码）只记字符数。",
