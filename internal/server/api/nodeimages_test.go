@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/SIPC/nagi/internal/pkg/i18n"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
 	"github.com/SIPC/nagi/internal/proto/nagi/v1/nagiv1connect"
 	"github.com/SIPC/nagi/internal/server/audit"
@@ -55,15 +54,6 @@ func TestNodeImagesOldNode(t *testing.T) {
 	}
 	if got := ce.Message(); got != "节点版本过低，升级后才能使用此功能" {
 		t.Errorf("提示 = %q", got)
-	}
-}
-
-// 节点返回的每一项错误按请求的语言显示。
-func TestLocalizeImageResults(t *testing.T) {
-	list := []*nagiv1.ImageDeleteResult{{Error: "镜像正在被容器 web-1 使用"}, {Error: "Nagi 需要这个镜像，不能删除"}, {}}
-	localizeImageResults(i18n.WithLang(context.Background(), i18n.En), list)
-	if list[0].GetError() != "The image is used by container web-1" || list[1].GetError() != "Nagi needs this image, so it can't be deleted" || list[2].GetError() != "" {
-		t.Errorf("翻译 = %v", list)
 	}
 }
 

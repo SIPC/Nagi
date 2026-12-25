@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // Lang 是界面语言，取值和前端一致。
@@ -227,9 +228,12 @@ func Localize(l Lang, err error) string {
 	return Text(l, err.Error())
 }
 
+// maxDepth 是 Text 往参数里翻译几层：部署失败的原因一般是「说明（原始错误：步骤: docker compose 失败：…）」这样套着的。
+const maxDepth = 4
+
 // Text 按语言翻译一段已经拼好的文字，用于节点返回的消息这类只有文字、没有格式串的场合：
 // 整条文字有译文时用译文；否则按格式串反推参数（例如「节点 n2 离线」对上「节点 %s 离线」），
-// 参数本身也再翻译一次；都对不上时原样返回。
+// 参数本身也再翻译（用顿号连起来的一组名字换成这个语言的分隔符）；整条对不上、有好几行时逐行翻译；都对不上时原样返回。
 func Text(l Lang, s string) string {
 	if out, ok := text(l, s, 0); ok {
 		return out
@@ -245,10 +249,13 @@ func text(l Lang, s string, depth int) (string, bool) {
 	if tr, ok := cat[s]; ok {
 		return tr, true
 	}
-	if depth > 1 || s == "" {
+	if depth > maxDepth || !HasHan(s) && !strings.Contains(s, "、") {
 		return s, false
 	}
 	for _, p := range patternsFor(l, cat) {
+		if !strings.Contains(s, p.must) {
+			continue
+		}
 		m := p.re.FindStringSubmatch(s)
 		if m == nil {
 			continue
@@ -262,13 +269,29 @@ func text(l Lang, s string, depth int) (string, bool) {
 		}
 		return fmt.Sprintf(p.tr, args...), true
 	}
-	return s, false
+	sep, join := "\n", "\n"
+	if !strings.Contains(s, sep) {
+		if sep, join = "、", translate(l, "、"); depth == 0 || !strings.Contains(s, sep) {
+			return s, false
+		}
+	}
+	parts := strings.Split(s, sep)
+	for i, x := range parts {
+		parts[i], _ = text(l, x, depth)
+	}
+	return strings.Join(parts, join), true
+}
+
+// HasHan 判断文字里有没有汉字，没有的不用翻译。
+func HasHan(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Han, r) })
 }
 
 // pattern 是由格式串生成的正则：参数位置换成捕获组，译文里的动词都换成 %s（参数是捕获到的文字）。
 type pattern struct {
 	re      *regexp.Regexp
 	tr      string
+	must    string // 最长的一段固定文字，不含它的不用跑正则
 	literal int    // 格式串里固定文字的长度，越长越具体，先试
 	key     string // 格式串本身，长度相同时按它排序，结果不随 map 的顺序变
 }
@@ -297,17 +320,29 @@ func patternsFor(l Lang, cat map[string]string) []pattern {
 		}
 		var b strings.Builder
 		b.WriteString("(?s)^")
-		literal, last := 0, 0
+		literal, last, must := 0, 0, ""
 		addLiteral := func(s string) {
 			s = strings.ReplaceAll(s, "\x00", "%")
 			b.WriteString(regexp.QuoteMeta(s))
 			literal += len(s)
+			if len(s) > len(must) {
+				must = s
+			}
 		}
 		for _, loc := range locs {
 			addLiteral(f[last:loc[0]])
-			if strings.HasSuffix(f[loc[0]:loc[1]], "d") {
+			switch v := f[loc[0]:loc[1]]; v[len(v)-1] {
+			case 's':
+				if v == "%1s" { // 只是一个名称，不会有空白：「容器 %1s」不能对上整句没有译文的话
+					b.WriteString(`(\S+?)`)
+				} else {
+					b.WriteString(`(.+?)`)
+				}
+			case 'd':
 				b.WriteString(`(-?\d+)`)
-			} else {
+			case 'f', 'g':
+				b.WriteString(`(-?[\d.]+)`)
+			default:
 				b.WriteString(`(.+?)`)
 			}
 			last = loc[1]
@@ -328,7 +363,7 @@ func patternsFor(l Lang, cat map[string]string) []pattern {
 			return "%s"
 		})
 		tr = strings.ReplaceAll(tr, "\x00", "%%")
-		list = append(list, pattern{re: re, tr: tr, literal: literal, key: zh})
+		list = append(list, pattern{re: re, tr: tr, must: must, literal: literal, key: zh})
 	}
 	sort.Slice(list, func(i, j int) bool {
 		if list[i].literal != list[j].literal {

@@ -82,6 +82,17 @@ var textArg = map[string]int{
 	"status.Errorf": 1,
 }
 
+// nodeText 是节点代码（internal/agent）里另外会显示给用户的文字：返回的错误、操作过程的输出，以及告警的标题和说明。
+// 面板没有格式串，按译文表反推（见 Text），所以这些也要登记。
+var nodeText = map[string][]int{
+	"fmt.Errorf": {0},
+	"errors.New": {0},
+	"onLine":     {0},
+	"Fire":       {2, 3},
+	"Notify":     {1, 2},
+	"NotifyKey":  {2, 3},
+}
+
 var han = regexp.MustCompile(`\p{Han}`)
 
 // TestCatalogCoverage 检查代码里所有中文文案都有英文译文。
@@ -102,16 +113,26 @@ func TestCatalogCoverage(t *testing.T) {
 				if !ok {
 					return true
 				}
-				idx, ok := textArg[funcName(call.Fun)]
-				if !ok || idx >= len(call.Args) {
-					return true
+				name := funcName(call.Fun)
+				var idx []int
+				if i, ok := textArg[name]; ok {
+					idx = []int{i}
+				} else if dir == "internal/agent" {
+					if idx = nodeText[name]; idx == nil {
+						idx = nodeText[name[strings.LastIndex(name, ".")+1:]]
+					}
 				}
-				s, ok := stringConst(call.Args[idx])
-				if !ok || !han.MatchString(s) {
-					return true
-				}
-				if _, ok := en[s]; !ok {
-					t.Errorf("%s：缺少英文译文：%q", fset.Position(call.Pos()), s)
+				for _, i := range idx {
+					if i >= len(call.Args) {
+						continue
+					}
+					s, ok := formatOf(call.Args[i])
+					if !ok || !han.MatchString(s) {
+						continue
+					}
+					if _, ok := en[s]; !ok {
+						t.Errorf("%s：缺少英文译文：%q", fset.Position(call.Pos()), s)
+					}
 				}
 				return true
 			})
@@ -131,12 +152,14 @@ func funcName(e ast.Expr) string {
 		if x, ok := f.X.(*ast.Ident); ok {
 			return x.Name + "." + f.Sel.Name
 		}
+		return "." + f.Sel.Name
 	}
 	return ""
 }
 
-// stringConst 取字符串字面量（包括用 + 连起来的几段）。
-func stringConst(e ast.Expr) (string, bool) {
+// formatOf 取文案的格式串：字符串字面量、fmt.Sprintf 的格式串，以及用 + 连起来的几段（其中的变量当成 %s）。
+// 一段文字都没有时返回 false。
+func formatOf(e ast.Expr) (string, bool) {
 	switch v := e.(type) {
 	case *ast.BasicLit:
 		if v.Kind != token.STRING {
@@ -148,11 +171,24 @@ func stringConst(e ast.Expr) (string, bool) {
 		if v.Op != token.ADD {
 			return "", false
 		}
-		a, ok1 := stringConst(v.X)
-		b, ok2 := stringConst(v.Y)
-		return a + b, ok1 && ok2
+		a, ok1 := formatOf(v.X)
+		b, ok2 := formatOf(v.Y)
+		if !ok1 && !ok2 {
+			return "", false
+		}
+		if !ok1 {
+			a = "%s"
+		}
+		if !ok2 {
+			b = "%s"
+		}
+		return a + b, true
+	case *ast.CallExpr:
+		if funcName(v.Fun) == "fmt.Sprintf" {
+			return formatOf(v.Args[0])
+		}
 	case *ast.ParenExpr:
-		return stringConst(v.X)
+		return formatOf(v.X)
 	}
 	return "", false
 }

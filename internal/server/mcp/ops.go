@@ -39,8 +39,7 @@ type opResult struct {
 
 // deployNotices 是部署日志里要放进 warnings 的行，只认面板和节点自己写的固定开头：「注意：」「警告：」
 // （internal/agent/project 的 deploy.go、startwatch.go、composedir.go，面板的 move.go），端口导入和跳过的提示
-// （面板的 importPorts、spec.ComposePorts），保留路径覆盖了上传的内容（safefs.go）。面板写的行按请求的语言
-// （MCP 默认中文），节点写的是中文，两种都认。
+// （面板的 importPorts、spec.ComposePorts），保留路径覆盖了上传的内容（safefs.go）。按请求的语言（MCP 默认中文），两种都认。
 //
 // 日志里还有别人写的内容：git 服务器的进度（source.go）、部署失败时容器的日志（startwatch.go），节点都加了两个空格的缩进，
 // 所以以空白开头的行一律不收；其余的关键字必须在行首，不能是行中间的子串。否则恶意的 git 服务器或镜像写一行
@@ -53,6 +52,7 @@ var deployNotices = []*regexp.Regexp{
 	regexp.MustCompile(`^compose 中 \S+ 的端口 \d+ .*未开放`),
 	regexp.MustCompile(`^Port \d+ of \S+ in the compose file .*isn't exposed`),
 	regexp.MustCompile(`^保留路径 .+ 以节点上现有内容为准，新文件里的这部分被忽略$`),
+	regexp.MustCompile(`^Kept path .+ keeps its existing content on the node\.`),
 }
 
 // 部署结果里最多放多少条提醒、每条最多多少个字符（git 服务器不换行就能把一行做得很大）。

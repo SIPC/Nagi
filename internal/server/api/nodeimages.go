@@ -54,16 +54,6 @@ func (s *nodeService) ListNodeImages(ctx context.Context, req *connect.Request[n
 	return connect.NewResponse(out), nil
 }
 
-// localizeImageResults 按请求的语言翻译节点返回的每一项错误。
-func localizeImageResults(ctx context.Context, list []*nagiv1.ImageDeleteResult) {
-	lang := i18n.FromContext(ctx)
-	for _, r := range list {
-		if r.GetError() != "" {
-			r.Error = i18n.Text(lang, r.GetError())
-		}
-	}
-}
-
 func (s *nodeService) DeleteNodeImages(ctx context.Context, req *connect.Request[nagiv1.DeleteNodeImagesRequest]) (*connect.Response[nagiv1.DeleteImagesResponse], error) {
 	m := req.Msg
 	if len(m.GetImages()) == 0 || len(m.GetImages()) > maxImageBatch {
@@ -77,7 +67,6 @@ func (s *nodeService) DeleteNodeImages(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, nodeAccessError(err)
 	}
-	localizeImageResults(ctx, out.GetResults())
 	return connect.NewResponse(out), nil
 }
 
@@ -94,7 +83,6 @@ func (s *nodeService) PruneNodeImages(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, nodeAccessError(err)
 	}
-	localizeImageResults(ctx, out.GetFailed())
 	return connect.NewResponse(out), nil
 }
 

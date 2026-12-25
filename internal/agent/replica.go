@@ -501,7 +501,7 @@ func (b *backupStates) failures(id string, targets []*nagiv1.BackupTarget) []str
 	var out []string
 	for _, t := range targets {
 		if e := b.lookup(id, t.GetNodeId()); e != nil && e.LastError != "" && !e.Stopped {
-			out = append(out, t.GetName()+"："+e.LastError)
+			out = append(out, "节点 "+t.GetName()+"："+e.LastError)
 		}
 	}
 	return out

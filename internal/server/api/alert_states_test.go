@@ -102,10 +102,14 @@ func TestAlertAPIEventTitlesFollowRequestLanguage(t *testing.T) {
 				t.Fatalf("%s title for %s: got %v, want %q", tc.lang, key, got[key], title)
 			}
 		}
-		if got["event:snapshot:p1/work"].Message != "容器 work 定时快照失败\nrepo locked" {
+		detail, session, token := "容器 work 定时快照失败\nrepo locked", "登录安全\nbrowser details", "账号 alice 生成了访问令牌 deploy\nactor details"
+		if tc.lang == "en" {
+			detail, session, token = "The scheduled snapshot of container work failed\nrepo locked", "Sign-in security\nbrowser details", "alice created access token deploy\nactor details"
+		}
+		if got["event:snapshot:p1/work"].Message != detail {
 			t.Fatalf("snapshot event lost its container or detail: %v", got["event:snapshot:p1/work"])
 		}
-		if got["session:browser:session_key_missing"].Message != "登录安全\nbrowser details" || got["unknown:legacy"].Message != "original details" || !strings.Contains(got["security:token:123"].Message, "账号 alice 生成了访问令牌 deploy\nactor details") {
+		if got["session:browser:session_key_missing"].Message != session || got["unknown:legacy"].Message != "original details" || !strings.Contains(got["security:token:123"].Message, token) {
 			t.Fatalf("event details lost or repeatedly prefixed: %v", res.Msg)
 		}
 	}
