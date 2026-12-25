@@ -87,10 +87,10 @@ function appendLine(lines: string[], text: string): string[] {
 }
 
 // 需要用户注意的输出（端口没开放、自动加了映射）：单独列在结果上面，免得淹没在日志里。
-// 匹配的是面板和节点输出的文字，两种语言都要认得（节点的输出还没有翻译，始终是中文）。
-// 改了面板上这几条的译文（internal/pkg/i18n/en.go）时要跟着改。
-const noteLine = /未开放|已按配置里的端口添加映射|匿名卷|not exposed|Added a port mapping from the config|anonymous volume/i; // i18n-ignore
-const warnLine = /未开放|匿名卷|not exposed|anonymous volume/i; // i18n-ignore
+// 匹配的是面板和节点输出的文字，两种语言都要认得。节点的提醒（匿名卷、健康检查程序不存在）以「注意：」开头。
+// 改了这几条的文字或译文（internal/pkg/i18n/en.go）时要跟着改。
+const noteLine = /^注意：|^Note: |未开放|isn't exposed|已按配置中的端口添加端口映射|Added a port mapping from the configuration/; // i18n-ignore
+const warnLine = /^注意：|^Note: |未开放|isn't exposed/; // i18n-ignore
 
 function inView(el: HTMLElement | null) {
   if (!el) return false;
