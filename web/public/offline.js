@@ -20,7 +20,11 @@
   const dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.classList.toggle("dark", dark);
 
-  const lang = (read("lang") || navigator.language || "").toLowerCase().startsWith("en") ? "en" : "zh";
+  // 和 src/i18n/index.ts 一样：先看记住的选择，再按浏览器的语言偏好找第一个支持的，都不支持时用英文。
+  const lang =
+    [read("lang"), ...(navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language])]
+      .map((tag) => String(tag || "").toLowerCase().split(/[-_]/)[0])
+      .find((base) => base === "zh" || base === "en") || "en";
   document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
   const m = {
     zh: {
