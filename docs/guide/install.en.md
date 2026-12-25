@@ -9,7 +9,7 @@ Before you start, make sure the server meets the [requirements](../../README.en.
 1. Run this command on the server:
 
    ```bash
-   curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
+   curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo NAGI_LANG=en sh
    ```
 
    The script downloads nagi, verifies its SHA-256 and runs the panel as a systemd service. If Docker isn't installed, the script installs it.
@@ -38,7 +38,7 @@ The script detects whether the server is on a mainland China network. If it is:
 If the server can't reach GitHub, download the script itself through the proxy:
 
 ```bash
-curl -fsSL https://ghfast.top/https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://ghfast.top/https://github.com/SIPC/Nagi/releases/latest/download/install.sh | sudo NAGI_LANG=en sh
 ```
 
 The download proxies and registry mirrors are third-party services and may stop working. The script tries several of each in order. If none works, use `--download-url` to set another mirror.

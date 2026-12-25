@@ -96,7 +96,7 @@ case "$url" in
 esac`)
 			// 数据目录在下载之后才用到，脚本在下载这一步就停下了。
 			cmd := exec.Command(sh, append([]string{panelScript, "--no-agent", "--data-dir", "/nonexistent/nagi-test"}, c.args...)...)
-			cmd.Env = append(append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "STUB_DIR="+dir), c.env...)
+			cmd.Env = append(append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "STUB_DIR="+dir, "NAGI_LANG=zh-CN"), c.env...)
 			out, err := cmd.CombinedOutput()
 			if want, ok := strings.CutPrefix(c.want, "fail:"); ok {
 				if err == nil || !strings.Contains(string(out), want) {

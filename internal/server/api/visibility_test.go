@@ -490,8 +490,8 @@ func TestInstallScriptNeedsKey(t *testing.T) {
 	if i < 0 || j < i {
 		t.Fatalf("安装命令：%s", cmd)
 	}
-	k := cmd[i+len("/install.sh?k=") : j]
-	if k == "tok2" || k != installKey(auth.HashToken("tok2")) || get("?k="+k) != http.StatusOK {
+	k, lang, _ := strings.Cut(cmd[i+len("/install.sh?k="):j], "&lang=")
+	if k == "tok2" || k != installKey(auth.HashToken("tok2")) || lang != "zh-CN" || get("?k="+k+"&lang="+lang) != http.StatusOK {
 		t.Errorf("安装命令里的钥匙：%s", cmd)
 	}
 	// 令牌用掉以后不再提供。

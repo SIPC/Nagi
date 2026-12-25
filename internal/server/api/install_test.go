@@ -187,7 +187,7 @@ func TestInstallScriptTokenFromEnv(t *testing.T) {
 	var buf bytes.Buffer
 	if err := installScript.Execute(&buf, map[string]string{
 		"Panel": "203.0.113.10:34567", "Fingerprint": "sha256//abc=", "Version": "v0.1.0",
-		"Base": "https://example.invalid", "Shared": `printf 'token=%s env=%s\n' "$TOKEN" "${NAGI_TOKEN-unset}"; exit 0`,
+		"Base": "https://example.invalid", "Shared": `printf 'token=%s env=%s\n' "$TOKEN" "${NAGI_TOKEN-unset}"; exit 0`, "Lang": "zh-CN",
 	}); err != nil {
 		t.Fatal(err)
 	}

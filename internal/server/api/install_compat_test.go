@@ -17,7 +17,7 @@ func TestInstallScriptMissingTokenHint(t *testing.T) {
 	var buf bytes.Buffer
 	if err := installScript.Execute(&buf, map[string]string{
 		"Panel": "203.0.113.10:34567", "Fingerprint": "sha256//abc=", "Version": "v0.35.0",
-		"Base": "https://github.com/SIPC/Nagi/releases/download/v0.35.0", "Shared": sharedScript,
+		"Base": "https://github.com/SIPC/Nagi/releases/download/v0.35.0", "Shared": sharedScript, "Lang": "zh-CN",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,5 +64,30 @@ func TestInstallScriptOldNagi(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "download_nagi\n"+enrollVersionCheck+"\n") {
 		t.Error("节点安装脚本应该在下载 nagi 之后检查版本")
+	}
+}
+
+// 节点安装脚本按生成命令时的界面语言输出；命令里没有 lang（旧面板）时按系统语言。
+func TestInstallScriptLanguage(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("没有 sh")
+	}
+	for _, c := range []struct{ lang, sys, want string }{
+		{"en", "zh_CN.UTF-8", "Error: The join token is missing"},
+		{"zh-CN", "en_US.UTF-8", "错误：缺少加入令牌"},
+		{"", "en_US.UTF-8", "Error: The join token is missing"},
+		{"", "zh_CN.UTF-8", "错误：缺少加入令牌"},
+	} {
+		var buf bytes.Buffer
+		if err := installScript.Execute(&buf, map[string]string{"Shared": sharedScript, "Lang": c.lang}); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(sh, "-s", "--")
+		cmd.Stdin = &buf
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=" + c.sys}
+		if out, _ := cmd.CombinedOutput(); !strings.HasPrefix(string(out), c.want) {
+			t.Errorf("lang=%q 系统语言 %s：%s，应以 %q 开头", c.lang, c.sys, out, c.want)
+		}
 	}
 }

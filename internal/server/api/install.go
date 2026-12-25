@@ -7,6 +7,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/SIPC/nagi/internal/pkg/i18n"
 	"github.com/SIPC/nagi/internal/pkg/release"
 	"github.com/SIPC/nagi/internal/server/auth"
 )
@@ -35,14 +36,25 @@ PANEL_VERSION="{{.Version}}"
 BIN=/usr/local/bin/nagi
 DATA_DIR=/var/lib/nagi
 TOKEN="${NAGI_TOKEN:-}"
+# 输出语言：环境变量 NAGI_LANG（zh-CN 或 en）优先，其次是生成安装命令时的界面语言（地址里的 lang），再次是系统语言，
+# 规则和 scripts/install.sh 一样。传给 nagi enroll，它的输出也用同一种语言。
+export NAGI_LANG="${NAGI_LANG:-{{.Lang}}}"
+EN=""
+L="${NAGI_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
+case "$L" in "" | C | C.* | POSIX) L=$(cat /etc/nagi/lang 2>/dev/null || true) ;; esac
+case "$L" in "" | zh*) ;; *) EN=1 ;; esac
 # 读完就清掉，不传给 Docker 安装脚本等子进程；加入时再只传给 nagi enroll。
 unset NAGI_TOKEN
 DOCKER_MIRROR=""
 DOWNLOAD_URL="${NAGI_DOWNLOAD_URL:-}"
 
-say() { printf '%s\n' "$*"; }
+# say、fail 的两个参数是同一句话的中文和英文，按 EN 选一个；只给一个时原样输出。
+say() {
+  [ -z "$EN" ] || [ $# -lt 2 ] || shift
+  printf '%s\n' "$1"
+}
 fail() {
-  printf '错误：%s\n' "$*" >&2
+  printf '%s%s\n' "$(say '错误：' 'Error: ')" "$(say "$@")" >&2
   exit 1
 }
 
@@ -51,11 +63,11 @@ while [ $# -gt 0 ]; do
     --token) TOKEN="${2:-}"; shift 2 ;;
     --docker-mirror) DOCKER_MIRROR="${2:-}"; shift 2 ;;
     --download-url) DOWNLOAD_URL="${2:-}"; shift 2 ;;
-    *) fail "未知参数 $1" ;;
+    *) fail "未知参数 $1" "Unknown option $1" ;;
   esac
 done
-[ -n "$TOKEN" ] || fail "缺少加入令牌（环境变量 NAGI_TOKEN）。请以 root 执行面板上复制的安装命令：不要在 sh 前加 sudo（sudo 不传环境变量），先执行 sudo -i 再粘贴"
-case "$DOWNLOAD_URL" in "" | http://* | https://*) ;; *) fail "--download-url 须以 http:// 或 https:// 开头" ;; esac
+[ -n "$TOKEN" ] || fail "缺少加入令牌（环境变量 NAGI_TOKEN）。请以 root 执行面板上复制的安装命令：不要在 sh 前加 sudo（sudo 不传环境变量），先执行 sudo -i 再粘贴" "The join token is missing (environment variable NAGI_TOKEN). Run the install command copied from the panel as root: don't put sudo before sh, because sudo doesn't pass environment variables. Run sudo -i first, then paste the command"
+case "$DOWNLOAD_URL" in "" | http://* | https://*) ;; *) fail "--download-url 须以 http:// 或 https:// 开头" "--download-url must start with http:// or https://" ;; esac
 if [ -n "$DOWNLOAD_URL" ]; then
   BASE=${DOWNLOAD_URL%/}
 else
@@ -64,14 +76,14 @@ fi
 
 {{.Shared}}
 
-[ "$(uname -s)" = "Linux" ] || fail "Nagi 节点仅支持 Linux"
-[ "$(id -u)" = "0" ] || fail "请使用 root 运行"
+[ "$(uname -s)" = "Linux" ] || fail "Nagi 节点仅支持 Linux" "Nagi nodes only support Linux"
+[ "$(id -u)" = "0" ] || fail "请使用 root 运行" "Run this as root"
 case "$(uname -m)" in
   x86_64 | amd64) ARCH=amd64 ;;
   aarch64 | arm64) ARCH=arm64 ;;
-  *) fail "不支持的 CPU 架构 $(uname -m)" ;;
+  *) fail "不支持的 CPU 架构 $(uname -m)" "Unsupported CPU architecture $(uname -m)" ;;
 esac
-command -v curl >/dev/null 2>&1 || fail "需要 curl"
+command -v curl >/dev/null 2>&1 || fail "需要 curl" "curl is required"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -82,7 +94,7 @@ ensure_docker
 download_nagi
 ` + enrollVersionCheck + `
 if [ "$NEW_VERSION" != "$PANEL_VERSION" ]; then
-  say "注意：下载的 nagi 是 $NEW_VERSION，面板是 $PANEL_VERSION。加入后可在面板的「节点」页升级到一致。"
+  say "注意：下载的 nagi 是 $NEW_VERSION，面板是 $PANEL_VERSION。加入后可在面板的「节点」页升级到一致。" "Note: the downloaded nagi is $NEW_VERSION and the panel is $PANEL_VERSION. After joining, you can upgrade the node to match on the panel's Nodes page."
 fi
 install -m 0755 "$TMP/nagi" "$BIN"
 link_command
@@ -117,18 +129,18 @@ WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload
   systemctl enable --now nagi-agent
-  say "节点已加入并启动。查看日志：journalctl -u nagi-agent -f"
+  say "节点已加入并启动。查看日志：journalctl -u nagi-agent -f" "The node has joined and started. View logs: journalctl -u nagi-agent -f"
 else
-  say "节点已加入。未检测到 systemd，请以服务方式自行运行：nagi agent --data-dir /var/lib/nagi"
+  say "节点已加入。未检测到 systemd，请以服务方式自行运行：nagi agent --data-dir /var/lib/nagi" "The node has joined. systemd wasn't detected, so run this as a service yourself: nagi agent --data-dir /var/lib/nagi"
 fi
-say "已注册 nagi 命令，例如 nagi panel list 查看信任的面板（更多命令：nagi --help）。"
+say "已注册 nagi 命令，例如 nagi panel list 查看信任的面板（更多命令：nagi --help）。" "The nagi command is installed. For example, nagi panel list shows trusted panels (more commands: nagi --help)."
 `))
 
 // enrollVersionCheck 在下载到的 nagi 太旧时停下并说明原因：v0.35.0 之前的 nagi enroll 不读环境变量里的令牌，
 // 照常执行只会报缺少令牌。--download-url 指向的镜像没更新时会遇到。
 const enrollVersionCheck = `case "$NEW_VERSION" in
   v0.[0-9].* | v0.[12][0-9].* | v0.3[0-4].*)
-    fail "下载到的 nagi 是 $NEW_VERSION，低于 v0.35.0，无法加入这个面板。请更新 --download-url 指向的镜像后重试" ;;
+    fail "下载到的 nagi 是 $NEW_VERSION，低于 v0.35.0，无法加入这个面板。请更新 --download-url 指向的镜像后重试" "The downloaded nagi is $NEW_VERSION, older than v0.35.0, and can't join this panel. Update the mirror set by --download-url and try again" ;;
 esac`
 
 // sharedScript 是节点安装脚本和面板安装脚本（scripts/install.sh）共用的函数：自动安装 Docker 和 compose 插件、
@@ -153,7 +165,7 @@ detect_cn() {
   elif ! curl -fsS --max-time 8 -o /dev/null https://github.com 2>/dev/null; then
     CN=1
   fi
-  [ -z "$CN" ] || say "检测到中国大陆网络，GitHub 上的文件经加速代理下载，Docker 使用国内镜像"
+  [ -z "$CN" ] || say "检测到中国大陆网络，GitHub 上的文件经加速代理下载，Docker 使用国内镜像" "Mainland China network detected. Files from GitHub are downloaded through a proxy and Docker uses mirrors in China"
 }
 
 # gh_urls 列出下载 GitHub 上一个文件可以用的地址，每行一个：中国大陆网络时先列加速代理，最后是原地址。
@@ -215,7 +227,7 @@ registry_mirrors() {
   [ -n "$CN" ] && [ ! -e /etc/docker/daemon.json ] || return 0
   mkdir -p /etc/docker
   printf '{\n  "registry-mirrors": [%s]\n}\n' "$REGISTRY_MIRRORS" >/etc/docker/daemon.json
-  say "已配置 Docker Hub 镜像加速：/etc/docker/daemon.json"
+  say "已配置 Docker Hub 镜像加速：/etc/docker/daemon.json" "Docker Hub registry mirrors configured: /etc/docker/daemon.json"
   MIRRORS_ADDED=1
 }
 
@@ -223,15 +235,15 @@ registry_mirrors() {
 # （DOCKER_MIRROR 非空时作为它的 --mirror 参数；中国大陆网络时默认用 Aliyun），并启动 Docker；compose 插件缺失或过旧时单独安装。
 ensure_docker() {
   if ! command -v docker >/dev/null 2>&1; then
-    say "未找到 Docker，使用官方脚本 get.docker.com 安装……"
+    say "未找到 Docker，使用官方脚本 get.docker.com 安装……" "Docker not found. Installing it with the official get.docker.com script…"
     [ -z "$CN" ] || [ -n "$DOCKER_MIRROR" ] || DOCKER_MIRROR=Aliyun
     curl -fsSL --retry 3 --max-time 60 -o "$TMP/get-docker.sh" https://get.docker.com ||
-      fail "下载 Docker 安装脚本失败，请先手动安装 Docker：https://docs.docker.com/engine/install/"
+      fail "下载 Docker 安装脚本失败，请先手动安装 Docker：https://docs.docker.com/engine/install/" "Couldn't download the Docker install script. Install Docker manually first: https://docs.docker.com/engine/install/"
     if [ -n "$DOCKER_MIRROR" ]; then
       sh "$TMP/get-docker.sh" --mirror "$DOCKER_MIRROR"
     else
       sh "$TMP/get-docker.sh"
-    fi || fail "安装 Docker 失败，请先手动安装 Docker：https://docs.docker.com/engine/install/"
+    fi || fail "安装 Docker 失败，请先手动安装 Docker：https://docs.docker.com/engine/install/" "Couldn't install Docker. Install it manually first: https://docs.docker.com/engine/install/"
   fi
   MIRRORS_ADDED=""
   registry_mirrors
@@ -239,13 +251,14 @@ ensure_docker() {
     systemctl enable --now docker >/dev/null 2>&1 || true
     [ -z "$MIRRORS_ADDED" ] || systemctl reload docker >/dev/null 2>&1 || true
   fi
-  docker info >/dev/null 2>&1 || fail "Docker 未运行，请检查后重试：systemctl status docker"
+  docker info >/dev/null 2>&1 || fail "Docker 未运行，请检查后重试：systemctl status docker" "Docker isn't running. Check it and try again: systemctl status docker"
   if ! compose_ok; then
-    say "安装 docker compose 插件……"
+    say "安装 docker compose 插件……" "Installing the docker compose plugin…"
     install_compose || true
-    compose_ok || fail "docker compose 插件缺失或版本低于 2.24，请手动安装：https://docs.docker.com/compose/install/linux/"
+    compose_ok || fail "docker compose 插件缺失或版本低于 2.24，请手动安装：https://docs.docker.com/compose/install/linux/" "The docker compose plugin is missing or older than 2.24. Install it manually: https://docs.docker.com/compose/install/linux/"
   fi
-  say "Docker：$(docker --version | sed 's/^Docker version //; s/,.*//')，compose：$(compose_version)"
+  DV=$(docker --version | sed 's/^Docker version //; s/,.*//')
+  say "Docker：$DV，compose：$(compose_version)" "Docker: $DV, compose: $(compose_version)"
 }
 
 # link_command 把 nagi 注册为命令：部分环境的 PATH 里没有 /usr/local/bin（例如 RHEL 系 sudo 的 secure_path），
@@ -257,16 +270,20 @@ link_command() {
   if [ -d /usr/share/bash-completion/completions ]; then
     "$BIN" completion bash >/usr/share/bash-completion/completions/nagi 2>/dev/null || true
   fi
+  # 指定了语言时记下来：很多服务器的系统语言是 C.UTF-8，之后 nagi 命令和卸载脚本按它输出。
+  if [ -n "${NAGI_LANG:-}" ]; then
+    mkdir -p /etc/nagi && printf '%s\n' "$NAGI_LANG" >/etc/nagi/lang || true
+  fi
 }
 
 # fetch_nagi 从 $1 下载二进制，但只信任 BASE 的校验值（自动加速代理不能提供信任依据）。
 fetch_nagi() {
   curl -fL --retry 2 --connect-timeout 10 --speed-limit 1024 --speed-time 30 --progress-bar -o "$TMP/nagi" "$1/nagi-linux-$ARCH" || return 1
-  curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 -o "$TMP/SHA256SUMS" "$BASE/SHA256SUMS" || { say "无法从可信来源取得校验值：$BASE/SHA256SUMS"; return 1; }
+  curl -fsSL --retry 2 --connect-timeout 10 --max-time 60 -o "$TMP/SHA256SUMS" "$BASE/SHA256SUMS" || { say "无法从可信来源取得校验值：$BASE/SHA256SUMS" "Couldn't get checksums from the trusted source: $BASE/SHA256SUMS"; return 1; }
   WANT=$(awk -v f="nagi-linux-$ARCH" '$2 == f || $2 == "*" f { print $1 }' "$TMP/SHA256SUMS")
-  [ -n "$WANT" ] || { say "SHA256SUMS 中没有 nagi-linux-$ARCH：$1"; return 1; }
+  [ -n "$WANT" ] || { say "SHA256SUMS 中没有 nagi-linux-$ARCH：$1" "SHA256SUMS has no entry for nagi-linux-$ARCH: $1"; return 1; }
   GOT=$($SHA "$TMP/nagi" | awk '{ print $1 }')
-  [ "$WANT" = "$GOT" ] || { say "SHA-256 校验失败：应为 $WANT，实际为 $GOT（$1）"; return 1; }
+  [ "$WANT" = "$GOT" ] || { say "SHA-256 校验失败：应为 $WANT，实际为 $GOT（$1）" "SHA-256 mismatch: expected $WANT, got $GOT ($1)"; return 1; }
 }
 
 # download_nagi 下载 nagi 到 $TMP/nagi，校验值只从 BASE 取得，不经自动代理，
@@ -278,7 +295,7 @@ download_nagi() {
   elif command -v shasum >/dev/null 2>&1; then
     SHA="shasum -a 256"
   else
-    fail "需要 sha256sum 或 shasum 以校验下载的文件"
+    fail "需要 sha256sum 或 shasum 以校验下载的文件" "sha256sum or shasum is required to verify downloads"
   fi
   case "$BASE" in
     https://github.com/*) URLS=$(gh_urls "$BASE") ;;
@@ -286,16 +303,16 @@ download_nagi() {
   esac
   OK=""
   for U in $URLS; do
-    say "下载 nagi（linux/$ARCH）：$U"
+    say "下载 nagi（linux/$ARCH）：$U" "Downloading nagi (linux/$ARCH): $U"
     if fetch_nagi "$U"; then
       OK=1
       [ "$U" = "$BASE" ] || GH_PROXY=${U%"$BASE"}
       break
     fi
   done
-  [ -n "$OK" ] || fail "下载失败：$BASE/nagi-linux-$ARCH（网络不通时可用 --download-url 指定镜像）"
+  [ -n "$OK" ] || fail "下载失败：$BASE/nagi-linux-$ARCH（网络不通时可用 --download-url 指定镜像）" "Download failed: $BASE/nagi-linux-$ARCH (if the network is blocked, use --download-url to set a mirror)"
   chmod 0755 "$TMP/nagi"
-  NEW_VERSION=$("$TMP/nagi" version 2>/dev/null) || fail "下载的 nagi 无法在本机运行"
+  NEW_VERSION=$("$TMP/nagi" version 2>/dev/null) || fail "下载的 nagi 无法在本机运行" "The downloaded nagi can't run on this machine"
 }
 
 # <<< 共用代码结束`
@@ -306,7 +323,7 @@ func installKey(tokenHash string) string {
 	return auth.HashToken("nagi-install:" + tokenHash)[:32]
 }
 
-// InstallHandler 提供 GET /install.sh?k=<钥匙>。
+// InstallHandler 提供 GET /install.sh?k=<钥匙>&lang=<语言>。
 func (a *API) InstallHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 安装脚本里有面板地址和指纹：非管理员不该看到面板的 IP，开了安全入口时扫描的人也不该从这里认出面板。
@@ -323,6 +340,7 @@ func (a *API) InstallHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		lang, _ := i18n.Match(r.URL.Query().Get("lang")) // 旧面板生成的命令没有 lang，脚本按系统语言
 		var buf bytes.Buffer
 		if err := installScript.Execute(&buf, map[string]string{
 			"Panel":       a.Panel.PublicHostPort(r.Context()),
@@ -330,6 +348,7 @@ func (a *API) InstallHandler() http.Handler {
 			"Version":     a.Panel.Version,
 			"Base":        release.DownloadBase(a.Panel.Version),
 			"Shared":      sharedScript,
+			"Lang":        string(lang),
 		}); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

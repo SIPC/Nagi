@@ -20,7 +20,7 @@ Before you start, prepare a server that meets the [requirements](../../README.en
 3. Run this command on the new server as root, replacing `<pairing-code>` with the code you copied:
 
    ```bash
-   curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | NAGI_STANDBY=<pairing-code> sh
+   curl -fsSL https://github.com/SIPC/Nagi/releases/latest/download/install.sh | NAGI_LANG=en NAGI_STANDBY=<pairing-code> sh
    ```
 
    The pairing code is passed in an environment variable, so it doesn't appear in the process arguments. If you aren't root, run `sudo -i` to switch to root first. Don't add `sudo` before `sh`, because `sudo` doesn't pass environment variables.
