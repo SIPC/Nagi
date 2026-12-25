@@ -140,11 +140,17 @@ func (r *Registry) pushAuditSinks(ctx context.Context, c *Conn) {
 	}
 }
 
-// SendAlert 把告警发到面板配置的渠道。channelIDs 为空时发到所有渠道。
+// SendAlert 把告警发到面板配置的渠道。channelIDs 为空时发到所有渠道。没有写明语言的（面板自己的通知）用设置的通知语言。
 func (r *Registry) SendAlert(ctx context.Context, a *nagiv1.Alert, channelIDs []string) error {
 	cfg, err := r.AlertConfig(ctx)
 	if err != nil {
 		return err
+	}
+	if a.GetLanguage() == "" {
+		if p, err := r.AlertPolicy(ctx); err == nil {
+			a = proto.CloneOf(a)
+			a.Language = alert.Language(p.GetLanguage())
+		}
 	}
 	var errs []error
 	for _, ch := range cfg.GetChannels() {

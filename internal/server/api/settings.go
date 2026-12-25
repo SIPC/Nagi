@@ -260,6 +260,9 @@ func (s *settingsService) TestAlertChannel(ctx context.Context, req *connect.Req
 	}
 	a := &nagiv1.Alert{Key: "test", Status: "firing", Title: "Nagi 测试消息", Message: "告警渠道配置成功。",
 		Node: "面板", Time: timestamppb.Now()}
+	if p, err := s.Nodes.AlertPolicy(ctx); err == nil {
+		a.Language = alert.Language(p.GetLanguage())
+	}
 	if err := alert.Send(ctx, ch, a); err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}

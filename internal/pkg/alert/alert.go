@@ -140,7 +140,7 @@ func Text(a *nagiv1.Alert) string {
 		b.WriteString("\n" + detail)
 	}
 	if a.GetNode() != "" {
-		b.WriteString(pick("\n节点：", "\nNode: ") + a.GetNode())
+		b.WriteString(pick("\n节点：", "\nNode: ") + nodeName(a))
 	}
 	if a.GetProject() != "" {
 		b.WriteString(pick("\n项目：", "\nProject: ") + a.GetProject())
@@ -149,6 +149,14 @@ func Text(a *nagiv1.Alert) string {
 		b.WriteString(pick("\n时间：", "\nTime: ") + a.GetTime().AsTime().Local().Format("2006-01-02 15:04:05"))
 	}
 	return b.String()
+}
+
+// nodeName 是通知里的节点：面板自己发的告警里可能是「面板」「备用面板 <地址>」，按通知语言写。
+func nodeName(a *nagiv1.Alert) string {
+	if n := a.GetNode(); isEn(a) && (n == "面板" || strings.HasPrefix(n, "备用面板 ")) {
+		return i18n.Text(i18n.En, n)
+	}
+	return a.GetNode()
 }
 
 // Send 把一条告警发到一个渠道。
@@ -161,7 +169,7 @@ func Send(ctx context.Context, c *nagiv1.AlertChannel, a *nagiv1.Alert) error {
 			"key":     a.GetKey(),
 			"title":   title,
 			"message": message,
-			"node":    a.GetNode(),
+			"node":    nodeName(a),
 			"project": a.GetProject(),
 			"time":    a.GetTime().AsTime().Format(time.RFC3339),
 			"text":    Text(a),

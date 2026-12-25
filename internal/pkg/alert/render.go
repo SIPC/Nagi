@@ -8,6 +8,7 @@ import (
 
 	"github.com/SIPC/nagi/internal/pkg/i18n"
 	nagiv1 "github.com/SIPC/nagi/internal/proto/nagi/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // 通知文字（见 docs/monitoring.md#消息格式）：规则告警按结构化字段拼出，出现时写当前值、阈值和超标了多久；
@@ -58,6 +59,14 @@ func Duration(d time.Duration, en bool) string {
 	return strings.Join(parts, " ")
 }
 
+// plural 按数量写英文的单复数：1 day、2 days。
+func plural(v float64, one, many string) string {
+	if n := Num(v); n != "1" {
+		return n + " " + many
+	}
+	return "1 " + one
+}
+
 func secs(n uint32) time.Duration { return time.Duration(n) * time.Second }
 
 // unitOf 是值的写法：百分比加 %，天、秒、次、倍加单位。
@@ -69,7 +78,7 @@ func unitOf(a *nagiv1.Alert, v float64) string {
 		return Num(v) + "%"
 	case "days":
 		if en {
-			return Num(v) + " days"
+			return plural(v, "day", "days")
 		}
 		return Num(v) + " 天"
 	case "seconds":
@@ -79,12 +88,12 @@ func unitOf(a *nagiv1.Alert, v float64) string {
 		return Num(v) + " 秒"
 	case "count":
 		if en {
-			return Num(v) + " times"
+			return plural(v, "time", "times")
 		}
 		return Num(v) + " 次"
 	case "nodes":
 		if en {
-			return Num(v) + " nodes"
+			return plural(v, "node", "nodes")
 		}
 		return Num(v) + " 个节点"
 	case "ratio":
@@ -94,7 +103,7 @@ func unitOf(a *nagiv1.Alert, v float64) string {
 		return Num(v) + " 倍"
 	case "connections":
 		if en {
-			return Num(v) + " connections"
+			return plural(v, "connection", "connections")
 		}
 		return Num(v) + " 个连接"
 	case "mbps":
@@ -189,13 +198,13 @@ func countText(a *nagiv1.Alert, en bool) string {
 	}
 	switch a.GetRule() {
 	case RuleLogWrite:
-		return pick("日志库写入失败 "+n+" 次（阈值 "+w+" 次）", "Log store writes failed "+n+" times (threshold "+w+")")
+		return pick("日志库写入失败 "+n+" 次（阈值 "+w+" 次）", "Log store writes failed "+plural(a.GetValue(), "time", "times")+" (threshold "+w+")")
 	case RuleKernelStorage:
-		return pick("内核报告磁盘错误 "+n+" 次（阈值 "+w+" 次）", "Kernel reported "+n+" storage errors (threshold "+w+")")
+		return pick("内核报告磁盘错误 "+n+" 次（阈值 "+w+" 次）", "Kernel reported "+plural(a.GetValue(), "storage error", "storage errors")+" (threshold "+w+")")
 	case RuleKernelOOM:
-		return pick("内核因内存不足杀掉进程 "+n+" 次", "Kernel OOM-killed processes "+n+" times")
+		return pick("内核因内存不足杀掉进程 "+n+" 次", "Kernel OOM-killed processes "+plural(a.GetValue(), "time", "times"))
 	case RuleContainerOOM:
-		return pick(s+" 因内存不足被杀 "+n+" 次", s+" was OOM-killed "+n+" times")
+		return pick(s+" 因内存不足被杀 "+n+" 次", s+" was OOM-killed "+plural(a.GetValue(), "time", "times"))
 	}
 	return s
 }
@@ -222,8 +231,17 @@ func countRecovered(a *nagiv1.Alert, en bool) string {
 	return a.GetSubject()
 }
 
-// Render 返回规则告警的标题和补充说明，非规则告警（事件、一次性通知、旧版本节点）原样返回。
+// Render 返回通知的标题和补充说明。规则告警按结构化字段拼出；非规则告警（事件、一次性通知、旧版本节点）是节点和面板
+// 拼好的中文，通知语言是英文时翻译（见 i18n.Text）。
 func Render(a *nagiv1.Alert) (title, detail string) {
+	title, detail = render(a)
+	if isEn(a) {
+		return i18n.Text(i18n.En, title), i18n.Text(i18n.En, detail)
+	}
+	return title, detail
+}
+
+func render(a *nagiv1.Alert) (title, detail string) {
 	switch a.GetStatus() {
 	case "firing", "resolved":
 	default: // 已结束、反复出现、一次性通知：节点拼好了文字
@@ -232,10 +250,11 @@ func Render(a *nagiv1.Alert) (title, detail string) {
 	valueless := map[string]bool{RuleHealth: true, RuleOffline: true, RuleL4Listen: true, RuleMeshPeer: true, RuleWitness: true,
 		RuleUpgrade: true, RuleAuditVerify: true, RuleMigration: true, RulePanelUnreachable: true, RuleOfflineBurst: true}
 	if a.GetRule() == "" || a.Value == nil && !valueless[a.GetRule()] {
-		if isEn(a) {
-			return i18n.Text(i18n.En, a.GetTitle()), a.GetMessage()
-		}
 		return a.GetTitle(), a.GetMessage()
+	}
+	if isEn(a) && i18n.HasHan(a.GetSubject()) { // 「容器 web」这样的主语由节点拼好
+		a = proto.CloneOf(a)
+		a.Subject = i18n.Text(i18n.En, a.GetSubject())
 	}
 	en := isEn(a)
 	pick := func(zh, e string) string {
@@ -279,15 +298,15 @@ func Render(a *nagiv1.Alert) (title, detail string) {
 		return t, a.GetMessage()
 	case RuleCert:
 		if resolved {
-			return pick("域名 "+a.GetSubject()+" 的证书已续期，"+Num(v)+" 天后过期", "Certificate for "+a.GetSubject()+" renewed, expires in "+Num(v)+" days"), lasted
+			return pick("域名 "+a.GetSubject()+" 的证书已续期，"+Num(v)+" 天后过期", "Certificate for "+a.GetSubject()+" renewed, expires in "+plural(v, "day", "days")), lasted
 		}
 		return pick("域名 "+a.GetSubject()+" 的证书 "+Num(v)+" 天后过期（阈值 "+Num(th)+" 天）",
-			"Certificate for "+a.GetSubject()+" expires in "+Num(v)+" days (threshold "+Num(th)+" days)"), a.GetMessage()
+			"Certificate for "+a.GetSubject()+" expires in "+plural(v, "day", "days")+" (threshold "+plural(th, "day", "days")+")"), a.GetMessage()
 	case RuleRestart:
 		if resolved {
 			return pick(a.GetSubject()+" 已恢复稳定，最近一个统计窗口内没有重启", a.GetSubject()+" is stable again: no restarts in the last window"), lasted
 		}
-		return pick(a.GetSubject()+" 重启了 "+Num(v)+" 次（阈值 "+Num(th)+" 次）", a.GetSubject()+" restarted "+Num(v)+" times (threshold "+Num(th)+")"), a.GetMessage()
+		return pick(a.GetSubject()+" 重启了 "+Num(v)+" 次（阈值 "+Num(th)+" 次）", a.GetSubject()+" restarted "+plural(v, "time", "times")+" (threshold "+Num(th)+")"), a.GetMessage()
 	case RuleLogWrite, RuleKernelStorage, RuleKernelOOM, RuleContainerOOM:
 		if resolved {
 			return countRecovered(a, en), lasted
@@ -339,12 +358,12 @@ func Render(a *nagiv1.Alert) (title, detail string) {
 		if resolved {
 			return pick("访问令牌 "+a.GetSubject()+" 已续期或删除", "Access token "+a.GetSubject()+" renewed or deleted"), lasted
 		}
-		return pick("访问令牌 "+a.GetSubject()+" "+Num(v)+" 天后过期", "Access token "+a.GetSubject()+" expires in "+Num(v)+" days"), a.GetMessage()
+		return pick("访问令牌 "+a.GetSubject()+" "+Num(v)+" 天后过期", "Access token "+a.GetSubject()+" expires in "+plural(v, "day", "days")), a.GetMessage()
 	case RuleNodeCert:
 		if resolved {
 			return pick("节点证书已续期", "Node certificate renewed"), lasted
 		}
-		return pick("节点证书续期失败，"+Num(v)+" 天后过期", "Node certificate renewal failed; expires in "+Num(v)+" days"), a.GetMessage()
+		return pick("节点证书续期失败，"+Num(v)+" 天后过期", "Node certificate renewal failed; expires in "+plural(v, "day", "days")), a.GetMessage()
 	case RuleSnapshotStale, RuleBackupLag:
 		subject := a.GetSubject()
 		if resolved {
@@ -354,9 +373,9 @@ func Render(a *nagiv1.Alert) (title, detail string) {
 			return pick(subject+" 已重新成功快照", subject+" snapshotted successfully again"), lasted
 		}
 		if a.GetRule() == RuleBackupLag {
-			return pick(subject+" 的副本已 "+dur+"没有同步成功（阈值 "+Num(th)+" 个间隔）", "Replica of "+subject+" not synced for "+dur+" (threshold "+Num(th)+" intervals)"), a.GetMessage()
+			return pick(subject+" 的副本已 "+dur+"没有同步成功（阈值 "+Num(th)+" 个间隔）", "Replica of "+subject+" not synced for "+dur+" (threshold "+plural(th, "interval", "intervals")+")"), a.GetMessage()
 		}
-		return pick(subject+" 已 "+dur+"没有成功快照（阈值 "+Num(th)+" 个间隔）", subject+" has had no successful snapshot for "+dur+" (threshold "+Num(th)+" intervals)"), a.GetMessage()
+		return pick(subject+" 已 "+dur+"没有成功快照（阈值 "+Num(th)+" 个间隔）", subject+" has had no successful snapshot for "+dur+" (threshold "+plural(th, "interval", "intervals")+")"), a.GetMessage()
 	}
 	d, _ := DefOf(a.GetRule())
 	if resolved {
