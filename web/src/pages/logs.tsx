@@ -12,7 +12,7 @@ import type { ActivityEntry, AuditEvent, AuditFilter, Node, PanelUser } from "@/
 import type { ProjectSummary } from "@/gen/nagi/v1/common_pb";
 import { errorMessage, nodeClient, projectClient, settingsClient, toDate } from "@/lib/api";
 import { cn, formatDateTime, timeAgo } from "@/lib/utils";
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { toast } from "sonner";
 import { LogEntries } from "@/pages/log-entries";
 import { CurrentAlerts } from "@/pages/current-alerts";
@@ -571,7 +571,7 @@ function AuditFilterDialog({
 function formatDuration(ms: number): string {
   const d = t.audit.detail;
   if (ms < 1000) return d.durationMs(String(ms));
-  if (ms < 60_000) return d.durationS((Math.round(ms / 100) / 10).toLocaleString());
+  if (ms < 60_000) return d.durationS((Math.round(ms / 100) / 10).toLocaleString(locale));
   const s = Math.round(ms / 1000);
   return d.durationMin(Math.floor(s / 60), s % 60);
 }
@@ -584,7 +584,7 @@ function AuditChain() {
     <Button readOnlyOk variant="outline" onClick={() => setOpen(true)}>{m.verifyNow}</Button>
     <Dialog open={open} onClose={() => setOpen(false)} title={m.title}>
       <p className="mb-4 text-muted-foreground">{t.logs.chainHelp}</p>
-      {chain.isPending ? <RowsSkeleton /> : chain.error ? <QueryError error={chain.error} onRetry={() => chain.refetch()} /> : chain.data && <Notice tone={chain.data.ok ? "neutral" : "danger"}>{chain.data.ok ? m.ok(chain.data.records.toLocaleString(), timeAgo(toDate(chain.data.verifiedAt))) : chain.data.reason}</Notice>}
+      {chain.isPending ? <RowsSkeleton /> : chain.error ? <QueryError error={chain.error} onRetry={() => chain.refetch()} /> : chain.data && <Notice tone={chain.data.ok ? "neutral" : "danger"}>{chain.data.ok ? m.ok(chain.data.records.toLocaleString(locale), timeAgo(toDate(chain.data.verifiedAt))) : chain.data.reason}</Notice>}
       <DialogActions><Button readOnlyOk variant="outline" onClick={() => setOpen(false)}>{t.common.actions.close}</Button></DialogActions>
     </Dialog>
   </>;

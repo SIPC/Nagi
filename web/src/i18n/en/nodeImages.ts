@@ -47,6 +47,7 @@ export default {
   deleted: (n) => (n === 1 ? "1 image deleted" : `${n} images deleted`),
   tagDeleted: "Tag deleted",
   failed: (n) => (n === 1 ? "1 item wasn't deleted" : `${n} items weren't deleted`),
+  failedItem: (name, error) => `${name}: ${error}`,
   pruneDialog: {
     title: "Clean up images",
     description: "Delete images that no container uses and Nagi doesn't need.",

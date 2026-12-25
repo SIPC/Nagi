@@ -46,6 +46,7 @@ export default {
   deleted: (n: number) => `已删除 ${n} 个镜像`,
   tagDeleted: "已删除标签",
   failed: (n: number) => `${n} 项未删除`,
+  failedItem: (name: string, error: string) => `${name}：${error}`,
   pruneDialog: {
     title: "清理镜像",
     description: "删除没有容器使用、Nagi 也不需要的镜像。",

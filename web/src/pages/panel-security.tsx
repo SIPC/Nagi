@@ -11,7 +11,7 @@ import { errorMessage, settingsClient, toDate } from "@/lib/api";
 import { isElevationRequired, requireElevation, withElevation } from "@/components/elevate";
 import { confirmAction } from "@/components/confirm";
 import { formatDateTime, timeAgo } from "@/lib/utils";
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { HelpParts } from "@/components/help-parts";
 
 const idleOptions = [30, 60, 240, 480, 1440];
@@ -339,7 +339,7 @@ function ChainSection({ settings }: { settings: AuditSettings }) {
             !c?.verifiedAt ? (
               m.never
             ) : c.ok ? (
-              <span title={formatDateTime(toDate(c.verifiedAt))}>{m.ok(c.records.toLocaleString(), timeAgo(toDate(c.verifiedAt)))}</span>
+              <span title={formatDateTime(toDate(c.verifiedAt))}>{m.ok(c.records.toLocaleString(locale), timeAgo(toDate(c.verifiedAt)))}</span>
             ) : (
               <span className="text-destructive">{c.reason}</span>
             )

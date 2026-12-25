@@ -103,7 +103,7 @@ export function NodeImages({ node }: { node: Node }) {
       if (!res) return;
       const failed = res.results.filter((r) => r.error);
       const ok = res.results.length - failed.length;
-      if (failed.length > 0) setError([m.failed(failed.length), ...failed.map((r) => `${label(r.id, r.tag)}：${r.error}`)]); // i18n-ignore
+      if (failed.length > 0) setError([m.failed(failed.length), ...failed.map((r) => m.failedItem(label(r.id, r.tag), r.error))]);
       if (ok > 0) toast.success(refs.length === 1 && refs[0].tag ? m.tagDeleted : m.deleted(ok));
       sel.clear();
     } catch (err) {
@@ -279,7 +279,7 @@ function PruneImages({ nodeId, list, busy, setBusy, onDone, onCancel }: { nodeId
       const res = await elevated(() => nodeClient.pruneNodeImages({ nodeId, ids: list.pruneIds, buildCache: withCache && cache > 0 }));
       if (!res) return;
       toast.success(withCache && cache > 0 ? d.done(res.deleted, fmtBytes(Number(res.buildCacheFreed))) : d.doneImages(res.deleted));
-      const lines = res.failed.map((f) => (f.id ? `${shortId(f.id)}：${f.error}` : f.error)); // i18n-ignore
+      const lines = res.failed.map((f) => (f.id ? t.nodeImages.failedItem(shortId(f.id), f.error) : f.error));
       if (res.skipped > 0) lines.unshift(d.skipped(res.skipped));
       onDone(lines);
     } catch (err) {
