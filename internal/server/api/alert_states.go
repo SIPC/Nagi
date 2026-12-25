@@ -25,7 +25,7 @@ var ruleEventTitles = []alert.Notice{
 	{Prefixes: []string{"event:snapshot:"}, Zh: "定时快照失败", En: "Scheduled snapshot failed"},
 	{Prefixes: []string{"event:maintain:"}, Zh: "快照仓库维护失败", En: "Snapshot repository maintenance failed"},
 	{Prefixes: []string{"event:backup:"}, Zh: "同步到备份节点失败", En: "Sync to backup node failed"},
-	{Prefixes: []string{"event:standby:"}, Zh: "同步给热备节点失败", En: "Sync to standby node failed"},
+	{Prefixes: []string{"event:standby:"}, Zh: "同步给热备节点失败", En: "Sync to hot standby failed"},
 	{Prefixes: []string{"event:cert_failed:"}, Zh: "域名申请证书失败", En: "Domain certificate request failed"},
 }
 

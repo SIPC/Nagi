@@ -52,7 +52,7 @@ var Notices = []Notice{
 	{Key: "token", Category: NoticeAccount, Prefixes: []string{"security:token:"}, Risky: true, Zh: "生成访问令牌", En: "Access token created"},
 	{Key: "oauth", Category: NoticeAccount, Prefixes: []string{"security:oauth:"}, Zh: "批准 OAuth 授权", En: "OAuth client authorized"},
 	{Key: "admin_networks", Category: NoticeAccount, Prefixes: []string{"security:admin-networks:"}, Zh: "修改或取消管理员登录地址", En: "Administrator networks changed or removed"},
-	{Key: "entrance", Category: NoticeAccount, Prefixes: []string{"security:entrance:"}, Zh: "修改安全入口", En: "Secure entrance changed"},
+	{Key: "entrance", Category: NoticeAccount, Prefixes: []string{"security:entrance:"}, Zh: "修改安全入口", En: "Secure entry changed"},
 	{Key: "session_policy", Category: NoticeAccount, Prefixes: []string{"security:session-policy:"}, Zh: "修改会话策略", En: "Session policy changed"},
 
 	// 会话和登录

@@ -184,7 +184,7 @@ export default {
       l4_listen: "Mapped port can't listen",
       snapshot: "Scheduled snapshot failed",
       snapshot_stale: "No successful snapshot for a long time",
-      backup: "Sync to backup or standby node failed",
+      backup: "Sync to backup node or hot standby failed",
       backup_lag: "Replica sync falling behind",
       egress: "Outbound connection blocked",
       audit_verify: "Scheduled audit chain check failed",
