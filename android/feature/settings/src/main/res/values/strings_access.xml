@@ -13,12 +13,12 @@
     <string name="domain_help">The domain must already resolve to this machine. Caddy on this machine then proxies the panel on ports 80 and 443 and obtains a certificate automatically. Nodes still connect through the public address and panel port.</string>
     <string name="master_key">Panel master key</string>
     <string name="master_key_backup">Back it up separately</string>
-    <string name="entrance">Secure entrance</string>
-    <string name="entrance_on">On. Keep a record of the entrance address</string>
-    <string name="entrance_off">Off. When on, only the address with the entrance path opens the sign-in page</string>
-    <string name="entrance_disable">Turn off secure entrance</string>
-    <string name="entrance_disable_confirm">Turn off the secure entrance? Anyone will be able to open the sign-in page.</string>
-    <string name="entrance_enabled_title">Secure entrance is on</string>
+    <string name="entrance">Secure entry</string>
+    <string name="entrance_on">On. Keep a record of the entry address</string>
+    <string name="entrance_off">Off. When on, only the address with the entry path opens the sign-in page</string>
+    <string name="entrance_disable">Turn off secure entry</string>
+    <string name="entrance_disable_confirm">Turn off secure entry? Anyone will be able to open the sign-in page.</string>
+    <string name="entrance_enabled_title">Secure entry is on</string>
     <string name="entrance_enabled_text">From now on, the sign-in page opens only at this address. Keep it safe. If you forget it, run nagi reset entrance on the panel machine.</string>
     <string name="done">Done</string>
 </resources>
