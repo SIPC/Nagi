@@ -27,7 +27,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeSystemd 准备一个假的 systemctl，返回设置服务状态（systemctl show 的输出）和读取其他动作的函数。没设置过的服务是没安装。
+// fakeSystemd 准备一个假的 systemctl 和安装脚本写的服务文件。set 设置 systemctl show 输出的属性（每行一项，没写的和安装脚本装的一样），
+// calls 返回收到的其他动作。没设置过的服务是没安装。
 func fakeSystemd(t *testing.T) (set func(unit, state string), calls func() string) {
 	if os.Geteuid() != 0 {
 		t.Skip("需要 root")
@@ -35,26 +36,72 @@ func fakeSystemd(t *testing.T) (set func(unit, state string), calls func() strin
 	dir := t.TempDir()
 	script := `#!/bin/sh
 cd "` + dir + `"
-if [ "$1" != show ]; then echo "$@" >>calls; exit; fi
-cat "$2.state" 2>/dev/null || printf 'LoadState=not-found\nActiveState=inactive\nMainPID=0\n'
+case "$1" in
+show) ;;
+daemon-reload) echo "$@" >>calls; for u in nagi-server nagi-agent; do [ ! -f $u.service.d/zz-nagi-exit.conf ] || touch $u.loaded; done; exit ;;
+*) echo "$@" >>calls; exit ;;
+esac
+if [ "$2" = -p ]; then echo "Version=${FAKE_VERSION:-259.9}"; exit; fi
+if [ -f "$2.state" ]; then cat "$2.state"; if [ -f "$2.loaded" ]; then cat "$2.on"; else echo DropInPaths=; fi; exit; fi
+printf 'LoadState=not-found\nActiveState=inactive\nSubState=dead\nMainPID=0\nJob=\n'
 `
 	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-	oldControl, oldSystemd, oldSettle, oldPoll := controlDir, systemdDir, settle, pollEvery
-	controlDir, systemdDir, settle, pollEvery = dir, dir, 0, 10*time.Millisecond
-	t.Cleanup(func() { controlDir, systemdDir, settle, pollEvery = oldControl, oldSystemd, oldSettle, oldPoll })
+	oldControl, oldSystemd, oldUnits, oldSettle, oldPoll := controlDir, systemdDir, unitDir, settle, pollEvery
+	controlDir, systemdDir, unitDir, settle, pollEvery = dir, dir, dir, 0, 10*time.Millisecond
+	t.Cleanup(func() {
+		controlDir, systemdDir, unitDir, settle, pollEvery = oldControl, oldSystemd, oldUnits, oldSettle, oldPoll
+	})
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "tmp"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(dir, "tmp"), filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	set = func(unit, state string) {
-		tmp := filepath.Join(dir, "tmp")
-		// 后面的同名设置覆盖前面的，用例可以改掉 drop-in 的配置。
-		conf := "LoadState=loaded\nInvocationID=run1\nSuccessExitStatus=90 91\nRestartPreventExitStatus=90\nRestartForceExitStatus=91\nExecStopPost={ " + exitFile(unit) + " }\n"
-		if err := os.WriteFile(tmp, []byte(conf+strings.ReplaceAll(state, " ", "\n")+"\n"), 0o600); err != nil {
-			t.Fatal(err)
+		file, command := nodeUnit, "/usr/local/bin/nagi agent --data-dir /var/lib/nagi"
+		if unit == "nagi-server" {
+			command = "/usr/local/bin/nagi server --data-dir /var/lib/np --no-agent"
+			file = "[Unit]\nDescription=Nagi panel\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\n\nExecStart=" + command +
+				"\nRestart=always\nRestartSec=5\nLimitNOFILE=1048576\n\n[Install]\nWantedBy=multi-user.target\n"
 		}
-		if err := os.Rename(tmp, filepath.Join(dir, unit+".state")); err != nil {
-			t.Fatal(err)
+		if _, err := os.Stat(filepath.Join(dir, unit+".service")); err != nil {
+			write(unit+".service", file)
 		}
+		const info = " ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+		// 属性取自 systemd 259 的 systemctl show。state 里的同名属性代替它。
+		base := "Names=" + unit + ".service\nLoadState=loaded\nSubState=running\nJob=\nInvocationID=run1\nFragmentPath=" + filepath.Join(dir, unit+".service") +
+			"\nExecStart=" + execLine("/usr/local/bin/nagi", command, "no") + info +
+			"\nRequires=sysinit.target system.slice\nWants=network-online.target docker.service\nWantedBy=multi-user.target\nConflicts=shutdown.target" +
+			"\nType=simple\nExitType=main\nRestartMode=normal\nStopWhenUnneeded=no\nRemainAfterExit=no\nNeedDaemonReload=no" +
+			"\nSuccessAction=none\nFailureAction=none\nStartLimitAction=none\nJobTimeoutAction=none"
+		for _, p := range strings.Fields("BindsTo Requisite PartOf RequiredBy RequisiteOf BoundBy ConsistsOf ConflictedBy OnFailure Triggers TriggeredBy JoinsNamespaceOf OnSuccess OnSuccessOf OnFailureOf PropagatesStopTo StopPropagatedFrom Upholds UpheldBy") {
+			base += "\n" + p + "="
+		}
+		on := "DropInPaths=" + dropInFile(unit) + "\nSuccessExitStatus=90 91\nRestartPreventExitStatus=90\nRestartForceExitStatus=91" +
+			"\nExecStopPost=" + execLine("/bin/sh", "/bin/sh -c "+recordExit(unit), "yes") + info
+		keep := func(conf string) (out string) {
+			for _, l := range strings.Split(conf, "\n") {
+				k, _, _ := strings.Cut(l, "=")
+				if !strings.Contains("\n"+state, "\n"+k+"=") && !strings.Contains("\n"+state, "\n-"+k) {
+					out += l + "\n"
+				}
+			}
+			return out
+		}
+		write(unit+".on", keep(on))
+		var lines string
+		for _, l := range strings.Split(state, "\n") {
+			if !strings.HasPrefix(l, "-") { // "-名字"：不输出这个属性
+				lines += strings.TrimPrefix(l, "+") + "\n" // "+名字=值"：再多输出一行
+			}
+		}
+		write(unit+".state", keep(base)+lines)
 	}
 	return set, func() string {
 		b, _ := os.ReadFile(filepath.Join(dir, "calls"))
@@ -62,7 +109,7 @@ cat "$2.state" 2>/dev/null || printf 'LoadState=not-found\nActiveState=inactive\
 	}
 }
 
-func active(pid int) string { return fmt.Sprintf("ActiveState=active MainPID=%d", pid) }
+func active(pid int) string { return fmt.Sprintf("ActiveState=active\nMainPID=%d", pid) }
 
 func runService(args ...string) error {
 	for _, c := range serviceCmds() {
@@ -143,57 +190,172 @@ func TestStopNeedsExplicitApproval(t *testing.T) {
 	}
 }
 
-// 退出设置被别的 drop-in 改掉时，不去问进程，也不停止。
-func TestStopChecksEffectiveUnit(t *testing.T) {
+// 退出设置没有生效时，不去问进程，也不停止。
+func TestStopChecksEffectiveExit(t *testing.T) {
 	for _, conf := range []string{
-		"SuccessExitStatus=90", "RestartPreventExitStatus=", "RestartPreventExitStatus=90\t91", "RestartForceExitStatus=", "RestartForceExitStatus=90\t91", "InvocationID=", "RemainAfterExit=yes",
+		"SuccessExitStatus=90", "RestartPreventExitStatus=", "RestartPreventExitStatus=90 91", "RestartForceExitStatus=", "RestartForceExitStatus=90 91", "InvocationID=", "-RestartForceExitStatus",
 	} {
 		for _, action := range []string{"stop", "restart"} {
 			set, _ := fakeSystemd(t)
-			set("nagi-server", active(4242)+" "+conf)
+			set("nagi-server", active(4242)+"\n"+conf)
 			if err := runService(action); err == nil || !strings.Contains(err.Error(), "systemctl cat nagi-server") {
 				t.Errorf("%s，%s：%v", action, conf, err)
 			}
 		}
 	}
-	if err := (unitState{invocation: "run1", success: []string{"90", "91"}, prevent: []string{"90"}, force: []string{"91"}}).checkUnit("nagi-server"); err == nil {
-		t.Error("没有 ExecStopPost 时应该拒绝")
+}
+
+// 只操作和安装脚本写的一样的服务，另一个 nagi 服务正在运行时也要一样；不一样时什么都不改，包括 drop-in。
+func TestOnlyInstalledUnits(t *testing.T) {
+	const info = " ; start_time=[n/a] }"
+	hook := func(unit string) string { return execLine("/bin/sh", "/bin/sh -c "+recordExit(unit), "yes") }
+	line := func(path, argv string) string { return execLine(path, argv, "no") + info }
+	refuse := func(name, server, agent, want string, prepare func()) {
+		t.Helper()
+		for _, action := range []string{"start", "stop", "restart"} {
+			set, calls := fakeSystemd(t)
+			set("nagi-server", server)
+			set("nagi-agent", agent)
+			if prepare != nil {
+				prepare()
+			}
+			_, before := os.Lstat(dropInFile("nagi-server"))
+			err := runService(action, "server")
+			_, after := os.Lstat(dropInFile("nagi-server"))
+			if err == nil || !strings.Contains(err.Error(), want) || calls() != "" || (before == nil) != (after == nil) {
+				t.Errorf("%s，%s：%v，%q", action, name, err, calls())
+			}
+		}
+	}
+	const differ = "和安装脚本写的不一样"
+	for _, conf := range []string{
+		"Requires=sysinit.target x.service", "Wants=network-online.target x.service", "WantedBy=multi-user.target x.target", "Conflicts=shutdown.target x.service",
+		"BindsTo=x.service", "PartOf=x.service", "Upholds=x.service", "RequiredBy=x.service", "BoundBy=x.service", "UpheldBy=x.service", "ConsistsOf=x.service", "ConflictedBy=docker.service",
+		"OnSuccess=x.service", "OnFailure=x.service", "TriggeredBy=x.timer", "PropagatesStopTo=x.service", "StopPropagatedFrom=x.service", "StopWhenUnneeded=yes", "RemainAfterExit=yes", "SuccessAction=reboot",
+		"Names=a.service b.service", "Type=notify", "ExitType=cgroup", "RestartMode=direct", "NeedDaemonReload=yes", "LoadState=masked",
+		"FragmentPath=/usr/lib/systemd/system/x.service", "DropInPaths=/etc/systemd/system/service.d/a.conf",
+		"ExecStart=" + line("/bin/sh", "/bin/sh -c nagi"),
+		"ExecStart=" + line("/usr/local/bin/nagi", "/usr/local/bin/nagi server --data-dir /other"),
+		"ExecStop=" + line("/bin/systemctl", "/bin/systemctl stop nagi-agent"), "ExecStartPre=" + line("/bin/true", "/bin/true"),
+		// 没有输出的属性不能当成空的。
+		"-ConflictedBy", "-UpheldBy", "-StopWhenUnneeded", "-FragmentPath", "-ExecStart",
+	} {
+		refuse("自己 "+conf, active(4242)+"\n"+conf, active(4243), differ, nil)
+		refuse("另一个 "+conf, active(4242), active(4243)+"\n"+conf, differ, nil)
+	}
+	// 已经有 dropIn 时，ExecStopPost 只能是那一条：同一个文件但命令不同、不忽略错误、多一条、写两遍。
+	// 用真的 dropIn，先确认没有 conf 时能通过，拒绝才是因为 conf。
+	set, _ := fakeSystemd(t)
+	if _, err := installDropIn("nagi-server"); err != nil {
+		t.Fatal(err)
+	}
+	_ = systemctl("daemon-reload")
+	for _, conf := range []string{
+		"ExecStopPost=" + execLine("/bin/sh", "/bin/sh -c systemctl stop nagi-agent >"+exitFile("nagi-server"), "yes") + info,
+		"ExecStopPost=" + strings.Replace(hook("nagi-server"), "=yes", "=no", 1) + info,
+		"ExecStopPost=" + hook("nagi-server") + info + "\n+ExecStopPost=" + line("/bin/systemctl", "/bin/systemctl stop nagi-agent"),
+		"ExecStopPost=" + hook("nagi-server") + info + "\n+ExecStopPost=" + hook("nagi-server") + info,
+	} {
+		for _, extra := range []string{"", "\n" + conf} {
+			set("nagi-server", active(4242)+extra)
+			u, err := unitStateOf("nagi-server")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := u.checkInstalled(); (err == nil) != (extra == "") {
+				t.Errorf("%q：%v", extra, err)
+			}
+		}
+	}
+	// 服务文件被改过；dropIn 的位置上是别的内容，不覆盖。
+	for _, unit := range []string{"nagi-server", "nagi-agent"} {
+		refuse("改过的服务文件 "+unit, active(4242), active(4243), differ, func() {
+			f, _ := os.OpenFile(filepath.Join(unitDir, unit+".service"), os.O_APPEND|os.O_WRONLY, 0)
+			_, _ = f.WriteString("[Service]\nEnvironment=LD_PRELOAD=/x.so\n")
+			f.Close()
+		})
+	}
+	refuse("别人的 drop-in", active(4242), active(4243), "zz-nagi-exit.conf", func() {
+		_ = os.MkdirAll(filepath.Dir(dropInFile("nagi-server")), 0o755)
+		_ = os.WriteFile(dropInFile("nagi-server"), []byte("[Service]\n"), 0o600)
+	})
+	// 另一个正在启动、停止或反复重启。
+	for _, state := range []string{
+		"ActiveState=activating\nSubState=auto-restart\nMainPID=0", "ActiveState=inactive\nSubState=dead-before-auto-restart\nMainPID=0", "ActiveState=inactive\nSubState=dead\nMainPID=0\nJob=7",
+		"ActiveState=reloading\nMainPID=4243", "ActiveState=deactivating\nMainPID=4243", active(4243) + "\nJob=7", "ActiveState=\nMainPID=0",
+	} {
+		refuse(state, active(4242), state, "等它稳定后重试", nil)
+	}
+	refuse("另一个读不到状态", active(4242), active(4243)+"\n-Job", "读取 nagi-agent 的状态失败", nil)
+
+	// 另一个没在运行时不限制它的配置；没在运行的服务不需要 dropIn。
+	set, calls := fakeSystemd(t)
+	set("nagi-server", "ActiveState=inactive\nSubState=dead\nMainPID=0\nInvocationID=")
+	set("nagi-agent", "ActiveState=inactive\nSubState=dead\nMainPID=0\nBoundBy=x.service")
+	for _, action := range []string{"stop", "restart"} {
+		_ = runService(action, "server")
+	}
+	if calls() != "start nagi-server" {
+		t.Errorf("%q", calls())
+	}
+	// 旧版 systemd 没有的属性不算错，那个版本应该有的仍然算。
+	set, _ = fakeSystemd(t)
+	set("nagi-server", active(4242)+"\n-Upholds\n-UpheldBy\n-ExitType\n-RestartMode")
+	for version, ok := range map[string]bool{"249.11-0ubuntu3": true, "250": false, "": false, "259": false} {
+		t.Setenv("FAKE_VERSION", version+" ")
+		u, err := unitStateOf("nagi-server")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := u.checkInstalled(); (err == nil) != ok {
+			t.Errorf("systemd %q：%v", version, err)
+		}
 	}
 }
 
-// 服务退出会连带停掉别的服务或整台机器时，不停止；启动会停掉正在运行的另一个服务时，不启动。
-func TestStopDoesNotSpread(t *testing.T) {
-	for _, conf := range []string{
-		"BoundBy=nagi-agent.service", "RequiredBy=x.service", "RequisiteOf=x.service", "ConsistsOf=x.service", "PropagatesStopTo=x.service", "OnSuccess=x.service", "SuccessAction=reboot",
+// 认得安装脚本现在和以前写的服务文件：直接执行脚本里写服务的那几个函数。
+func TestInstallerUnits(t *testing.T) {
+	api, err := os.ReadFile("../../internal/server/api/install.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(api), "\n"+nodeUnit+"UNIT\n") {
+		t.Error("节点的服务文件和安装脚本写的不一样，installed 也要核对")
+	}
+	dir := t.TempDir()
+	for _, c := range []struct{ vars, command string }{
+		{"", "/usr/local/bin/nagi server --data-dir " + dir},
+		{"PORT=28443", "/usr/local/bin/nagi server --data-dir " + dir + " --port 28443"},
+		{"NO_AGENT=1", "/usr/local/bin/nagi server --data-dir " + dir + " --no-agent"},
+		{"NO_AGENT=1 PORT=1 CODE=abc_-=+/x", "/usr/local/bin/nagi server --data-dir " + dir + " --port 1 --no-agent"},
 	} {
-		for _, action := range []string{"stop", "restart"} {
-			set, _ := fakeSystemd(t)
-			set("nagi-server", active(4242)+" SuccessAction=none "+conf)
-			if err := runService(action, "server"); err == nil || !strings.Contains(err.Error(), conf) {
-				t.Errorf("%s，%s：%v", action, conf, err)
+		script := `set -eu; PORT= NO_AGENT= CODE= DATA_DIR=` + dir + ` UNIT=` + dir + `/unit BIN=/usr/local/bin/nagi; ` + c.vars + `
+STANDBY_ENV="$DATA_DIR/standby.env"; systemctl() { :; }; fail() { exit 1; }
+eval "$(sed -n '/^server_args() {/,/^}/p;/^write_standby_env() {/,/^}/p;/^write_unit() {/,/^}/p' ../../scripts/install.sh)"
+write_unit "$CODE"`
+		if out, err := exec.Command("sh", "-c", script).CombinedOutput(); err != nil {
+			t.Fatalf("%v：%s", err, out)
+		}
+		unit, _ := os.ReadFile(filepath.Join(dir, "unit"))
+		if command, ok := installedCommand("nagi-server", string(unit)); !ok || command != c.command {
+			t.Errorf("%q：%v，%q\n%s", c.vars, ok, command, unit)
+		}
+		// 以前的版本没有 EnvironmentFile 那一行。
+		if command, ok := installedCommand("nagi-server", strings.Replace(string(unit), "[Service]\n\n", "[Service]\n", 1)); !ok || command != c.command {
+			t.Errorf("以前的服务文件，%q：%v", c.vars, ok)
+		}
+		for _, bad := range []string{"Restart=always\nUser=x", "Restart=always\nExecStop=/bin/true", "Restart=no"} {
+			if _, ok := installedCommand("nagi-server", strings.Replace(string(unit), "Restart=always", bad, 1)); ok {
+				t.Errorf("不应该认得 %q", bad)
 			}
 		}
-	}
-	for _, c := range []struct{ server, agent string }{
-		{active(4243) + " Conflicts=nagi-agent.service", active(4242)},
-		{active(4243) + " ConflictedBy=nagi-agent.service", active(4242)},
-		{active(4243), active(4242) + " StopWhenUnneeded=yes"},
-	} {
-		for _, action := range []string{"start", "stop", "restart"} {
-			set, calls := fakeSystemd(t)
-			set("nagi-server", c.server)
-			set("nagi-agent", c.agent)
-			if err := runService(action, "server"); err == nil || !strings.Contains(err.Error(), "StopWhenUnneeded") || strings.Contains(calls(), "start") {
-				t.Errorf("%s，%v：%v，%q", action, c, err, calls())
+		if strings.Contains(c.vars, "CODE") {
+			if err := os.WriteFile(filepath.Join(dir, "standby.env"), []byte("NAGI_STANDBY=x\nLD_PRELOAD=/x.so\n"), 0o600); err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
-	for _, action := range []string{"start", "restart"} {
-		set, calls := fakeSystemd(t)
-		set("nagi-server", "ActiveState=inactive MainPID=0 Conflicts=nagi-agent.service")
-		set("nagi-agent", active(4242))
-		if err := runService(action, "server"); err == nil || strings.Contains(calls(), "start") {
-			t.Errorf("%s：%v，%q", action, err, calls())
+			if _, ok := installedCommand("nagi-server", string(unit)); ok {
+				t.Error("环境变量文件里有别的变量时不应该认得")
+			}
 		}
 	}
 }
@@ -201,7 +363,7 @@ func TestStopDoesNotSpread(t *testing.T) {
 // 只有 systemd 记下同意的那次运行按约定的退出码退出才算成功。
 func TestCommitNeedsExitRecord(t *testing.T) {
 	const old, next = 77, 78
-	stopped, restarted := "ActiveState=inactive MainPID=0", fmt.Sprintf("ActiveState=active MainPID=%d InvocationID=run2", next)
+	stopped, restarted := "ActiveState=inactive\nSubState=dead\nMainPID=0", fmt.Sprintf("ActiveState=active\nMainPID=%d\nInvocationID=run2", next)
 	for _, c := range []struct {
 		name, action, record, state string
 		ok                          bool
@@ -222,6 +384,10 @@ func TestCommitNeedsExitRecord(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			set, _ := fakeSystemd(t)
 			set("nagi-server", active(old))
+			if _, err := installDropIn("nagi-server"); err != nil {
+				t.Fatal(err)
+			}
+			_ = systemctl("daemon-reload")
 			client, server := net.Pipe()
 			defer client.Close()
 			go func() {
@@ -274,11 +440,11 @@ func TestStopOnlyApprovedProcess(t *testing.T) {
 			c := cmd.ProcessState.ExitCode()
 			_ = os.WriteFile(exitFile("nagi-server"), []byte(exitRecord("run1", c)), 0o600)
 			if c == exitStop {
-				set("nagi-server", "ActiveState=inactive SubState=dead MainPID=0")
+				set("nagi-server", "ActiveState=inactive\nSubState=dead\nMainPID=0")
 			} else {
-				set("nagi-server", "ActiveState=inactive SubState=dead-before-auto-restart MainPID=0")
+				set("nagi-server", "ActiveState=inactive\nSubState=dead-before-auto-restart\nMainPID=0")
 				time.Sleep(50 * time.Millisecond)
-				set("nagi-server", active(next)+" InvocationID=run2")
+				set("nagi-server", active(next)+"\nInvocationID=run2")
 			}
 			code <- c
 		}()

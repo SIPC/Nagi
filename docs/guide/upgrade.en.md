@@ -51,6 +51,8 @@ If the panel and a node are installed separately on the same server, the command
 
 Project containers keep running after a stop, but domains and port mappings on that node are unavailable. If a container with failover is running on the node, `nagi stop` and `nagi restart` refuse to run so that two nodes don't run the same container at once. Switch the container to the other node in the panel first. They also refuse when they can't check, for example when the node isn't running normally. Add `--force` to skip the check, but both nodes may then write data at the same time.
 
+These commands only support the service configuration written by the install script. If you changed the service file, or the system adds drop-in settings to services, `nagi start`, `nagi stop` and `nagi restart` refuse to run and list the differences. If the other nagi service on the server is running, its configuration is checked too. In these cases use `systemctl` directly. `systemctl` doesn't check failover, so first switch containers with failover to the other node in the panel.
+
 ## Uninstall
 
 Panels and nodes use the same uninstall script. Before you uninstall a node, move or delete its containers in the panel.

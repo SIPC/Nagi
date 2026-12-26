@@ -12,8 +12,12 @@
   1. 每个由 systemd 管理的面板和节点进程监听 `/run/nagi/<进程号>.sock`（目录 0700，只有 root 能连）。命令按 systemd 报告的主进程号连接，带不带节点由进程回答，不看服务配置和数据目录。
   2. 进程只有明确回答同意才算数。内存里的持有者和自己的票有一个是本节点就算持有；A、B、见证人不完整或有重复、本节点不在其中、持有者或票不是 A 或 B、记录或票读不出来、有票没有记录时，节点不确定，也拒绝。节点还在启动、进程没有回应时同样拒绝。
   3. 同意后，进程在这个连接断开之前（最多 1 分钟）不会成为持有者：不顶替、不接受转让、不接受新的顶替设置。命令再发一次确认，进程就退出，1 分钟内没退完就强制结束。答应退出后不再执行升级的原地重启；磁盘上的程序文件照样可能被正在进行的升级换掉，下次启动就是新版本。面板和节点两个服务一起操作时，都同意了才开始停。
-  4. 退出码 90 表示停止，91 表示重启。含义写在 `/run/systemd/system/<服务>.service.d/zz-nagi-exit.conf`，由命令每次写入，机器重启后消失。命令在询问进程前和让它退出前都核对 systemd 实际生效的 `SuccessExitStatus`、`RestartPreventExitStatus`、`RestartForceExitStatus`、`RemainAfterExit` 和 `ExecStopPost`，被别的 drop-in 覆盖时拒绝。
-  5. 进程自己退出时，systemd 也会按依赖连带停掉别的服务（例如独立节点用 `BindsTo` 绑定了面板），那个节点没有同意停止。所以服务有 `BoundBy`、`RequiredBy`、`RequisiteOf`、`ConsistsOf`、`PropagatesStopTo`、`OnSuccess` 或 `SuccessAction` 时拒绝，安装脚本写的配置都没有。和正在运行的另一个 nagi 服务有 `Conflicts`，或者那个服务设了 `StopWhenUnneeded` 时，启动、停止、重启都拒绝。管理员自己写的 `ExecStop`、`ExecStopPost` 等命令做了什么，不检查。
+  4. 退出码 90 表示停止，91 表示重启。含义写在 `/run/systemd/system/<服务>.service.d/zz-nagi-exit.conf`，机器重启后消失。命令先只读地核对所有要操作的服务（见第 5 点），都支持才写这个文件；已经有内容不同的同名文件时拒绝，不覆盖。询问进程前和让它退出前，都再核对 systemd 实际生效的 `SuccessExitStatus`、`RestartPreventExitStatus`、`RestartForceExitStatus` 和 `ExecStopPost`。
+  5. **只支持安装脚本写的服务**：进程自己退出时，systemd 仍会执行 `ExecStop`、`ExecStopPost`，也会按依赖连带停掉别的服务。另一个 nagi 服务并没有同意停止，可能正持有租约。任意的依赖和命令会引起什么，没法逐项判断，所以 `start`、`stop`、`restart` 都要求服务文件的全文和安装脚本写的一样，除了上面那个文件没有别的 drop-in，systemd 实际生效的命令和依赖也一样（清单见 `cmd/nagi/service.go` 的 `installed`）。改安装脚本的服务文件时要一起改 `nodeUnit`、`panelUnit`。
+     - 只加了环境变量或资源限制也会拒绝。Fedora、LXC 容器等系统会给所有服务加 drop-in（`service.d/*.conf`），在那里也会拒绝，直接用 `systemctl` 操作。
+     - 另一个 nagi 服务正在运行时，它也要符合同样的要求；它正在启动、停止或反复重启时拒绝。systemd 不管经过多少层依赖停掉它，最后一步都要经过它自己的依赖，例如面板启动时拉起的服务和节点冲突，节点上就有 `ConflictedBy`。
+     - 这不是对任意 systemd 配置的保护。不包括：检查之后管理员又改了配置；`docker.service`、`multi-user.target` 这类系统服务自己被改过，或者它们的命令去停节点；`systemctl isolate`；用别的服务名运行的节点；`--force` 和直接用 `systemctl`。
+     - systemd 249（Ubuntu 22.04）支持 `Upholds=` 但不报告它，查不出别的服务用它绑定了 nagi。后果是停止后 systemd 又把 nagi 启动，不会停掉另一个服务。
   6. 进程退出后，systemd 执行 `ExecStopPost`，把这一次运行的编号（`INVOCATION_ID`）、退出方式和退出码写进 `/run/nagi/<服务>.exit`。只有记录和同意停止的那一次运行、约定的退出码都一致，命令才报告成功；崩溃、被信号结束、没有记录时，即使已经有新的进程也报告无法确认。重启要等服务配置里的 `RestartSec`（安装脚本设为 5 秒）。
 
 ## 节点的职责
