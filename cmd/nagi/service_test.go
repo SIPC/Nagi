@@ -47,7 +47,9 @@ cat "$2.state" 2>/dev/null || printf 'LoadState=not-found\nActiveState=inactive\
 	t.Cleanup(func() { controlDir, systemdDir, settle, pollEvery = oldControl, oldSystemd, oldSettle, oldPoll })
 	set = func(unit, state string) {
 		tmp := filepath.Join(dir, "tmp")
-		if err := os.WriteFile(tmp, []byte("LoadState=loaded\n"+strings.ReplaceAll(state, " ", "\n")+"\n"), 0o600); err != nil {
+		// 后面的同名设置覆盖前面的，用例可以改掉 drop-in 的配置。
+		conf := "LoadState=loaded\nInvocationID=run1\nSuccessExitStatus=90 91\nRestartPreventExitStatus=90\nRestartForceExitStatus=91\nExecStopPost={ " + exitFile(unit) + " }\n"
+		if err := os.WriteFile(tmp, []byte(conf+strings.ReplaceAll(state, " ", "\n")+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Rename(tmp, filepath.Join(dir, unit+".state")); err != nil {
@@ -141,6 +143,104 @@ func TestStopNeedsExplicitApproval(t *testing.T) {
 	}
 }
 
+// 退出设置被别的 drop-in 改掉时，不去问进程，也不停止。
+func TestStopChecksEffectiveUnit(t *testing.T) {
+	for _, conf := range []string{
+		"SuccessExitStatus=90", "RestartPreventExitStatus=", "RestartPreventExitStatus=90\t91", "RestartForceExitStatus=", "RestartForceExitStatus=90\t91", "InvocationID=", "RemainAfterExit=yes",
+	} {
+		for _, action := range []string{"stop", "restart"} {
+			set, _ := fakeSystemd(t)
+			set("nagi-server", active(4242)+" "+conf)
+			if err := runService(action); err == nil || !strings.Contains(err.Error(), "systemctl cat nagi-server") {
+				t.Errorf("%s，%s：%v", action, conf, err)
+			}
+		}
+	}
+	if err := (unitState{invocation: "run1", success: []string{"90", "91"}, prevent: []string{"90"}, force: []string{"91"}}).checkUnit("nagi-server"); err == nil {
+		t.Error("没有 ExecStopPost 时应该拒绝")
+	}
+}
+
+// 服务退出会连带停掉别的服务或整台机器时，不停止；启动会停掉正在运行的另一个服务时，不启动。
+func TestStopDoesNotSpread(t *testing.T) {
+	for _, conf := range []string{
+		"BoundBy=nagi-agent.service", "RequiredBy=x.service", "RequisiteOf=x.service", "ConsistsOf=x.service", "PropagatesStopTo=x.service", "OnSuccess=x.service", "SuccessAction=reboot",
+	} {
+		for _, action := range []string{"stop", "restart"} {
+			set, _ := fakeSystemd(t)
+			set("nagi-server", active(4242)+" SuccessAction=none "+conf)
+			if err := runService(action, "server"); err == nil || !strings.Contains(err.Error(), conf) {
+				t.Errorf("%s，%s：%v", action, conf, err)
+			}
+		}
+	}
+	for _, c := range []struct{ server, agent string }{
+		{active(4243) + " Conflicts=nagi-agent.service", active(4242)},
+		{active(4243) + " ConflictedBy=nagi-agent.service", active(4242)},
+		{active(4243), active(4242) + " StopWhenUnneeded=yes"},
+	} {
+		for _, action := range []string{"start", "stop", "restart"} {
+			set, calls := fakeSystemd(t)
+			set("nagi-server", c.server)
+			set("nagi-agent", c.agent)
+			if err := runService(action, "server"); err == nil || !strings.Contains(err.Error(), "StopWhenUnneeded") || strings.Contains(calls(), "start") {
+				t.Errorf("%s，%v：%v，%q", action, c, err, calls())
+			}
+		}
+	}
+	for _, action := range []string{"start", "restart"} {
+		set, calls := fakeSystemd(t)
+		set("nagi-server", "ActiveState=inactive MainPID=0 Conflicts=nagi-agent.service")
+		set("nagi-agent", active(4242))
+		if err := runService(action, "server"); err == nil || strings.Contains(calls(), "start") {
+			t.Errorf("%s：%v，%q", action, err, calls())
+		}
+	}
+}
+
+// 只有 systemd 记下同意的那次运行按约定的退出码退出才算成功。
+func TestCommitNeedsExitRecord(t *testing.T) {
+	const old, next = 77, 78
+	stopped, restarted := "ActiveState=inactive MainPID=0", fmt.Sprintf("ActiveState=active MainPID=%d InvocationID=run2", next)
+	for _, c := range []struct {
+		name, action, record, state string
+		ok                          bool
+	}{
+		{"正常停止", "stop", "run1 exited 90", stopped, true},
+		{"正常重启", "restart", "run1 exited 91", restarted, true},
+		{"停止时崩溃，正要自动重启", "stop", "run1 killed KILL", stopped, false},
+		{"停止时崩溃，已经自动重启", "stop", "run1 killed KILL", restarted, false},
+		{"按 90 退出但又被启动", "stop", "run1 exited 90", restarted, false},
+		{"重启时崩溃", "restart", "run1 killed KILL", restarted, false},
+		{"重启时出错退出", "restart", "run1 exited 1", restarted, false},
+		{"退出码是停止", "restart", "run1 exited 90", restarted, false},
+		{"没有启动新的进程", "restart", "run1 exited 91", stopped, false},
+		{"停止没有记录", "stop", "", stopped, false},
+		{"重启没有记录", "restart", "", restarted, false},
+		{"别的一次运行的记录", "restart", "run0 exited 91", restarted, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			set, _ := fakeSystemd(t)
+			set("nagi-server", active(old))
+			client, server := net.Pipe()
+			defer client.Close()
+			go func() {
+				defer server.Close()
+				_, _ = server.Read(make([]byte, 1024))
+				if c.record != "" {
+					_ = os.WriteFile(exitFile("nagi-server"), []byte(c.record+"\n"), 0o600)
+				}
+				set("nagi-server", c.state)
+				_, _ = fmt.Fprintf(server, `{"version":1,"pid":%d,"approved":true}`+"\n", old)
+			}()
+			a := &approval{name: "nagi-server", pid: old, conn: client, dec: json.NewDecoder(client)}
+			if err := a.commit(c.action); (err == nil) != c.ok {
+				t.Errorf("%v", err)
+			}
+		})
+	}
+}
+
 // 同意的进程自己以约定的退出码退出，命令不按服务名停止；它中途崩溃、systemd 启动了新进程时报告没有停止，不碰新进程。
 func TestStopOnlyApprovedProcess(t *testing.T) {
 	set, calls := fakeSystemd(t)
@@ -172,12 +272,13 @@ func TestStopOnlyApprovedProcess(t *testing.T) {
 		go func() {
 			_ = cmd.Wait()
 			c := cmd.ProcessState.ExitCode()
+			_ = os.WriteFile(exitFile("nagi-server"), []byte(exitRecord("run1", c)), 0o600)
 			if c == exitStop {
-				set("nagi-server", fmt.Sprintf("ActiveState=inactive SubState=dead MainPID=0 ExecMainPID=%d ExecMainStatus=%d", pid, c))
+				set("nagi-server", "ActiveState=inactive SubState=dead MainPID=0")
 			} else {
-				set("nagi-server", fmt.Sprintf("ActiveState=inactive SubState=dead-before-auto-restart MainPID=0 ExecMainPID=%d ExecMainStatus=%d", pid, c))
+				set("nagi-server", "ActiveState=inactive SubState=dead-before-auto-restart MainPID=0")
 				time.Sleep(50 * time.Millisecond)
-				set("nagi-server", active(next))
+				set("nagi-server", active(next)+" InvocationID=run2")
 			}
 			code <- c
 		}()
@@ -219,20 +320,6 @@ func TestStopOnlyApprovedProcess(t *testing.T) {
 		t.Error("同意的进程崩溃后应该报告没有停止")
 	}
 
-	// 确认之后、退完之前崩溃：systemd 随后会启动新的进程，也不能报告已停止。
-	client, server := net.Pipe()
-	defer client.Close()
-	go func() {
-		defer server.Close()
-		buf := make([]byte, 1024)
-		_, _ = server.Read(buf)
-		set("nagi-server", "ActiveState=inactive SubState=dead MainPID=0 ExecMainPID=77 ExecMainStatus=9")
-		_, _ = server.Write([]byte(`{"version":1,"pid":77,"approved":true}` + "\n"))
-	}()
-	a = &approval{name: "nagi-server", pid: 77, conn: client, dec: json.NewDecoder(client)}
-	if err := a.commit("stop"); err == nil {
-		t.Error("退出码不对时应该报告没有停止")
-	}
 	if got := calls(); strings.Contains(got, "stop") || strings.Contains(got, "restart") {
 		t.Errorf("不应该按服务名停止：%q", got)
 	}

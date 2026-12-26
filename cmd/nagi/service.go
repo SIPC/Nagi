@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,15 +28,29 @@ var (
 	settle = 3 * time.Second
 	// pollEvery 是等服务停止或重启时多久看一次状态。
 	pollEvery = 200 * time.Millisecond
+	// queryTimeout 是读一次服务状态最多等多久。
+	queryTimeout = 10 * time.Second
 )
 
-// unitState 是 systemd 里服务现在的状态。带不带节点不从服务配置推断（可能有 drop-in），由运行中的进程回答。
+// unitState 是 systemd 里服务现在的状态和实际生效的配置（包括所有 drop-in）。带不带节点不从配置推断，由运行中的进程回答。
 type unitState struct {
 	load, active, sub string // LoadState、ActiveState（active、inactive、failed、activating 等）、SubState
 	pid               int    // 主进程，没在运行时是 0
-	// 最近一个主进程和它的退出码（被信号结束时是信号的编号）。
-	lastPID, lastStatus int
+	invocation        string // 服务这一次运行的编号，每次启动都不同
+	// 退出码的处理方式和退出后执行的命令，见 dropIn。
+	success, prevent, force []string
+	stopPost                string
+	remain                  bool // RemainAfterExit
+	unneeded                bool // StopWhenUnneeded
+	// spread 是服务自己退出时，systemd 可能连带停掉别的服务或整台机器的设置（"BoundBy=nagi-agent.service"）。
+	spread []string
+	// conflicts 是启动这个服务时会被停掉的服务。
+	conflicts []string
 }
+
+// showProps 是 unitStateOf 读的属性。旧版 systemd 不认识的属性不输出。
+const showProps = "LoadState,ActiveState,SubState,MainPID,InvocationID,SuccessExitStatus,RestartPreventExitStatus,RestartForceExitStatus,ExecStopPost,RemainAfterExit," +
+	"BoundBy,RequiredBy,RequisiteOf,ConsistsOf,PropagatesStopTo,OnSuccess,SuccessAction,Conflicts,ConflictedBy,StopWhenUnneeded"
 
 // stopped：systemd 254 起，自动重启前有一小段时间状态是 inactive（dead-before-auto-restart），不算停止。
 func (u unitState) stopped() bool {
@@ -42,7 +58,14 @@ func (u unitState) stopped() bool {
 }
 
 func unitStateOf(name string) (u unitState, err error) {
-	out, err := exec.Command("systemctl", "show", name, "-p", "LoadState", "-p", "ActiveState", "-p", "SubState", "-p", "MainPID", "-p", "ExecMainPID", "-p", "ExecMainStatus").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "systemctl", "show", name, "-p", showProps)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return u, i18n.Errorf("读取 %s 的状态失败: %w", name, err)
 	}
@@ -57,10 +80,26 @@ func unitStateOf(name string) (u unitState, err error) {
 			u.sub = v
 		case "MainPID":
 			u.pid, _ = strconv.Atoi(v)
-		case "ExecMainPID":
-			u.lastPID, _ = strconv.Atoi(v)
-		case "ExecMainStatus":
-			u.lastStatus, _ = strconv.Atoi(v)
+		case "InvocationID":
+			u.invocation = v
+		case "SuccessExitStatus":
+			u.success = strings.Fields(v)
+		case "RestartPreventExitStatus":
+			u.prevent = strings.Fields(v)
+		case "RestartForceExitStatus":
+			u.force = strings.Fields(v)
+		case "ExecStopPost": // 每条命令一行
+			u.stopPost += v + "\n"
+		case "RemainAfterExit":
+			u.remain = v == "yes"
+		case "StopWhenUnneeded":
+			u.unneeded = v == "yes"
+		case "BoundBy", "RequiredBy", "RequisiteOf", "ConsistsOf", "PropagatesStopTo", "OnSuccess", "SuccessAction":
+			if v != "" && v != "none" {
+				u.spread = append(u.spread, k+"="+v)
+			}
+		case "Conflicts", "ConflictedBy":
+			u.conflicts = append(u.conflicts, strings.Fields(v)...)
 		}
 	}
 	if u.active == "" {
@@ -110,13 +149,68 @@ func systemctl(action string, list ...string) error {
 	return err
 }
 
-// dropIn 告诉 systemd 退出码 exitStop、exitRestart 的含义。放在 systemdDir 下，机器重启后消失，每次用之前写。
-var dropIn = fmt.Sprintf(`# nagi stop / nagi restart
+// exitFile 是 systemd 在服务的主进程退出后写的记录：这一次运行的编号、怎样退出（exited、killed 等）、退出码或信号。
+// 不看 ExecMainStatus：重启后它已经是新进程的，没有设置开机启动的服务停止后 systemd 也会忘掉它。
+func exitFile(name string) string { return filepath.Join(controlDir, name+".exit") }
+
+func exitRecord(invocation string, code int) string {
+	return fmt.Sprintf("%s exited %d", invocation, code)
+}
+
+// dropIn 告诉 systemd 退出码 exitStop、exitRestart 的含义，并让它记下主进程怎样退出。放在 systemdDir 下，机器重启后消失，每次用之前写。
+func dropIn(name string) string {
+	return fmt.Sprintf(`# nagi stop / nagi restart
 [Service]
-SuccessExitStatus=%d %d
-RestartPreventExitStatus=%d
-RestartForceExitStatus=%d
-`, exitStop, exitRestart, exitStop, exitRestart)
+SuccessExitStatus=%[1]d %[2]d
+RestartPreventExitStatus=%[1]d
+RestartForceExitStatus=%[2]d
+ExecStopPost=-/bin/sh -c 'echo "$$INVOCATION_ID $$EXIT_CODE $$EXIT_STATUS" >%[3]s'
+`, exitStop, exitRestart, exitFile(name))
+}
+
+// checkUnit 核对让服务的进程自己退出以后，systemd 会照 dropIn 处理（别的 drop-in 可能优先级更高，把它改掉了），
+// 并且不会连带停掉没有同意停止的服务：同一台机器上的另一个节点可能正持有租约。
+func (u unitState) checkUnit(name string) error {
+	if len(u.spread) > 0 {
+		return i18n.Errorf("%s 的 systemd 配置会在它停止时连带影响别的服务或整台机器（%s），没有停止。请先去掉这些依赖；仍要继续时加 --force", name, strings.Join(u.spread, ", "))
+	}
+	stop, restart := strconv.Itoa(exitStop), strconv.Itoa(exitRestart)
+	if slices.Contains(u.success, stop) && slices.Contains(u.success, restart) &&
+		slices.Contains(u.prevent, stop) && !slices.Contains(u.prevent, restart) &&
+		slices.Contains(u.force, restart) && !slices.Contains(u.force, stop) &&
+		strings.Contains(u.stopPost, exitFile(name)) && !u.remain && u.invocation != "" {
+		return u.checkPeer(name)
+	}
+	return i18n.Errorf("%s 的 systemd 配置覆盖了 nagi 需要的退出设置，没有停止。请用 systemctl cat %s 检查 SuccessExitStatus、RestartPreventExitStatus、RestartForceExitStatus、RemainAfterExit 和 ExecStopPost；仍要继续时加 --force", name, name)
+}
+
+// checkPeer 核对操作 name 不会让 systemd 停掉正在运行的另一个 nagi 服务：启动时停掉和它冲突的，
+// 停止后停掉没有别的服务需要的（StopWhenUnneeded）。
+func (u unitState) checkPeer(name string) error {
+	other := map[string]string{"nagi-server": "nagi-agent", "nagi-agent": "nagi-server"}[name]
+	o, err := unitStateOf(other)
+	if err != nil {
+		return err
+	}
+	if !o.stopped() && (slices.Contains(u.conflicts, other+".service") || o.unneeded) {
+		return i18n.Errorf("%s 的 systemd 配置会让正在运行的 %s 停掉，没有执行。请先去掉 Conflicts 和 StopWhenUnneeded 设置", name, other)
+	}
+	return nil
+}
+
+// startServices 启动服务。
+func startServices(list []string) error {
+	for _, name := range list {
+		u, err := unitStateOf(name)
+		if err != nil {
+			return err
+		}
+		if err := u.checkPeer(name); err != nil {
+			return err
+		}
+	}
+	return systemctl("start", list...)
+}
 
 func writeDropIns(list []string) error {
 	for _, name := range list {
@@ -124,7 +218,7 @@ func writeDropIns(list []string) error {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, "zz-nagi-exit.conf"), []byte(dropIn), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "zz-nagi-exit.conf"), []byte(dropIn(name)), 0o644); err != nil {
 			return err
 		}
 	}
@@ -174,44 +268,46 @@ func askStop(name string, pid int) (*approval, error) {
 	return a, nil
 }
 
-// commit 让同意停止的进程退出，并等 systemd 处理完。进程中途崩溃时 systemd 会启动新的进程，这里返回错误，不去碰新的进程。
+// commit 让同意停止的进程退出，并等 systemd 处理完。只有 systemd 记下它按约定的退出码退出才算成功：
+// 进程中途崩溃时 systemd 会启动新的进程，不能因为进程号变了就当作已经重启。
 func (a *approval) commit(action string) error {
-	failed := i18n.Errorf("%s 没有停止：同意停止的进程已经退出或被替换。请用 nagi status 查看后重试", a.name)
+	u, err := unitStateOf(a.name)
+	if err != nil {
+		return err
+	}
+	replaced := i18n.Errorf("%s 没有停止：同意停止的进程已经退出或被替换。请用 nagi status 查看后重试", a.name)
+	if u.pid != a.pid {
+		return replaced
+	}
+	if err := u.checkUnit(a.name); err != nil {
+		return err
+	}
+	want := exitRecord(u.invocation, map[string]int{"stop": exitStop, "restart": exitRestart}[action])
 	_ = a.conn.SetDeadline(time.Now().Add(10 * time.Second))
 	var r controlReply
 	if json.NewEncoder(a.conn).Encode(controlRequest{Version: controlVersion, Action: action}) != nil ||
 		a.dec.Decode(&r) != nil || !r.Approved || r.PID != a.pid {
-		return failed
-	}
-	if action == "restart" {
-		failed = i18n.Errorf("%s 没有正常运行，查看日志：journalctl -u %s -n 50", a.name, a.name)
+		return replaced
 	}
 	for deadline := time.Now().Add(3 * exitWait); time.Now().Before(deadline); time.Sleep(pollEvery) {
 		u, err := unitStateOf(a.name)
 		if err != nil {
 			return err
 		}
-		if u.pid == a.pid {
-			continue // 还没退完
+		if u.pid == a.pid || u.pid == 0 && !u.stopped() {
+			continue // 还没退完，或者 systemd 还没处理完
 		}
-		if action == "restart" {
-			if u.pid != 0 {
-				return nil
-			}
-			if u.active == "failed" && u.stopped() {
-				return failed
-			}
-			continue
+		// 先读状态再读记录：systemd 写完记录才会停住或启动新的进程。
+		b, _ := os.ReadFile(exitFile(a.name))
+		if strings.TrimSpace(string(b)) != want || action == "stop" && u.pid != 0 {
+			break
 		}
-		// 没有设置开机启动的服务停止后，systemd 会忘掉它，最近的进程号也就是 0。
-		if u.pid != 0 || !(u.lastPID == a.pid && u.lastStatus == exitStop || u.lastPID == 0 && u.stopped()) {
-			return failed // 崩溃了，或者已经换成新的进程
+		if action == "restart" && u.pid == 0 {
+			return i18n.Errorf("%s 没有正常运行，查看日志：journalctl -u %s -n 50", a.name, a.name)
 		}
-		if u.stopped() {
-			return nil
-		}
+		return nil
 	}
-	return failed
+	return i18n.Errorf("无法确认 %s 按要求退出，它可能中途崩溃或被替换。请用 nagi status 和 journalctl -u %s -n 50 查看", a.name, a.name)
 }
 
 // stopServices 停止或重启服务（action 是 stop 或 restart），返回停下来的里面有没有节点。没在运行的服务直接算停止。
@@ -237,6 +333,9 @@ func stopServices(action string, list []string) (node bool, err error) {
 			idle = append(idle, name)
 			continue
 		}
+		if err := u.checkUnit(name); err != nil {
+			return false, err
+		}
 		a, err := askStop(name, u.pid)
 		if err != nil {
 			return false, err
@@ -255,7 +354,7 @@ func stopServices(action string, list []string) (node bool, err error) {
 	for _, name := range idle {
 		if action == "stop" {
 			say("%s 已停止，机器重启后仍会自动启动", name)
-		} else if err := systemctl("start", name); err != nil {
+		} else if err := startServices([]string{name}); err != nil {
 			return node, err
 		}
 	}
@@ -297,7 +396,7 @@ func serviceCmds() []*cobra.Command {
 	}
 
 	start := command("start", tr("启动本机的 nagi 服务（面板 server、节点 agent，默认全部）"), true, func(list []string) error {
-		if err := systemctl("start", list...); err != nil {
+		if err := startServices(list); err != nil {
 			return err
 		}
 		if err := checkRunning(list); err != nil {

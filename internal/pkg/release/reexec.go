@@ -11,6 +11,7 @@ var (
 )
 
 // BlockReexec 之后 Reexec 只返回错误：进程已经答应退出（见 nagi stop），不能再换成新程序继续运行。
+// 只拦原地重启，不拦替换磁盘上的文件：升级已经换好文件时，下次启动就是新版本。
 func BlockReexec() {
 	execMu.Lock()
 	execBlocked = true

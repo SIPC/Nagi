@@ -125,9 +125,10 @@ func answerStop(conn net.Conn, cancel func(), gate *agent.StopGate, log *slog.Lo
 		return
 	}
 	// 从这里起一定退出。先取消 ctx 再返回，节点的许可就不会放开（见 StopGate.Hold）。
-	release.BlockReexec()
-	log.Info("按本机命令退出", "action", req.Action)
+	// 计时最先开始：后面任何一步卡住，到时也会退出。
 	time.AfterFunc(exitWait, func() { os.Exit(int(code)) })
+	release.BlockReexec()
 	_ = enc.Encode(reply)
+	log.Info("按本机命令退出", "action", req.Action)
 	cancel()
 }
