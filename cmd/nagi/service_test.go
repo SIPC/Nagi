@@ -1,12 +1,12 @@
 package main
 
 import (
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/SIPC/nagi/internal/agent"
 )
 
 // fakeSystemd 准备一个假的 systemctl（把动作记到文件里，服务都在运行）和服务配置，返回读取动作的函数。
@@ -52,7 +52,7 @@ func TestServiceSelection(t *testing.T) {
 		"nagi-server": "/usr/local/bin/nagi server --no-agent --data-dir /nonexistent/panel",
 		"nagi-agent":  "/usr/local/bin/nagi agent --data-dir /nonexistent/node",
 	})
-	if err := runService("restart"); err != nil {
+	if err := runService("restart", "--force"); err != nil {
 		t.Fatal(err)
 	}
 	if err := runService("start", "agent"); err != nil {
@@ -68,44 +68,60 @@ func TestServiceSelection(t *testing.T) {
 	}
 }
 
-// 持有顶替容器的租约时拒绝停止（面板自带的节点也一样），--force 才停；租约在另一个节点上时照常停止。
-func TestStopRefusesHeldFailover(t *testing.T) {
+// 停止和重启节点（面板自带的也一样）前先问运行中的节点：持有顶替容器的租约时、问不到时都拒绝，--force 才继续；
+// 节点同意时，连接要保持到 systemctl 做完，这期间节点不会再去顶替。
+func TestStopAsksRunningNode(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("需要 root")
 	}
-	dataDir := t.TempDir()
-	node := filepath.Join(dataDir, "agent")
-	calls := fakeSystemd(t, map[string]string{"nagi-server": "/usr/local/bin/nagi server --data-dir " + dataDir + " --port 28443"})
-	// 固定的 WireGuard 私钥和对应的公钥（RFC 7748 第 6.1 节的 Alice）。
-	const private, public = "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=", "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo="
-	write := func(path, content string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(filepath.Join(node, "identity", "wireguard.key"), private)
-	const other = "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-	hold := func(holder string) {
-		write(filepath.Join(node, "failover", "p1-db.json"),
-			`{"config":{"projectId":"p1","projectName":"商店","container":"db"},"holder":"`+holder+`","epoch":3}`)
-	}
+	for _, action := range []string{"stop", "restart"} {
+		t.Run(action, func(t *testing.T) {
+			dataDir := t.TempDir()
+			node := filepath.Join(dataDir, "agent")
+			for _, d := range []string{"identity", "control"} {
+				if err := os.MkdirAll(filepath.Join(node, d), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := fakeSystemd(t, map[string]string{"nagi-server": "/usr/local/bin/nagi server --data-dir " + dataDir + " --port 28443"})
+			if err := runService(action); err == nil || calls() != "" {
+				t.Fatalf("问不到节点时应该拒绝：%v，%q", err, calls())
+			}
 
-	hold(public)
-	if held, err := agent.HeldContainers(node); err != nil || len(held) != 1 || held[0] != "商店 / db" {
-		t.Fatalf("应该列出持有的容器：%v，%v", held, err)
-	}
-	if err := runService("stop"); err == nil || !strings.Contains(err.Error(), "商店 / db") || calls() != "" {
-		t.Fatalf("持有租约时应该拒绝停止：%v，%q", err, calls())
-	}
-	if err := runService("stop", "--force"); err != nil || calls() != "stop nagi-server" {
-		t.Fatalf("加了 --force 应该停止：%v，%q", err, calls())
-	}
-	hold(other)
-	if err := runService("stop"); err != nil {
-		t.Fatalf("租约在另一个节点上时应该能停止：%v", err)
+			ln, err := net.Listen("unix", filepath.Join(node, "control", "stop.sock"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+			reply := `{"held":["商店 / db"]}`
+			released := make(chan string, 1) // 连接断开时 systemctl 已经收到的动作
+			go func() {
+				for {
+					conn, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					_, _ = conn.Write([]byte(reply + "\n"))
+					_, _ = io.Copy(io.Discard, conn)
+					conn.Close()
+					released <- calls()
+				}
+			}()
+			if err := runService(action); err == nil || !strings.Contains(err.Error(), "商店 / db") || calls() != "" {
+				t.Fatalf("持有租约时应该拒绝：%v，%q", err, calls())
+			}
+			<-released
+			reply = `{}`
+			if err := runService(action); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-released; got != action+" nagi-server" {
+				t.Fatalf("systemctl 做完之前就放开了节点：%q", got)
+			}
+			ln.Close()
+			if err := runService(action, "--force"); err != nil || calls() != action+" nagi-server\n"+action+" nagi-server" {
+				t.Fatalf("加了 --force 应该直接执行：%v，%q", err, calls())
+			}
+		})
 	}
 }

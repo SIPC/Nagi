@@ -2,6 +2,7 @@ package alert
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -144,5 +145,23 @@ func TestSendTelegramErrors(t *testing.T) {
 		if err != nil && (strings.Contains(err.Error(), "SECRET") || strings.Contains(err.Error(), "response body")) {
 			t.Errorf("错误里不应该有令牌或响应内容：%v", err)
 		}
+	}
+}
+
+// webhook 的 node 是订阅方用来路由的字段，不随通知语言变；给人看的 text 按通知语言写。
+func TestWebhookNodeNotTranslated(t *testing.T) {
+	AllowLoopbackForTest(t)
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+	}))
+	defer srv.Close()
+	a := testAlert()
+	a.Node, a.Language = "面板", "en"
+	if err := Send(context.Background(), &nagiv1.AlertChannel{Type: "webhook", Url: srv.URL}, a); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := got["text"].(string); got["node"] != "面板" || !strings.Contains(text, "Node: Panel") {
+		t.Fatalf("node=%v text=%q", got["node"], text)
 	}
 }

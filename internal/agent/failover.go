@@ -90,11 +90,15 @@ type failovers struct {
 	voter   *lease.Voter
 	mu      sync.Mutex
 	m       map[string]*failoverState // 项目 ID-容器名
+	// unreadable 是磁盘上读不出来的记录（文件名），不知道本节点是不是它们的持有者。
+	unreadable map[string]bool
+	// stopping 是拿到停止许可、还没放开的本机命令数。大于 0 时本节点不能成为持有者（见 control.go）。
+	stopping int
 }
 
 func newFailovers(dataDir string) *failovers {
 	dir := filepath.Join(dataDir, "failover")
-	f := &failovers{dir: dir, voter: lease.NewVoter(filepath.Join(dir, "votes")), m: map[string]*failoverState{}}
+	f := &failovers{dir: dir, voter: lease.NewVoter(filepath.Join(dir, "votes")), m: map[string]*failoverState{}, unreadable: map[string]bool{}}
 	f.loadAll()
 	return f
 }
@@ -166,11 +170,18 @@ func (f *failovers) save(id string, st *failoverState) error {
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		return err
 	}
-	return writeAtomic(f.file(id), b)
+	if err := writeAtomic(f.file(id), b); err != nil {
+		return err
+	}
+	delete(f.unreadable, id+".json")
+	return nil
 }
 
 func (f *failovers) loadAll() {
-	entries, _ := os.ReadDir(f.dir)
+	entries, err := os.ReadDir(f.dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		f.unreadable[filepath.Base(f.dir)] = true
+	}
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), ".json")
 		if !ok {
@@ -178,11 +189,13 @@ func (f *failovers) loadAll() {
 		}
 		b, err := os.ReadFile(filepath.Join(f.dir, e.Name()))
 		if err != nil {
+			f.unreadable[e.Name()] = true
 			continue
 		}
 		var ff failoverFile
 		cfg := &nagiv1.FailoverConfig{}
 		if json.Unmarshal(b, &ff) != nil || protojson.Unmarshal(ff.Config, cfg) != nil || unitOf(cfg) != id {
+			f.unreadable[e.Name()] = true
 			continue
 		}
 		st := &failoverState{cfg: cfg, holder: ff.Holder, epoch: ff.Epoch}
@@ -281,11 +294,16 @@ func (a *agent) leaseVote(caller mesh.Key, req *nagiv1.LeaseVoteRequest) (out *n
 	}
 	f.mu.Lock()
 	cfg := st.cfg
-	f.mu.Unlock()
 	if to := req.GetHandoverTo(); len(to) > 0 {
+		// 转让可能让本节点成为持有者，所以和停止许可用同一把锁：正在停止时不接受。
+		defer f.mu.Unlock()
+		if f.stopping > 0 {
+			return &nagiv1.LeaseVoteResponse{}
+		}
 		granted, holder, epoch := f.voter.Handover(id, participants(cfg), caller[:], to, req.GetEpoch(), leaseOf(cfg))
 		return &nagiv1.LeaseVoteResponse{Granted: granted, Holder: holder, Epoch: epoch}
 	}
+	f.mu.Unlock()
 	granted, holder, epoch := f.voter.Vote(id, participants(cfg), caller[:], req.GetEpoch(), leaseOf(cfg))
 	return &nagiv1.LeaseVoteResponse{Granted: granted, Holder: holder, Epoch: epoch}
 }
@@ -729,8 +747,11 @@ func (a *agent) standbyTick(ctx context.Context, id string, st *failoverState, c
 		a.alerts.Resolve(ctx, "takeover:"+id)
 		return
 	}
-	confirmed, pending := st.confirmed, st.pending
+	confirmed, pending, stopping := st.confirmed, st.pending, f.stopping > 0
 	f.mu.Unlock()
+	if stopping {
+		return // 本节点正在停止，不顶替
+	}
 
 	// 持有者失联。
 	_, sp, _, err := a.replicas.load(pid, name)
@@ -775,11 +796,17 @@ func (a *agent) standbyTick(ctx context.Context, id string, st *failoverState, c
 		}
 		return
 	}
+	// 投自己和记下持有者用同一把锁：要票期间本节点可能拿到了停止许可，这时不能再成为持有者。
+	f.mu.Lock()
+	if f.stopping > 0 {
+		f.mu.Unlock()
+		return
+	}
 	if ok, _, _ := f.voter.Vote(id, participants(cfg), me.GetKey(), newEpoch, L); !ok {
+		f.mu.Unlock()
 		return
 	}
 	a.log.Warn("拿到多数票，顶替容器", "project", pid, "container", name, "epoch", newEpoch)
-	f.mu.Lock()
 	st.holder, st.epoch = me.GetKey(), newEpoch
 	st.leaseEnd = sent.Add(L)
 	st.nextRenew = nextRenewAt(time.Now(), L)
@@ -787,7 +814,10 @@ func (a *agent) standbyTick(ctx context.Context, id string, st *failoverState, c
 	st.everOK = true
 	st.restoring = true
 	st.pending, st.confirmed = false, false
-	_ = f.save(id, st)
+	if err := f.save(id, st); err != nil {
+		// 票已经落盘，重启后按票上的持有者改正。
+		a.log.Error("保存顶替记录失败", "project", pid, "container", name, "err", err)
+	}
 	f.mu.Unlock()
 	f.history.Report(logstore.Event{Category: logstore.Task, Kind: "failover.takeover", Project: pid, Object: name, Data: map[string]any{"holder": hex.EncodeToString(me.GetKey()), "epoch": newEpoch, "remote_votes": r.granted, "restoring": true}})
 	a.alerts.Resolve(ctx, "takeover:"+id)
@@ -1064,6 +1094,7 @@ func (s *agentService) SetFailover(ctx context.Context, req *nagiv1.SetFailoverR
 		}
 		delete(f.m, id)
 		os.Remove(f.file(id))
+		delete(f.unreadable, id+".json")
 		f.mu.Unlock()
 		f.voter.Forget(id)
 		if a.projects.Has(ctx, req.GetProjectId(), req.GetContainer()) {
@@ -1097,6 +1128,10 @@ func (s *agentService) SetFailover(ctx context.Context, req *nagiv1.SetFailoverR
 	// 初始租约归 A，第 1 轮；更换见证人时新见证人从当前的持有者和轮次开始。
 	// 已经有设置时（修改参数、更换见证人）保留当前的持有者和轮次。
 	f.mu.Lock()
+	if f.stopping > 0 {
+		f.mu.Unlock()
+		return nil, status.Error(codes.Unavailable, "节点正在停止，无法设置顶替")
+	}
 	st := f.m[id]
 	if st == nil {
 		st = &failoverState{holder: cfg.GetA().GetKey(), epoch: 1}

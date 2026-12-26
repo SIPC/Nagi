@@ -49,7 +49,7 @@ Run these commands on the server as root:
 
 If the panel and a node are installed separately on the same server, the commands apply to both. To act on only one, add `server` (the panel) or `agent` (the node), for example `nagi restart agent`.
 
-Project containers keep running after a stop, but domains and port mappings on that node are unavailable. If a container with failover is running on the node, `nagi stop` refuses to run so that two nodes don't run the same container at once. Switch the container to the other node in the panel first.
+Project containers keep running after a stop, but domains and port mappings on that node are unavailable. If a container with failover is running on the node, `nagi stop` and `nagi restart` refuse to run so that two nodes don't run the same container at once. Switch the container to the other node in the panel first. They also refuse when they can't check, for example when the node isn't running normally. Add `--force` to skip the check, but both nodes may then write data at the same time.
 
 ## Uninstall
 

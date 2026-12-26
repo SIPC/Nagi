@@ -169,7 +169,7 @@ func Send(ctx context.Context, c *nagiv1.AlertChannel, a *nagiv1.Alert) error {
 			"key":     a.GetKey(),
 			"title":   title,
 			"message": message,
-			"node":    nodeName(a),
+			"node":    a.GetNode(), // 订阅方按它路由，不随通知语言变
 			"project": a.GetProject(),
 			"time":    a.GetTime().AsTime().Format(time.RFC3339),
 			"text":    Text(a),

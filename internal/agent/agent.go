@@ -354,6 +354,9 @@ func Run(ctx context.Context, cfg Config) (runErr error) {
 		a.egress.trigger()
 	}, a.intranet.endpointEvents)
 	go a.violations.run(ctx)
+	if err := a.serveControl(ctx); err != nil {
+		log.Warn("无法监听本机命令，nagi stop 和 nagi restart 要加 --force", "err", err)
+	}
 	for _, id := range a.failovers.ids() {
 		a.startFailover(ctx, id)
 	}

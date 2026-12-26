@@ -55,7 +55,7 @@ func services(which []string) ([]service, error) {
 			s.node = dataDir
 		} else if dir := filepath.Join(dataDir, "agent"); !noAgent {
 			// 备用面板没有自带的节点。
-			if _, err := os.Stat(filepath.Join(dir, "identity")); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, "identity")); !errors.Is(err, os.ErrNotExist) {
 				s.node = dir
 			}
 		}
@@ -128,7 +128,34 @@ func checkRunning(list []service) error {
 	return nil
 }
 
+// holdNodes 停止或重启节点前，请运行中的节点确认没有持有顶替容器的租约，并在 release 之前不再成为持有者。
+// 节点停止后没有人续约，也没有人在租约到期时停掉容器，另一个节点会再启动一份；重启时服务起不来也一样。
+func holdNodes(list []service) (release func(), err error) {
+	var releases []func()
+	release = func() {
+		for _, r := range releases {
+			r()
+		}
+	}
+	for _, s := range list {
+		if s.node == "" || s.stopped() {
+			continue
+		}
+		r, held, err := agent.HoldStop(s.node)
+		if err == nil && len(held) > 0 {
+			err = i18n.Errorf("这些容器设置了顶替，正在本节点运行：%s。节点停止后它们继续运行，另一个节点会再启动一份，两边同时写入。请先在面板上把它们切换到另一个节点；仍要继续时加 --force", i18n.List(held))
+		}
+		if err != nil {
+			release()
+			return nil, err
+		}
+		releases = append(releases, r)
+	}
+	return release, nil
+}
+
 func serviceCmds() []*cobra.Command {
+	var force bool
 	command := func(name, short string, root bool, run func([]service) error) *cobra.Command {
 		return &cobra.Command{
 			Use:       name + " [server|agent]",
@@ -162,6 +189,13 @@ func serviceCmds() []*cobra.Command {
 	})
 
 	restart := command("restart", tr("重启本机的 nagi 服务，项目的容器不受影响"), true, func(list []service) error {
+		if !force {
+			release, err := holdNodes(list)
+			if err != nil {
+				return err
+			}
+			defer release()
+		}
 		if err := systemctl("restart", list); err != nil {
 			return err
 		}
@@ -174,25 +208,14 @@ func serviceCmds() []*cobra.Command {
 		return nil
 	})
 
-	var force bool
 	stop := command("stop", tr("停止本机的 nagi 服务，项目的容器继续运行"), true, func(list []service) error {
-		node := false
-		for _, s := range list {
-			if s.node == "" || s.stopped() {
-				continue
-			}
-			node = true
-			if force {
-				continue
-			}
-			// 节点停止后没有人续约，也没有人在租约到期时停掉容器，顶替节点会再启动一份。
-			held, err := agent.HeldContainers(s.node)
+		node := slices.ContainsFunc(list, func(s service) bool { return s.node != "" && !s.stopped() })
+		if !force {
+			release, err := holdNodes(list)
 			if err != nil {
 				return err
 			}
-			if len(held) > 0 {
-				return i18n.Errorf("这些容器设置了顶替，正在本节点运行：%s。停止节点后它们继续运行，顶替节点会再启动一份，两边同时写入。请先在面板上把它们切换到另一个节点，或者用 nagi restart 重启；仍要停止时加 --force", i18n.List(held))
-			}
+			defer release()
 		}
 		if err := systemctl("stop", list); err != nil {
 			return err
@@ -205,7 +228,9 @@ func serviceCmds() []*cobra.Command {
 		}
 		return nil
 	})
-	stop.Flags().BoolVar(&force, "force", false, tr("有设置了顶替的容器正在本节点运行时也停止"))
+	for _, c := range []*cobra.Command{stop, restart} {
+		c.Flags().BoolVar(&force, "force", false, tr("不检查有没有设置了顶替的容器正在本节点运行"))
+	}
 
 	status := command("status", tr("查看本机的 nagi 服务是否在运行"), false, func(list []service) error {
 		for _, s := range list {
