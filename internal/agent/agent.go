@@ -72,6 +72,8 @@ type Config struct {
 	// 独立节点从 DataDir/logs/config.json 读取配置并自行打开。
 	Logs      *logstore.Store
 	LogConfig logstore.Config
+	// Stop 给 nagi stop、nagi restart 问节点能不能停，可以为空。
+	Stop *StopGate
 }
 
 // Enrolled 判断节点是否已经信任某个面板，用于决定是否需要生成加入令牌。
@@ -354,9 +356,7 @@ func Run(ctx context.Context, cfg Config) (runErr error) {
 		a.egress.trigger()
 	}, a.intranet.endpointEvents)
 	go a.violations.run(ctx)
-	if err := a.serveControl(ctx); err != nil {
-		log.Warn("无法监听本机命令，nagi stop 和 nagi restart 要加 --force", "err", err)
-	}
+	cfg.Stop.open(a)
 	for _, id := range a.failovers.ids() {
 		a.startFailover(ctx, id)
 	}

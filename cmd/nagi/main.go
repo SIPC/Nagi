@@ -36,7 +36,11 @@ func main() {
 	root.AddCommand(serverCmd(), agentCmd(), enrollCmd(), panelCmd(), nodeCmd(), resetCmd(), auditCmd(), versionCmd(), linkProxyCmd())
 	root.AddCommand(serviceCmds()...)
 	localizeCobra(root)
-	if err := root.Execute(); err != nil {
+	err := root.Execute()
+	if code := exitCode.Load(); code != 0 {
+		os.Exit(int(code)) // 按 nagi stop、nagi restart 的要求退出，见 control.go
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, tr("错误：%s", errText(err)))
 		os.Exit(1)
 	}
@@ -80,6 +84,11 @@ func serverCmd() *cobra.Command {
 					return i18n.New("这个数据目录已经是一个面板了，备用面板要用一个空的数据目录")
 				}
 			}
+			var gate *agent.StopGate
+			if runAgent {
+				gate = &agent.StopGate{}
+			}
+			serveControl(ctx, cancel, gate, log)
 			errc := make(chan error, 1)
 			agentStarted := false
 			for {
@@ -100,7 +109,7 @@ func serverCmd() *cobra.Command {
 				}
 				if runAgent && !agentStarted {
 					agentStarted = true
-					go func() { errc <- runEmbeddedAgent(ctx, srv, dataDir, noProxy, log, logs, logConfig) }()
+					go func() { errc <- runEmbeddedAgent(ctx, srv, dataDir, noProxy, log, logs, logConfig, gate) }()
 				}
 				runc := make(chan error, 1)
 				go func() { runc <- srv.Run(ctx) }()
@@ -132,7 +141,7 @@ func serverCmd() *cobra.Command {
 }
 
 // runEmbeddedAgent 启动面板自带的节点。它和远程节点走完全相同的加入流程和控制连接。
-func runEmbeddedAgent(ctx context.Context, srv *server.Server, dataDir string, noProxy bool, log *slog.Logger, logs *logstore.Store, logConfig logstore.Config) error {
+func runEmbeddedAgent(ctx context.Context, srv *server.Server, dataDir string, noProxy bool, log *slog.Logger, logs *logstore.Store, logConfig logstore.Config, gate *agent.StopGate) error {
 	agentDir := filepath.Join(dataDir, "agent")
 	cfg := agent.Config{
 		DataDir:      agentDir,
@@ -143,6 +152,7 @@ func runEmbeddedAgent(ctx context.Context, srv *server.Server, dataDir string, n
 		Logger:       log.With("component", "agent"),
 		Logs:         logs,
 		LogConfig:    logConfig,
+		Stop:         gate,
 	}
 	// 只在第一次启动时自动加入本面板。之后即使本机节点被移交给了别的面板，也不会再自动加回来。
 	if !agent.HasPanels(agentDir) {
@@ -166,6 +176,8 @@ func agentCmd() *cobra.Command {
 			cfg.Version = version
 			cfg.Logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 			cfg.Token = tokenFromEnv(cfg.Token)
+			cfg.Stop = &agent.StopGate{}
+			serveControl(ctx, cancel, cfg.Stop, cfg.Logger)
 			return agent.Run(ctx, cfg)
 		},
 	}

@@ -92,7 +92,7 @@ type failovers struct {
 	m       map[string]*failoverState // 项目 ID-容器名
 	// unreadable 是磁盘上读不出来的记录（文件名），不知道本节点是不是它们的持有者。
 	unreadable map[string]bool
-	// stopping 是拿到停止许可、还没放开的本机命令数。大于 0 时本节点不能成为持有者（见 control.go）。
+	// stopping 是拿到停止许可、还没放开的本机命令数。大于 0 时本节点不能成为持有者（见 StopGate）。
 	stopping int
 }
 

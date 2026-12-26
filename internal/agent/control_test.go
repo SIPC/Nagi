@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -37,21 +36,14 @@ func stopNode(t *testing.T) (a *agent, cfg *nagiv1.FailoverConfig, self []byte) 
 	if err := f.voter.Set(unitOf(cfg), st.holder, 1, leaseOf(cfg)); err != nil {
 		t.Fatal(err)
 	}
-	a = &agent{cfg: Config{DataDir: dir}, id: id, log: slog.New(slog.DiscardHandler), failovers: newFailovers(dir), replicas: newReplicas(dir)}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	a = &agent{ctx: ctx, cfg: Config{DataDir: dir}, id: id, log: slog.New(slog.DiscardHandler), failovers: newFailovers(dir), replicas: newReplicas(dir)}
 	return a, cfg, self
 }
 
-func listenControl(t *testing.T, a *agent) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	if err := a.serveControl(ctx); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// 磁盘上看不出本节点是持有者时也不同意停止：顶替后记录没写成、对方刚把票转让过来、记录损坏、票丢了。
-func TestHoldStopRefuses(t *testing.T) {
+// 磁盘上看不出本节点是持有者时也不同意停止：顶替后记录没写成、对方刚把票转让过来，或者记录、票有问题，说不准。
+func TestStopGateRefuses(t *testing.T) {
 	for name, c := range map[string]struct {
 		setup func(t *testing.T, a *agent, cfg *nagiv1.FailoverConfig, self []byte)
 		held  bool
@@ -74,32 +66,59 @@ func TestHoldStopRefuses(t *testing.T) {
 		"票丢了": {func(_ *testing.T, a *agent, cfg *nagiv1.FailoverConfig, _ []byte) {
 			a.failovers.voter.Forget(unitOf(cfg))
 		}, false},
+		"票投给了非参与者": {func(t *testing.T, a *agent, cfg *nagiv1.FailoverConfig, _ []byte) {
+			if err := a.failovers.voter.Set(unitOf(cfg), bytes.Repeat([]byte{9}, 32), 2, leaseOf(cfg)); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		"持有者不是参与者": {func(_ *testing.T, a *agent, cfg *nagiv1.FailoverConfig, _ []byte) {
+			a.failovers.m[unitOf(cfg)].holder = bytes.Repeat([]byte{9}, 32)
+		}, false},
+		"设置里没有本节点": {func(_ *testing.T, _ *agent, cfg *nagiv1.FailoverConfig, _ []byte) {
+			cfg.B.Key = bytes.Repeat([]byte{9}, 32)
+		}, false},
+		"公钥不完整": {func(_ *testing.T, _ *agent, cfg *nagiv1.FailoverConfig, _ []byte) {
+			cfg.Witness.Key = cfg.Witness.Key[:8]
+		}, false},
+		"公钥重复": {func(_ *testing.T, _ *agent, cfg *nagiv1.FailoverConfig, _ []byte) {
+			cfg.Witness.Key = cfg.A.Key
+		}, false},
+		"有票没有记录": {func(t *testing.T, a *agent, cfg *nagiv1.FailoverConfig, _ []byte) {
+			if err := os.Remove(a.failovers.file(unitOf(cfg))); err != nil {
+				t.Fatal(err)
+			}
+			a.failovers = newFailovers(a.cfg.DataDir)
+		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, cfg, self := stopNode(t)
+			// 设置用内存里的那一份，用例直接改它。
+			cfg = a.failovers.m[unitOf(cfg)].cfg
 			c.setup(t, a, cfg, self)
-			listenControl(t, a)
-			release, held, err := HoldStop(a.cfg.DataDir)
-			if release != nil {
-				t.Fatal("不应该同意停止")
+			gate := &StopGate{}
+			gate.open(a)
+			got, _ := gate.Hold()
+			if got.Approved || (len(got.Held) > 0) != c.held || len(got.Held)+len(got.Unknown) != 1 {
+				t.Fatalf("应该只报告这一个容器：%+v", got)
 			}
-			if c.held && (err != nil || len(held) != 1 || held[0] != "商店 / db") {
-				t.Fatalf("应该列出持有的容器：%v，%v", held, err)
-			}
-			if !c.held && (err == nil || !strings.Contains(err.Error(), "db")) {
-				t.Fatalf("应该说明哪份记录读不出来：%v", err)
+			if c.held && got.Held[0] != "商店 / db" || a.failovers.stopping != 0 {
+				t.Fatalf("%+v，stopping=%d", got, a.failovers.stopping)
 			}
 		})
 	}
+	if got, _ := new(StopGate).Hold(); got.Approved {
+		t.Fatal("节点还没启动好时不应该同意")
+	}
 }
 
-// 同意停止以后本节点不再成为持有者：正在要票的顶替半途放弃，也不接受转让；命令断开（例如 systemctl 失败）后恢复。
-func TestHoldStopBlocksTakeover(t *testing.T) {
+// 同意停止以后本节点不再成为持有者：正在要票的顶替半途放弃，也不接受转让；命令没有确认就断开后恢复；节点已经在退出时不恢复。
+func TestStopGateBlocksTakeover(t *testing.T) {
 	a, cfg, self := stopNode(t)
-	old := stopGrace
-	stopGrace = 0
-	t.Cleanup(func() { stopGrace = old })
-	listenControl(t, a)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.ctx = ctx
+	gate := &StopGate{}
+	gate.open(a)
 	id, st := unitOf(cfg), a.failovers.m[unitOf(cfg)]
 	A := cfg.GetA().GetKey()
 	if err := a.failovers.voter.Set(id, A, 1, -time.Second); err != nil { // 持有者失联
@@ -111,9 +130,9 @@ func TestHoldStopBlocksTakeover(t *testing.T) {
 	var release func()
 	a.votes = &voteBatcher{send: func(_ context.Context, _ mesh.Key, reqs []*nagiv1.LeaseVoteRequest) ([]*nagiv1.LeaseVoteResponse, error) {
 		if release == nil { // 顶替已经开始要票，这时执行 nagi stop
-			var err error
-			if release, _, err = HoldStop(a.cfg.DataDir); err != nil {
-				t.Error(err)
+			var c StopCheck
+			if c, release = gate.Hold(); !c.Approved {
+				t.Errorf("应该同意停止：%+v", c)
 			}
 		}
 		out := make([]*nagiv1.LeaseVoteResponse, len(reqs))
@@ -139,9 +158,21 @@ func TestHoldStopBlocksTakeover(t *testing.T) {
 		t.Fatal("同意停止以后又接受了转让")
 	}
 	release()
-	for deadline := time.Now().Add(5 * time.Second); !handover(); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("命令断开以后应该恢复")
-		}
+	if !handover() {
+		t.Fatal("命令断开以后应该恢复")
+	}
+
+	a.failovers.voter.Forget(id)
+	if err := a.failovers.voter.Set(id, A, 1, leaseOf(cfg)); err != nil {
+		t.Fatal(err)
+	}
+	c, release := gate.Hold()
+	if !c.Approved {
+		t.Fatalf("应该同意停止：%+v", c)
+	}
+	cancel()
+	release()
+	if handover() {
+		t.Fatal("节点已经在退出，不应该恢复")
 	}
 }
